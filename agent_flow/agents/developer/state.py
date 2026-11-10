@@ -15,3 +15,19 @@ class DeveloperState(TypedDict):
     code_feedback: str
     code_iterations: int
     code_approved: bool
+
+
+def initial_developer_state(task):
+    return {
+        "task": task,
+        "plan": "",
+        "plan_success": False,
+        "plan_feedback": "",
+        "plan_iterations": 0,
+        "plan_approved": False,
+        "coder_output": "",
+        "code_success": False,
+        "code_feedback": "",
+        "code_iterations": 0,
+        "code_approved": False,
+    }
