@@ -1,9 +1,9 @@
 from typing import TypedDict
 
 
-class State(TypedDict):
+class DeveloperState(TypedDict):
     task: str
-    
+
     plan: str
     plan_success: bool
     plan_feedback: str
