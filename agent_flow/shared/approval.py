@@ -1,13 +1,6 @@
-from langchain_openai import ChatOpenAI
-
-from agent_flow.config import CLASSIFIER_MODEL, OPENROUTER_API_KEY, OPENROUTER_BASE_URL
-
-classifier = ChatOpenAI(
-    model=CLASSIFIER_MODEL,
-    base_url=OPENROUTER_BASE_URL,
-    api_key=OPENROUTER_API_KEY,
-    temperature=0,
-)
+from agent_flow.config import CLASSIFIER_MODEL
+from agent_flow.shared.llm import get_chat_model
+from agent_flow.shared.ports import ChatModel
 
 INSTRUCTIONS = (
     "You are a classifier. A human reviewed a piece of work and wrote a reply. "
@@ -24,15 +17,17 @@ def is_exact_yes(text):
     return text.strip().lower() in EXACT_YES
 
 
-def is_approved(reply):
+def is_approved(reply, classifier: ChatModel | None = None):
     if is_exact_yes(reply):
         return True
 
     try:
-        answer = classifier.invoke([("system", INSTRUCTIONS), ("human", reply)])
+        if classifier is None:
+            classifier = get_chat_model(CLASSIFIER_MODEL)
+        answer = classifier.ask(INSTRUCTIONS, reply)
     except Exception as error:
         print("Could not reach the classifier:", error)
         return False
 
-    text = answer.content.strip().strip(".*").upper()
+    text = answer.strip().strip(".*").upper()
     return text == "APPROVED"

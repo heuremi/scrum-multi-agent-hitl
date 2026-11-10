@@ -2,10 +2,12 @@ import os
 
 from langgraph.types import interrupt
 
-from agent_flow.approval import is_approved
 from agent_flow.config import MAX_ITERATIONS, WORKDIR
-from agent_flow.opencode_runner import run_opencode
+from agent_flow.shared.approval import is_approved
+from agent_flow.shared.opencode import OpenCodeRunner
 from agent_flow.state import State
+
+code_runner = OpenCodeRunner()
 
 
 def planner(state: State):
@@ -14,7 +16,7 @@ def planner(state: State):
     if state["plan_feedback"] != "":
         message = message + "\n\nThis was your previous plan:\n" + state["plan"] + "\n\nThe human asked for these changes:\n" + state["plan_feedback"]
 
-    success, output = run_opencode("plan", message, 300)
+    success, output = code_runner.run("plan", message, 300)
     return {"plan": output, "plan_success": success, "plan_iterations": state["plan_iterations"] + 1}
 
 
@@ -31,7 +33,7 @@ def coder(state: State):
     if state["code_feedback"] != "":
         message = message + "\n\nYou already implemented a version (the files are in the folder). This was your previous answer:\n" + state["coder_output"] + "\n\nThe human asked for these changes:\n" + state["code_feedback"]
 
-    success, output = run_opencode("build", message, 600)
+    success, output = code_runner.run("build", message, 600)
     return {"coder_output": output, "code_success": success, "code_iterations": state["code_iterations"] + 1}
 
 
