@@ -4,17 +4,15 @@ from langgraph.types import Command
 
 from agent_flow.core.graph import build_graph
 from agent_flow.core.session.contract import FINISHED, NOT_FOUND, WAITING, SessionStatus
-from agent_flow.core.state import initial_state
+from agent_flow.core.state import initial_state as project_initial_state
 
 
 class LangGraphSessionService:
-    """SessionService that runs the LangGraph graph in this process.
-    """
-
-    def __init__(self, graph=None):
+    def __init__(self, graph=None, initial_state=project_initial_state):
         if graph is None:
             graph = build_graph()
         self.graph = graph
+        self.initial_state = initial_state
 
     def _config(self, thread_id):
         return {"configurable": {"thread_id": thread_id}}
@@ -35,7 +33,7 @@ class LangGraphSessionService:
 
     def start(self, task):
         thread_id = str(uuid.uuid4())
-        self.graph.invoke(initial_state(task), self._config(thread_id))
+        self.graph.invoke(self.initial_state(task), self._config(thread_id))
         return self.status(thread_id)
 
     def resume(self, thread_id, reply):

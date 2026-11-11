@@ -1,32 +1,30 @@
 from langgraph.graph import END, START, StateGraph
 
-from agent_flow.agents.developer import build_developer_graph
 from agent_flow.core.checkpointer import get_checkpointer
 from agent_flow.core.state import ProjectState
+from agent_flow.workflows.development import build_development_graph, initial_development_state
 
 
-def make_developer_node(developer_graph):
-    """Adapter between the global ProjectState and the Developer's own state.
-    """
+def make_development_node(development_graph):
 
-    def run_developer(state: ProjectState):
-        result = developer_graph.invoke(state["developer"])
-        return {"developer": result, "outcome": result["outcome"], "summary": result["summary"]}
+    def run_development(state: ProjectState):
+        result = development_graph.invoke(initial_development_state(state["task"]))
+        return {"development": result, "outcome": result["outcome"], "summary": result["summary"]}
 
-    return run_developer
+    return run_development
 
 
-def build_graph(checkpointer=None, developer_graph=None):
+def build_graph(checkpointer=None, development_graph=None):
     if checkpointer is None:
         checkpointer = get_checkpointer()
-    if developer_graph is None:
-        developer_graph = build_developer_graph()
+    if development_graph is None:
+        development_graph = build_development_graph()
 
     builder = StateGraph(ProjectState)
 
-    builder.add_node("developer", make_developer_node(developer_graph))
+    builder.add_node("development", make_development_node(development_graph))
 
-    builder.add_edge(START, "developer")
-    builder.add_edge("developer", END)
+    builder.add_edge(START, "development")
+    builder.add_edge("development", END)
 
     return builder.compile(checkpointer=checkpointer)

@@ -1,6 +1,10 @@
 from langgraph.graph import END, START, StateGraph
 
-from agent_flow.agents.developer.nodes import (
+from agent_flow.agents.developer import Developer
+from agent_flow.config import WORKDIR
+from agent_flow.shared.opencode import OpenCodeRunner
+from agent_flow.shared.ports import ChatModel
+from agent_flow.workflows.development.nodes import (
     badly_specified,
     completed,
     make_code_review,
@@ -9,33 +13,30 @@ from agent_flow.agents.developer.nodes import (
     make_planner,
     review_limit_reached,
 )
-from agent_flow.agents.developer.routes import code_route, plan_route
-from agent_flow.agents.developer.state import DeveloperState
-from agent_flow.config import WORKDIR
-from agent_flow.shared.opencode import OpenCodeRunner
-from agent_flow.shared.ports import ChatModel, CodeRunner
+from agent_flow.workflows.development.routes import code_route, plan_route
+from agent_flow.workflows.development.state import DevelopmentState
 
 
-def build_developer_graph(
-    code_runner: CodeRunner | None = None,
+def build_development_graph(
+    developer: Developer | None = None,
     classifier: ChatModel | None = None,
     workdir=WORKDIR,
     checkpointer=None,
 ):
-    """Compile the Developer agent graph.
+    """Compile the Development workflow graph.
 
     Leave checkpointer as None when the graph is used as a subgraph,
     so it uses the parent's checkpointer.
     """
-    if code_runner is None:
-        code_runner = OpenCodeRunner(workdir=workdir)
+    if developer is None:
+        developer = Developer(OpenCodeRunner(workdir=workdir))
 
-    builder = StateGraph(DeveloperState)
+    builder = StateGraph(DevelopmentState)
 
-    builder.add_node("planner", make_planner(code_runner))
+    builder.add_node("planner", make_planner(developer))
     builder.add_node("human_plan_review", make_plan_review(classifier))
     builder.add_node("badly_specified", badly_specified)
-    builder.add_node("coder", make_coder(code_runner))
+    builder.add_node("coder", make_coder(developer))
     builder.add_node("human_code_review", make_code_review(workdir, classifier))
     builder.add_node("review_limit_reached", review_limit_reached)
     builder.add_node("completed", completed)
