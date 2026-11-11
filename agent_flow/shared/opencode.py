@@ -1,3 +1,4 @@
+import os
 import shutil
 import subprocess
 
@@ -10,12 +11,12 @@ class OpenCodeRunner:
         self.workdir = workdir
 
     def run(self, agent, message, timeout):
-        # se mandan los mensajes hasta el salto de línea así que lo quité
-        message = message.replace("\n", " ")
-
+        os.makedirs(self.workdir, exist_ok=True)
         opencode = shutil.which("opencode")
         process = subprocess.run(
-            [opencode, "run", "--agent", agent, "--model", self.model, "--dir", self.workdir, message],
+            [opencode, "run", "--agent", agent, "--model", self.model],
+            input=message,
+            cwd=self.workdir,
             capture_output=True,
             text=True,
             encoding="utf-8",

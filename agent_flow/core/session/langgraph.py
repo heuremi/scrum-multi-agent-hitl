@@ -25,10 +25,11 @@ class LangGraphSessionService:
         if snapshot.next:
             interrupts = [item for task in snapshot.tasks for item in task.interrupts]
             question = interrupts[0].value if interrupts else None
-            return SessionStatus(thread_id, WAITING, question, snapshot.values)
+            return SessionStatus(thread_id, WAITING, question=question)
 
-        if snapshot.values:
-            return SessionStatus(thread_id, FINISHED, values=snapshot.values)
+        values = snapshot.values
+        if values:
+            return SessionStatus(thread_id, FINISHED, outcome=values["outcome"], summary=values["summary"])
 
         return SessionStatus(thread_id, NOT_FOUND)
 

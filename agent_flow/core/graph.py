@@ -11,7 +11,7 @@ def make_developer_node(developer_graph):
 
     def run_developer(state: ProjectState):
         result = developer_graph.invoke(state["developer"])
-        return {"developer": result}
+        return {"developer": result, "outcome": result["outcome"], "summary": result["summary"]}
 
     return run_developer
 

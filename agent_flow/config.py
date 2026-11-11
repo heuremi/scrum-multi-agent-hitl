@@ -3,7 +3,7 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
-OPENCODE_MODEL = "openrouter/nvidia/nemotron-3-ultra-550b-a55b:free"
+OPENCODE_MODEL = "opencode/nemotron-3.5-lightning-free"
 CLASSIFIER_MODEL = "nvidia/nemotron-3-ultra-550b-a55b:free"
 
 OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"

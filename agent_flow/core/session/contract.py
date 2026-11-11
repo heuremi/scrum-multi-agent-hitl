@@ -1,17 +1,25 @@
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Protocol
 
-WAITING = "waiting" 
+WAITING = "waiting"
 FINISHED = "finished"
 NOT_FOUND = "not_found"
 
 
 @dataclass
 class SessionStatus:
+    """What an interface needs to know about a session.
+
+    question: text shown to the human (only when state is WAITING).
+    outcome: machine-readable result code (only when state is FINISHED).
+    summary: human-readable result (only when state is FINISHED).
+    """
+
     thread_id: str
     state: str
     question: str | None = None
-    values: dict = field(default_factory=dict)
+    outcome: str | None = None
+    summary: str | None = None
 
 
 class SessionService(Protocol):

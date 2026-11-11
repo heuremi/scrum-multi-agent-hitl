@@ -1,6 +1,10 @@
+import logging
+
 from agent_flow.config import CLASSIFIER_MODEL
 from agent_flow.shared.llm import get_chat_model
 from agent_flow.shared.ports import ChatModel
+
+logger = logging.getLogger(__name__)
 
 INSTRUCTIONS = (
     "You are a classifier. A human reviewed a piece of work and wrote a reply. "
@@ -26,7 +30,7 @@ def is_approved(reply, classifier: ChatModel | None = None):
             classifier = get_chat_model(CLASSIFIER_MODEL)
         answer = classifier.ask(INSTRUCTIONS, reply)
     except Exception as error:
-        print("Could not reach the classifier:", error)
+        logger.warning("Could not reach the classifier, treating the reply as a change request: %s", error)
         return False
 
     text = answer.strip().strip(".*").upper()

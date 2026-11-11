@@ -1,7 +1,12 @@
 import os
 
 from agent_flow.agents.developer import prompts
-from agent_flow.agents.developer.state import DeveloperState
+from agent_flow.agents.developer.state import (
+    CODE_LIMIT_REACHED,
+    COMPLETED,
+    PLAN_LIMIT_REACHED,
+    DeveloperState,
+)
 from agent_flow.config import DEVELOPER_MAX_ITERATIONS
 from agent_flow.shared.human_review import make_human_review
 from agent_flow.shared.ports import ChatModel, CodeRunner
@@ -41,11 +46,19 @@ def make_code_review(workdir, classifier: ChatModel | None = None):
     return make_human_review(question, approved_key="code_approved", feedback_key="code_feedback", classifier=classifier)
 
 
+def completed(state: DeveloperState):
+    return {"outcome": COMPLETED, "summary": "The plan and the code were approved."}
+
+
 def badly_specified(state: DeveloperState):
-    print("The plan was not approved after", DEVELOPER_MAX_ITERATIONS, "tries. The task may be badly specified.")
-    return {}
+    return {
+        "outcome": PLAN_LIMIT_REACHED,
+        "summary": f"The plan was not approved after {DEVELOPER_MAX_ITERATIONS} tries. The task may be badly specified.",
+    }
 
 
 def review_limit_reached(state: DeveloperState):
-    print("The code was not approved after", DEVELOPER_MAX_ITERATIONS, "reviews.")
-    return {}
+    return {
+        "outcome": CODE_LIMIT_REACHED,
+        "summary": f"The code was not approved after {DEVELOPER_MAX_ITERATIONS} reviews.",
+    }

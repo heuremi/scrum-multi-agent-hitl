@@ -9,10 +9,9 @@ def parse_args(argv=None):
     return parser.parse_args(argv)
 
 
-def print_summary(values):
-    developer = values["developer"]
-    print("Plan approved:", developer["plan_approved"])
-    print("Code approved:", developer["code_approved"])
+def print_summary(status):
+    print("Outcome:", status.outcome)
+    print(status.summary)
 
 
 def run(service: SessionService, argv=None):
@@ -26,7 +25,7 @@ def run(service: SessionService, argv=None):
         print("Session:", status.thread_id)
         if status.state == FINISHED:
             print("This session has already finished.")
-            print_summary(status.values)
+            print_summary(status)
             return
     else:
         task = input("What should the agent build? ")
@@ -38,4 +37,4 @@ def run(service: SessionService, argv=None):
         reply = input("Your reply: ")
         status = service.resume(status.thread_id, reply)
 
-    print_summary(status.values)
+    print_summary(status)

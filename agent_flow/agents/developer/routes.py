@@ -1,5 +1,3 @@
-from langgraph.graph import END
-
 from agent_flow.agents.developer.state import DeveloperState
 from agent_flow.config import DEVELOPER_MAX_ITERATIONS
 
@@ -14,7 +12,7 @@ def plan_route(state: DeveloperState):
 
 def code_route(state: DeveloperState):
     if state["code_approved"]:
-        return END
+        return "completed"
     if state["code_iterations"] >= DEVELOPER_MAX_ITERATIONS:
         return "review_limit_reached"
     return "coder"

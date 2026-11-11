@@ -1,5 +1,10 @@
 from typing import TypedDict
 
+# Values of DeveloperState["outcome"], set by the final node that runs.
+COMPLETED = "completed"
+PLAN_LIMIT_REACHED = "plan_limit_reached"
+CODE_LIMIT_REACHED = "code_limit_reached"
+
 
 class DeveloperState(TypedDict):
     task: str
@@ -16,6 +21,9 @@ class DeveloperState(TypedDict):
     code_iterations: int
     code_approved: bool
 
+    outcome: str
+    summary: str
+
 
 def initial_developer_state(task):
     return {
@@ -30,4 +38,6 @@ def initial_developer_state(task):
         "code_feedback": "",
         "code_iterations": 0,
         "code_approved": False,
+        "outcome": "",
+        "summary": "",
     }
