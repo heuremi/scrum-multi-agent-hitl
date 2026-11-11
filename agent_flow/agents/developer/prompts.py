@@ -1,0 +1,16 @@
+def plan_message(task, previous_plan="", feedback=""):
+    message = "Make an implementation plan for: " + task + ". Do not implement anything, only the plan."
+
+    if feedback != "":
+        message = message + "\n\nThis was your previous plan:\n" + previous_plan + "\n\nThe human asked for these changes:\n" + feedback
+
+    return message
+
+
+def code_message(task, plan, previous_output="", feedback=""):
+    message = "Implement this task: " + task + "\n\nFollow this approved plan:\n" + plan
+
+    if feedback != "":
+        message = message + "\n\nYou already implemented a version (the files are in the folder). This was your previous answer:\n" + previous_output + "\n\nThe human asked for these changes:\n" + feedback
+
+    return message
