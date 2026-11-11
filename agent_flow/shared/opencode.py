@@ -13,17 +13,34 @@ class OpenCodeRunner:
     def run(self, agent, message, timeout):
         os.makedirs(self.workdir, exist_ok=True)
         opencode = shutil.which("opencode")
-        process = subprocess.run(
+        if opencode is None:
+            return False, "OpenCode was not found in PATH."
+
+        process = subprocess.Popen(
             [opencode, "run", "--agent", agent, "--model", self.model],
-            input=message,
             cwd=self.workdir,
-            capture_output=True,
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
             text=True,
             encoding="utf-8",
             errors="replace",
-            timeout=timeout,
         )
 
+        try:
+            stdout, stderr = process.communicate(message, timeout=timeout)
+        except subprocess.TimeoutExpired:
+            kill_process_tree(process)
+            process.communicate()
+            return False, f"OpenCode did not finish within {timeout} seconds."
+
         if process.returncode == 0:
-            return True, process.stdout
-        return False, process.stderr
+            return True, stdout
+        return False, stderr
+
+
+def kill_process_tree(process):
+    if os.name == "nt":
+        subprocess.run(["taskkill", "/F", "/T", "/PID", str(process.pid)], capture_output=True)
+    else:
+        process.kill()
