@@ -17,7 +17,7 @@ class OpenCodeRunner:
             return False, "OpenCode was not found in PATH."
 
         process = subprocess.Popen(
-            [opencode, "run", "--agent", agent, "--model", self.model],
+            [opencode, "run", "--standalone", "--agent", agent, "--model", self.model],
             cwd=self.workdir,
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
