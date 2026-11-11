@@ -13,7 +13,6 @@ agent_flow/
 ├── workflows/          # un subgrafo por workflow (development/)
 ├── agents/             # un paquete por agente (developer/), sin grafo ni estado
 └── shared/             # piezas comunes: LLM, OpenCode, revisión humana
-borradores/             # prototipos de aprendizaje
 ```
 
 - **Agente**: sabe hacer algo (por ejemplo planificar o programar). No conoce los workflows.
