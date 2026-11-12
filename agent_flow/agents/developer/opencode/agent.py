@@ -5,7 +5,7 @@ from agent_flow.config import WORKDIR
 from agent_flow.shared.opencode import OpenCodeRunner
 
 CONFIG = Path(__file__).parent / "opencode.json"
-PLAN_TIMEOUT = 300
+PLAN_TIMEOUT = 600
 CODE_TIMEOUT = 600
 
 

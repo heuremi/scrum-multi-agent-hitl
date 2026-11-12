@@ -10,6 +10,17 @@
         "headers": {
           "Authorization": "Basic {env:JIRA_MCP_AUTH}"
         }
+      },
+      "github": {
+        "type": "remote",
+        "url": "https://api.githubcopilot.com/mcp/",
+        "oauth": false,
+        "codemode": false,
+        "headers": {
+          "Authorization": "Bearer {env:GITHUB_PAT}",
+          "X-MCP-Toolsets": "repos,issues,pull_requests",
+          "X-MCP-Readonly": "true"
+        }
       }
     }
   },
