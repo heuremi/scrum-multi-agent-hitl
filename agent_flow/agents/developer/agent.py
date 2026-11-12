@@ -1,7 +1,7 @@
 from agent_flow.agents.developer import prompts
 from agent_flow.shared.ports import CodeRunner
 
-PLAN_TIMEOUT = 300
+PLAN_TIMEOUT = 600
 CODE_TIMEOUT = 600
 
 
