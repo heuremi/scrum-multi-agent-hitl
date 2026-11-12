@@ -1,7 +1,15 @@
+import base64
 import os
 from dotenv import load_dotenv
 
 load_dotenv()
+
+JIRA_EMAIL = os.getenv("JIRA_EMAIL")
+JIRA_API_TOKEN = os.getenv("JIRA_API_TOKEN")
+JIRA_SITE = os.getenv("JIRA_SITE", "")
+
+if JIRA_EMAIL and JIRA_API_TOKEN:
+    os.environ["JIRA_MCP_AUTH"] = base64.b64encode(f"{JIRA_EMAIL}:{JIRA_API_TOKEN}".encode()).decode()
 
 OPENCODE_MODEL = "opencode/nemotron-3.5-lightning-free"
 CLASSIFIER_MODEL = "nvidia/nemotron-3-ultra-550b-a55b:free"

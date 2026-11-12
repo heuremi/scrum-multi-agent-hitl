@@ -21,6 +21,20 @@ agent_flow/
 
 Los imports van en una sola dirección: `interfaces → core → workflows → agents → shared → config`.
 
+## Configuración
+
+### Jira
+
+1. **Activar la autenticación por API token** en [admin.atlassian.com](https://admin.atlassian.com): *Apps → Atlassian MCP server → Authentication → Allow API token authentication*.
+2. **Crear un API token personal con scopes** en [id.atlassian.com](https://id.atlassian.com/manage-profile/security/api-tokens): *Create API token with scopes → Atlassian MCP V2 →* scope `read:jira-work`.
+   - No sirven las *API keys* de admin.atlassian.com, que son para las Admin APIs.
+3. **Completar `.env`:**
+   ```
+   JIRA_EMAIL=<email de la cuenta dueña del token>
+   JIRA_API_TOKEN=<token>
+   JIRA_SITE=https://<tu-sitio>.atlassian.net
+   ```
+
 ## Ejecución
 
 Requisitos: Python 3.12 y [OpenCode](https://opencode.ai) instalado.
@@ -29,7 +43,7 @@ Requisitos: Python 3.12 y [OpenCode](https://opencode.ai) instalado.
 py -m venv .venv
 .\.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
-Copy-Item .env.example .env      # agregar OPENROUTER_API_KEY
+Copy-Item .env.example .env      # agregar OPENROUTER_API_KEY y credenciales de JIRA
 ```
 
 ```powershell

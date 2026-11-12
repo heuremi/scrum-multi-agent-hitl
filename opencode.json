@@ -1,0 +1,27 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "mcp": {
+    "servers": {
+      "jira": {
+        "type": "remote",
+        "url": "https://mcp.atlassian.com/v2/mcp",
+        "oauth": false,
+        "codemode": false,
+        "headers": {
+          "Authorization": "Basic {env:JIRA_MCP_AUTH}"
+        }
+      }
+    }
+  },
+  "permissions": [
+    { "action": "jira_createJiraIssue", "resource": "*", "effect": "deny" },
+    { "action": "jira_editJiraIssue", "resource": "*", "effect": "deny" },
+    { "action": "jira_transitionJiraIssue", "resource": "*", "effect": "deny" },
+    { "action": "jira_addOrEditJiraIssueComment", "resource": "*", "effect": "deny" },
+    { "action": "jira_createConfluenceContent", "resource": "*", "effect": "deny" },
+    { "action": "jira_updateConfluenceContent", "resource": "*", "effect": "deny" },
+    { "action": "jira_addGraphContext", "resource": "*", "effect": "deny" },
+    { "action": "jira_executeWrite", "resource": "*", "effect": "deny" },
+    { "action": "jira_executeDestructive", "resource": "*", "effect": "deny" }
+  ]
+}
