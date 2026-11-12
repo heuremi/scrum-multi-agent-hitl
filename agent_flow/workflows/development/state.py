@@ -8,6 +8,7 @@ CODE_LIMIT_REACHED = "code_limit_reached"
 
 class DevelopmentState(TypedDict):
     task: str
+    developer_session: str | None
 
     plan: str
     plan_success: bool
@@ -28,6 +29,7 @@ class DevelopmentState(TypedDict):
 def initial_development_state(task):
     return {
         "task": task,
+        "developer_session": None,
         "plan": "",
         "plan_success": False,
         "plan_feedback": "",
