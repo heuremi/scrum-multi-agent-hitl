@@ -1,14 +1,16 @@
 import os
 import shutil
 import subprocess
+from pathlib import Path
 
 from agent_flow.config import OPENCODE_MODEL, WORKDIR
 
 
 class OpenCodeRunner:
-    def __init__(self, model=OPENCODE_MODEL, workdir=WORKDIR):
+    def __init__(self, model=OPENCODE_MODEL, workdir=WORKDIR, config=None):
         self.model = model
         self.workdir = workdir
+        self.config = config
 
     def run(self, agent, message, timeout):
         os.makedirs(self.workdir, exist_ok=True)
@@ -16,9 +18,15 @@ class OpenCodeRunner:
         if opencode is None:
             return False, "OpenCode was not found in PATH."
 
+        env = dict(os.environ)
+        if self.config is not None:
+            env["OPENCODE_CONFIG"] = str(self.config)
+            env["AGENT_FLOW_CONFIG_DIR"] = Path(self.config).parent.as_posix()
+
         process = subprocess.Popen(
             [opencode, "run", "--standalone", "--agent", agent, "--model", self.model],
             cwd=self.workdir,
+            env=env,
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
