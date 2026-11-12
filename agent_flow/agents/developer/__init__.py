@@ -1,7 +1,4 @@
-from pathlib import Path
+from agent_flow.agents.developer.contract import Developer
+from agent_flow.agents.developer.opencode.agent import OpenCodeDeveloper
 
-from agent_flow.agents.developer.agent import Developer
-
-OPENCODE_CONFIG = Path(__file__).parent / "opencode" / "opencode.json"
-
-__all__ = ["Developer", "OPENCODE_CONFIG"]
+__all__ = ["Developer", "OpenCodeDeveloper"]
