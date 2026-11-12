@@ -1,6 +1,6 @@
 from langgraph.graph import END, START, StateGraph
 
-from agent_flow.agents.developer import Developer
+from agent_flow.agents.developer import OPENCODE_CONFIG, Developer
 from agent_flow.config import WORKDIR
 from agent_flow.shared.opencode import OpenCodeRunner
 from agent_flow.shared.ports import ChatModel
@@ -29,7 +29,7 @@ def build_development_graph(
     so it uses the parent's checkpointer.
     """
     if developer is None:
-        developer = Developer(OpenCodeRunner(workdir=workdir))
+        developer = Developer(OpenCodeRunner(workdir=workdir, config=OPENCODE_CONFIG))
 
     builder = StateGraph(DevelopmentState)
 

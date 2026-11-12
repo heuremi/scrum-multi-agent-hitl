@@ -23,6 +23,20 @@ Los imports van en una sola dirección: `interfaces → core → workflows → a
 
 ## Configuración
 
+### Carpeta de trabajo
+
+El Developer trabaja en una carpeta **fuera de este repo**, indicada en `.env`:
+
+```
+WORKDIR=C:\ruta\a\la\carpeta
+```
+
+Los datos del proyecto en que trabaja el Developer (por ejemplo, el sitio de Jira) van en un `AGENTS.md` dentro de esa carpeta. OpenCode lo carga automáticamente:
+
+```markdown
+Jira site: https://<tu-sitio>.atlassian.net (use this URL as cloudId in the jira_* tools).
+```
+
 ### Jira
 
 1. **Activar la autenticación por API token** en [admin.atlassian.com](https://admin.atlassian.com): *Apps → Atlassian MCP server → Authentication → Allow API token authentication*.
@@ -32,8 +46,8 @@ Los imports van en una sola dirección: `interfaces → core → workflows → a
    ```
    JIRA_EMAIL=<email de la cuenta dueña del token>
    JIRA_API_TOKEN=<token>
-   JIRA_SITE=https://<tu-sitio>.atlassian.net
    ```
+4. **Agregar el sitio** al `AGENTS.md` de la carpeta de trabajo (ver arriba).
 
 ## Ejecución
 

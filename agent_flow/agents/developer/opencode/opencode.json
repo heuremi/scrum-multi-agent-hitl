@@ -13,6 +13,7 @@
       }
     }
   },
+  "instructions": ["{env:AGENT_FLOW_CONFIG_DIR}/system.md"],
   "permissions": [
     { "action": "jira_createJiraIssue", "resource": "*", "effect": "deny" },
     { "action": "jira_editJiraIssue", "resource": "*", "effect": "deny" },
