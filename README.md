@@ -31,11 +31,14 @@ El Developer trabaja en una carpeta **fuera de este repo**, indicada en `.env`:
 WORKDIR=C:\ruta\a\la\carpeta
 ```
 
-Los datos del proyecto en que trabaja el Developer (por ejemplo, el sitio de Jira) van en un `AGENTS.md` dentro de esa carpeta. OpenCode lo carga automáticamente:
+Los datos del proyecto en que trabaja el Developer (por ejemplo, el sitio de Jira o el repo de GitHub) van en un `AGENTS.md` dentro de esa carpeta. OpenCode lo carga automáticamente:
 
 ```markdown
 Jira site: https://<tu-sitio>.atlassian.net (use this URL as cloudId in the jira_* tools).
+GitHub repository: <owner>/<repositorio>
 ```
+
+La carpeta debe ser un repositorio Git propio. OpenCode usa como proyecto la raíz del repositorio Git más cercano, así que si la carpeta no tiene uno puede terminar tomando una carpeta superior.
 
 ### Jira
 
@@ -49,6 +52,22 @@ Jira site: https://<tu-sitio>.atlassian.net (use this URL as cloudId in the jira
    ```
 4. **Agregar el sitio** al `AGENTS.md` de la carpeta de trabajo (ver arriba).
 
+### GitHub
+
+El Developer lee issues, pull requests y código del repo del proyecto a través del [servidor MCP remoto de GitHub](https://github.com/github/github-mcp-server), en modo solo lectura. No requiere instalar nada ni tener Copilot.
+
+1. **Crear un fine-grained token** en [github.com/settings/personal-access-tokens](https://github.com/settings/personal-access-tokens/new):
+   - *Repository access → Only select repositories →* solo el repo del proyecto.
+   - *Permissions →* **Read-only** en Contents, Issues y Pull requests (Metadata se agrega solo).
+   - Si el repo es de una organización, puede que un admin tenga que aprobar el token.
+2. **Completar `.env`:**
+   ```
+   GITHUB_PAT=<token>
+   ```
+3. **Agregar el repo** al `AGENTS.md` de la carpeta de trabajo (ver arriba).
+
+Si falta el token, OpenCode sigue funcionando sin las tools de GitHub y el Developer planifica solo con el texto de la tarea.
+
 ## Ejecución
 
 Requisitos: Python 3.12 y [OpenCode](https://opencode.ai) instalado.
@@ -57,8 +76,10 @@ Requisitos: Python 3.12 y [OpenCode](https://opencode.ai) instalado.
 py -m venv .venv
 .\.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
-Copy-Item .env.example .env      # agregar OPENROUTER_API_KEY y credenciales de JIRA
+Copy-Item .env.example .env      # agregar OPENROUTER_API_KEY, WORKDIR y credenciales de Jira y GitHub
 ```
+
+Ejecutar desde PowerShell. Desde Git Bash, OpenCode toma la carpeta de la variable `PWD` y no la de `WORKDIR`.
 
 ```powershell
 python main.py                   # nueva sesión

@@ -1,5 +1,6 @@
 def plan_message(task, previous_plan="", feedback=""):
     message = "Make an implementation plan for: " + task + ". Do not implement anything, only the plan."
+    message = message + "\n\nBefore planning, follow the Jira and GitHub steps in your instructions: look for related issues and use them as requirements."
 
     if feedback != "":
         message = message + "\n\nThis was your previous plan:\n" + previous_plan + "\n\nThe human asked for these changes:\n" + feedback
