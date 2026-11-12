@@ -1,14 +1,14 @@
-REVIEW_QUESTION = "Do you approve it, or what would you change?"
+REVIEW_QUESTION = 'Reply "yes" to approve, or describe the changes you want.'
 
 
 def plan_review_question(plan):
-    return "Proposed plan:\n" + plan + "\n" + REVIEW_QUESTION
+    return "Proposed plan:\n" + plan + "\n\n" + REVIEW_QUESTION
 
 
-def code_review_question(output, success, workdir, files):
+def code_review_question(output, success):
     if success:
-        title = "OpenCode finished. This is its answer:"
+        title = "The developer finished implementing. Its summary:"
     else:
-        title = "WARNING: OpenCode failed. This is the error:"
+        title = "WARNING: the developer failed. This is the error:"
 
-    return title + "\n" + output + "\n\nFiles in " + workdir + ": " + ", ".join(files) + "\n" + REVIEW_QUESTION
+    return title + "\n" + output + "\n\n" + REVIEW_QUESTION

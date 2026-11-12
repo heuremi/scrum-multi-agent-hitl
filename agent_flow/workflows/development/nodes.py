@@ -1,5 +1,3 @@
-import os
-
 from agent_flow.agents.developer import Developer
 from agent_flow.config import DEVELOPMENT_MAX_ITERATIONS
 from agent_flow.shared.human_review import make_human_review
@@ -52,9 +50,9 @@ def make_plan_review(classifier: ChatModel | None = None):
     )
 
 
-def make_code_review(workdir, classifier: ChatModel | None = None):
+def make_code_review(classifier: ChatModel | None = None):
     def question(state: DevelopmentState):
-        return prompts.code_review_question(state["coder_output"], state["code_success"], workdir, os.listdir(workdir))
+        return prompts.code_review_question(state["coder_output"], state["code_success"])
 
     return make_human_review(question, approved_key="code_approved", feedback_key="code_feedback", classifier=classifier)
 
