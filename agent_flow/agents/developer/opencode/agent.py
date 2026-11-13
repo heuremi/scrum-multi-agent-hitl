@@ -13,10 +13,10 @@ class OpenCodeDeveloper:
     def __init__(self, workdir=WORKDIR):
         self.runner = OpenCodeRunner(workdir=workdir, config=CONFIG)
 
-    def plan(self, task, previous_plan="", feedback="", session=None):
-        message = prompts.plan_message(task, previous_plan, feedback)
+    def plan(self, task, feedback="", session=None):
+        message = prompts.plan_message(task, feedback)
         return self.runner.run("plan", message, PLAN_TIMEOUT, session)
 
-    def code(self, task, plan, previous_output="", feedback="", session=None):
-        message = prompts.code_message(task, plan, previous_output, feedback)
+    def code(self, task, feedback="", session=None):
+        message = prompts.code_message(feedback)
         return self.runner.run("build", message, CODE_TIMEOUT, session)

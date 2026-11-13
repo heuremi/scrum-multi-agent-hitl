@@ -1,17 +1,16 @@
-def plan_message(task, previous_plan="", feedback=""):
+SCOPE_REMINDER = "If the reply adds to or contradicts the Jira issue's acceptance criteria, do not apply that part and say why, as your instructions say."
+
+
+def plan_message(task, feedback=""):
+    if feedback != "":
+        return "The human reviewed your plan and replied:\n" + feedback + '\n\nStart with "## Answers": say what you will apply and what you will not. ' + SCOPE_REMINDER + ' Then write "## Plan" with the full updated plan. Do not implement anything.'
+
     message = "Make an implementation plan for: " + task + ". Do not implement anything, only the plan."
-    message = message + "\n\nBefore planning, follow the Jira and GitHub steps in your instructions: look for related issues and use them as requirements."
+    return message + "\n\nBefore planning, follow the Jira and GitHub steps in your instructions. The task must exist in Jira."
 
+
+def code_message(feedback=""):
     if feedback != "":
-        message = message + "\n\nThis was your previous plan:\n" + previous_plan + "\n\nThe human asked for these changes:\n" + feedback
+        return "The human reviewed your implementation and asked for these changes:\n" + feedback + "\n\n" + SCOPE_REMINDER + " Apply the rest, then end with your summary."
 
-    return message
-
-
-def code_message(task, plan, previous_output="", feedback=""):
-    message = "Implement this task: " + task + "\n\nFollow this approved plan:\n" + plan
-
-    if feedback != "":
-        message = message + "\n\nYou already implemented a version (the files are in the folder). This was your previous answer:\n" + previous_output + "\n\nThe human asked for these changes:\n" + feedback
-
-    return message
+    return "The human approved the plan. Implement the task as agreed in your latest plan."

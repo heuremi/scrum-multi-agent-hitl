@@ -13,9 +13,7 @@ from agent_flow.workflows.development.state import (
 
 def make_planner(developer: Developer):
     def planner(state: DevelopmentState):
-        success, output, session = developer.plan(
-            state["task"], state["plan"], state["plan_feedback"], state["developer_session"]
-        )
+        success, output, session = developer.plan(state["task"], state["plan_feedback"], state["developer_session"])
         return {
             "plan": output,
             "plan_success": success,
@@ -28,9 +26,7 @@ def make_planner(developer: Developer):
 
 def make_coder(developer: Developer):
     def coder(state: DevelopmentState):
-        success, output, session = developer.code(
-            state["task"], state["plan"], state["coder_output"], state["code_feedback"], state["developer_session"]
-        )
+        success, output, session = developer.code(state["task"], state["code_feedback"], state["developer_session"])
         return {
             "coder_output": output,
             "code_success": success,
