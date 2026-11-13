@@ -1,5 +1,3 @@
-import os
-
 from agent_flow.agents.developer import Developer
 from agent_flow.config import DEVELOPMENT_MAX_ITERATIONS
 from agent_flow.shared.human_review import make_human_review
@@ -15,9 +13,7 @@ from agent_flow.workflows.development.state import (
 
 def make_planner(developer: Developer):
     def planner(state: DevelopmentState):
-        success, output, session = developer.plan(
-            state["task"], state["plan"], state["plan_feedback"], state["developer_session"]
-        )
+        success, output, session = developer.plan(state["task"], state["plan_feedback"], state["developer_session"])
         return {
             "plan": output,
             "plan_success": success,
@@ -30,9 +26,7 @@ def make_planner(developer: Developer):
 
 def make_coder(developer: Developer):
     def coder(state: DevelopmentState):
-        success, output, session = developer.code(
-            state["task"], state["plan"], state["coder_output"], state["code_feedback"], state["developer_session"]
-        )
+        success, output, session = developer.code(state["task"], state["code_feedback"], state["developer_session"])
         return {
             "coder_output": output,
             "code_success": success,
@@ -52,9 +46,9 @@ def make_plan_review(classifier: ChatModel | None = None):
     )
 
 
-def make_code_review(workdir, classifier: ChatModel | None = None):
+def make_code_review(classifier: ChatModel | None = None):
     def question(state: DevelopmentState):
-        return prompts.code_review_question(state["coder_output"], state["code_success"], workdir, os.listdir(workdir))
+        return prompts.code_review_question(state["coder_output"], state["code_success"])
 
     return make_human_review(question, approved_key="code_approved", feedback_key="code_feedback", classifier=classifier)
 

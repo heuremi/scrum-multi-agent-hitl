@@ -36,7 +36,7 @@ def build_development_graph(
     builder.add_node("human_plan_review", make_plan_review(classifier))
     builder.add_node("badly_specified", badly_specified)
     builder.add_node("coder", make_coder(developer))
-    builder.add_node("human_code_review", make_code_review(workdir, classifier))
+    builder.add_node("human_code_review", make_code_review(classifier))
     builder.add_node("review_limit_reached", review_limit_reached)
     builder.add_node("completed", completed)
 
