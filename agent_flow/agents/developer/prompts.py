@@ -5,8 +5,8 @@ def plan_message(task, feedback=""):
     if feedback != "":
         return "The human reviewed your plan and replied:\n" + feedback + '\n\nStart with "## Answers": say what you will apply and what you will not. ' + SCOPE_REMINDER + ' Then write "## Plan" with the full updated plan. Do not implement anything.'
 
-    message = "Make an implementation plan for: " + task + ". Do not implement anything, only the plan."
-    return message + "\n\nBefore planning, follow the Jira and GitHub steps in your instructions. The task must exist in Jira."
+    message = "Your task is the Jira issue " + task + ". Make an implementation plan for it. Do not implement anything, only the plan."
+    return message + "\n\nBefore planning, follow the Jira and GitHub steps in your instructions: read the issue, look for related issues and use them as requirements."
 
 
 def code_message(feedback=""):

@@ -1,6 +1,6 @@
 # LangGraph mini-prueba
 
-Sistema multi-agente con LangGraph. Por ahora el flujo principal ejecuta el workflow **Development**: el agente **Developer** planifica una tarea, el humano revisa el plan, el Developer implementa el código con OpenCode y el humano revisa el resultado.
+Sistema multi-agente con LangGraph. Al iniciar, el programa pide la key del issue de Jira a realizar (por ejemplo `PROJ-123`). Por ahora el flujo principal ejecuta el workflow **Development**: el agente **Developer** lee el issue en Jira y planifica la tarea, el humano revisa el plan, el Developer implementa el código con OpenCode y el humano revisa el resultado.
 
 ## Estructura
 
@@ -82,6 +82,6 @@ Copy-Item .env.example .env      # agregar OPENROUTER_API_KEY, WORKDIR y credenc
 Ejecutar desde PowerShell. Desde Git Bash, OpenCode toma la carpeta de la variable `PWD` y no la de `WORKDIR`.
 
 ```powershell
-python main.py                   # nueva sesión
+python main.py                   # nueva sesión (pide la key del issue de Jira)
 python main.py --thread <id>     # retomar una sesión
 ```

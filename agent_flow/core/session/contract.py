@@ -27,8 +27,11 @@ class SessionService(Protocol):
     Contract used by every interface to drive a session.
     """
 
-    def start(self, task: str) -> SessionStatus:
-        """Create a new session. Its id is in the returned SessionStatus.thread_id."""
+    def start(self, issue_key: str) -> SessionStatus:
+        """Create a new session for a Jira issue. Its id is in the returned SessionStatus.thread_id.
+
+        Raise InvalidIssueKeyError if issue_key is not a Jira issue key.
+        """
         ...
 
     def status(self, thread_id: str) -> SessionStatus: ...

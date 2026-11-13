@@ -1,6 +1,15 @@
 import argparse
 
-from agent_flow.core.session import FINISHED, NOT_FOUND, WAITING, SessionService
+from agent_flow.core.session import FINISHED, NOT_FOUND, WAITING, InvalidIssueKeyError, SessionService
+
+
+def start_session(service: SessionService):
+    while True:
+        issue_key = input("Jira issue key: ")
+        try:
+            return service.start(issue_key)
+        except InvalidIssueKeyError as error:
+            print(error)
 
 
 def parse_args(argv=None):
@@ -28,8 +37,7 @@ def run(service: SessionService, argv=None):
             print_summary(status)
             return
     else:
-        task = input("What should the agent build? ")
-        status = service.start(task)
+        status = start_session(service)
         print("Session:", status.thread_id)
 
     while status.state == WAITING:
