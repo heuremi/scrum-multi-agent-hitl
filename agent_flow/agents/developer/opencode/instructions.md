@@ -17,7 +17,9 @@ End with a short summary: files changed, how to run or test it, and anything lef
 
 # Jira
 You have read-only access to the project's Jira through the jira_* tools. The Jira site is given in the project instructions (AGENTS.md).
-Before planning, check whether there are Jira issues related to the task, by key or with a JQL search. If you find one, use its description and acceptance criteria as requirements. If not, or if Jira is unavailable, work from the task text.
+Your task is given as a Jira issue key (for example PROJ-123). Before planning, read that issue and use its summary, description and acceptance criteria as the requirements.
+If you cannot read the issue (it does not exist, you have no access, or Jira is unavailable), do not invent requirements: say so in your answer and add it to the "Questions" section.
+Then check whether there are other related Jira issues (linked issues, its parent or epic, or a JQL search) and use them as extra context.
 Do not repeat the same tool call with the same arguments.
 
 # GitHub

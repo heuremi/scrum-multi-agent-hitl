@@ -3,6 +3,7 @@ import uuid
 from langgraph.types import Command
 
 from agent_flow.core.graph import build_graph
+from agent_flow.core.issue_key import normalize_issue_key
 from agent_flow.core.session.contract import FINISHED, NOT_FOUND, WAITING, SessionStatus
 from agent_flow.core.state import initial_state as project_initial_state
 
@@ -31,9 +32,10 @@ class LangGraphSessionService:
 
         return SessionStatus(thread_id, NOT_FOUND)
 
-    def start(self, task):
+    def start(self, issue_key):
+        key = normalize_issue_key(issue_key)
         thread_id = str(uuid.uuid4())
-        self.graph.invoke(self.initial_state(task), self._config(thread_id))
+        self.graph.invoke(self.initial_state(key), self._config(thread_id))
         return self.status(thread_id)
 
     def resume(self, thread_id, reply):
