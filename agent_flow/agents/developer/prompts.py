@@ -14,3 +14,7 @@ def code_message(feedback=""):
         return "The human reviewed your implementation and asked for these changes:\n" + feedback + "\n\n" + SCOPE_REMINDER + " Apply the rest, then end with your summary."
 
     return "The human approved the plan. Implement the task as agreed in your latest plan."
+
+
+def commit_message():
+    return "The human approved your implementation. Commit your changes now, as your instructions say. Do not change any file."

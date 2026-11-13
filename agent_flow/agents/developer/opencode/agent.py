@@ -7,6 +7,7 @@ from agent_flow.shared.opencode import OpenCodeRunner
 CONFIG = Path(__file__).parent / "opencode.json"
 PLAN_TIMEOUT = 600
 CODE_TIMEOUT = 600
+COMMIT_TIMEOUT = 300
 
 
 class OpenCodeDeveloper:
@@ -20,3 +21,7 @@ class OpenCodeDeveloper:
     def code(self, task, feedback="", session=None):
         message = prompts.code_message(feedback)
         return self.runner.run("build", message, CODE_TIMEOUT, session)
+
+    def commit(self, session=None):
+        message = prompts.commit_message()
+        return self.runner.run("build", message, COMMIT_TIMEOUT, session)
