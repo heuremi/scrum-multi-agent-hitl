@@ -1,6 +1,6 @@
-# LangGraph mini-prueba
+# scrum-multi-agent-hitl
 
-Sistema multi-agente con LangGraph. Al iniciar, el programa pide la key del issue de Jira a realizar (por ejemplo `PROJ-123`). Por ahora el flujo principal ejecuta el workflow **Development**: el agente **Developer** lee el issue en Jira y planifica la tarea, el humano revisa el plan, el Developer implementa el código con OpenCode y el humano revisa el resultado. Cuando el humano aprueba el código, el Developer hace un commit con los cambios.
+Equipo Scrum multi-agente construido con LangGraph, donde se crea un trabajo colaborativo entre agentes y humanos (human in the loop). Al iniciar, el programa pide la key del issue de Jira a realizar (por ejemplo `PROJ-123`). Por ahora el flujo principal ejecuta el workflow **Development**: el agente **Developer** lee el issue en Jira y planifica la tarea, el humano revisa el plan, el Developer implementa el código con OpenCode y el humano revisa el resultado.
 
 ## Estructura
 
