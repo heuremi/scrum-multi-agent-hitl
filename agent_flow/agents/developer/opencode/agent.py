@@ -31,5 +31,5 @@ class OpenCodeDeveloper:
 
 
 def is_git_root(path):
-    result = subprocess.run(["git", "rev-parse", "--show-toplevel"], cwd=path, capture_output=True, text=True)
+    result = subprocess.run(["git", "rev-parse", "--show-toplevel"], cwd=path, capture_output=True, text=True, encoding="utf-8")
     return result.returncode == 0 and Path(result.stdout.strip()).resolve() == Path(path).resolve()
