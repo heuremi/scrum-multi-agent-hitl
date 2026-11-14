@@ -34,6 +34,18 @@
     { "action": "jira_updateConfluenceContent", "resource": "*", "effect": "deny" },
     { "action": "jira_addGraphContext", "resource": "*", "effect": "deny" },
     { "action": "jira_executeWrite", "resource": "*", "effect": "deny" },
-    { "action": "jira_executeDestructive", "resource": "*", "effect": "deny" }
-  ]
+    { "action": "jira_executeDestructive", "resource": "*", "effect": "deny" },
+    { "action": "shell", "resource": "git *", "effect": "deny" },
+    { "action": "shell", "resource": "git status *", "effect": "allow" },
+    { "action": "shell", "resource": "git diff *", "effect": "allow" },
+    { "action": "shell", "resource": "git log *", "effect": "allow" }
+  ],
+  "agents": {
+    "build": {
+      "permissions": [
+        { "action": "shell", "resource": "git add *", "effect": "allow" },
+        { "action": "shell", "resource": "git commit *", "effect": "allow" }
+      ]
+    }
+  }
 }

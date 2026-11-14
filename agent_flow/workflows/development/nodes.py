@@ -53,8 +53,12 @@ def make_code_review(classifier: ChatModel | None = None):
     return make_human_review(question, approved_key="code_approved", feedback_key="code_feedback", classifier=classifier)
 
 
-def completed(state: DevelopmentState):
-    return {"outcome": COMPLETED, "summary": "The plan and the code were approved."}
+def make_completed(developer: Developer):
+    def completed(state: DevelopmentState):
+        success, output, session = developer.commit(state["developer_session"])
+        return {"outcome": COMPLETED, "summary": "The plan and the code were approved.\n\n" + output, "developer_session": session}
+    
+    return completed
 
 
 def badly_specified(state: DevelopmentState):

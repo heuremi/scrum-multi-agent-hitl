@@ -5,9 +5,9 @@ from agent_flow.config import WORKDIR
 from agent_flow.shared.ports import ChatModel
 from agent_flow.workflows.development.nodes import (
     badly_specified,
-    completed,
     make_code_review,
     make_coder,
+    make_completed,
     make_plan_review,
     make_planner,
     review_limit_reached,
@@ -38,7 +38,7 @@ def build_development_graph(
     builder.add_node("coder", make_coder(developer))
     builder.add_node("human_code_review", make_code_review(classifier))
     builder.add_node("review_limit_reached", review_limit_reached)
-    builder.add_node("completed", completed)
+    builder.add_node("completed", make_completed(developer))
 
     builder.add_edge(START, "planner")
     builder.add_edge("planner", "human_plan_review")

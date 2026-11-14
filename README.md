@@ -38,7 +38,7 @@ Jira site: https://<tu-sitio>.atlassian.net (use this URL as cloudId in the jira
 GitHub repository: <owner>/<repositorio>
 ```
 
-La carpeta debe ser un repositorio Git propio. OpenCode usa como proyecto la raíz del repositorio Git más cercano, así que si la carpeta no tiene uno puede terminar tomando una carpeta superior.
+La carpeta debe ser la raíz de un repositorio Git propio, idealmente el clon local del repo del proyecto. OpenCode usa como proyecto la raíz del repositorio Git más cercano, así que si la carpeta no tiene uno puede terminar tomando una carpeta superior. Si la carpeta no es la raíz de un repositorio, el Developer no hace el commit.
 
 ### Jira
 
@@ -67,6 +67,12 @@ El Developer lee issues, pull requests y código del repo del proyecto a través
 3. **Agregar el repo** al `AGENTS.md` de la carpeta de trabajo (ver arriba).
 
 Si falta el token, OpenCode sigue funcionando sin las tools de GitHub y el Developer planifica solo con el texto de la tarea.
+
+### Git
+
+Cuando el humano aprueba el código, el Developer hace un commit en la carpeta de trabajo con Conventional Commits (por ejemplo `feat: add sumar function`). Usa la identidad de Git configurada en la máquina y no hace push.
+
+Los permisos de git de cada agente de OpenCode están en `agent_flow/agents/developer/opencode/opencode.json`:
 
 ## Ejecución
 
