@@ -1,11 +1,12 @@
-import subprocess
 from pathlib import Path
 
 from agent_flow.agents.developer import prompts
 from agent_flow.config import WORKDIR
+from agent_flow.shared.git import is_git_root
 from agent_flow.shared.opencode import OpenCodeRunner
 
 CONFIG = Path(__file__).parent / "opencode.json"
+PREPARE_REPO_TIMEOUT = 300
 PLAN_TIMEOUT = 600
 CODE_TIMEOUT = 600
 COMMIT_TIMEOUT = 300
@@ -14,6 +15,10 @@ COMMIT_TIMEOUT = 300
 class OpenCodeDeveloper:
     def __init__(self, workdir=WORKDIR):
         self.runner = OpenCodeRunner(workdir=workdir, config=CONFIG)
+
+    def prepare_repo(self, task, feedback="", session=None):
+        message = prompts.prepare_repo_message(task, feedback)
+        return self.runner.run("repo", message, PREPARE_REPO_TIMEOUT, session)
 
     def plan(self, task, feedback="", session=None):
         message = prompts.plan_message(task, feedback)
@@ -28,8 +33,3 @@ class OpenCodeDeveloper:
             return False, f"{self.runner.workdir} is not the root of a Git repository. Nothing was committed.", session
         message = prompts.commit_message()
         return self.runner.run("build", message, COMMIT_TIMEOUT, session)
-
-
-def is_git_root(path):
-    result = subprocess.run(["git", "rev-parse", "--show-toplevel"], cwd=path, capture_output=True, text=True, encoding="utf-8")
-    return result.returncode == 0 and Path(result.stdout.strip()).resolve() == Path(path).resolve()
