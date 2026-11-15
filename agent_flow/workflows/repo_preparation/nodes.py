@@ -38,7 +38,6 @@ def make_clone_repo(workdir):
         return {
             "clone_error": error,
             "repo_detail": prompts.clone_failed(state["repo_url"], error) if error else "",
-            "iterations": state["iterations"] + 1,
         }
 
     return clone_repo

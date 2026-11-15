@@ -17,8 +17,6 @@ def make_start_route(workdir):
 def clone_route(state: RepoPreparationState):
     if state["clone_error"] == "":
         return "preparer"
-    if state["iterations"] >= REPO_PREPARATION_MAX_ITERATIONS:
-        return "repo_limit_reached"
     return "ask_repo_url"
 
 

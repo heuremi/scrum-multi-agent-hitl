@@ -5,6 +5,7 @@ import subprocess
 from pathlib import Path
 
 from agent_flow.config import OPENCODE_MODEL, WORKDIR
+from agent_flow.shared.process import kill_process_tree
 
 
 class OpenCodeRunner:
@@ -70,10 +71,3 @@ def read_events(stdout):
             error = event.get("error")
             errors.append(str(error.get("message", error) if isinstance(error, dict) else error))
     return "\n\n".join(texts), "\n".join(errors), session
-
-
-def kill_process_tree(process):
-    if os.name == "nt":
-        subprocess.run(["taskkill", "/F", "/T", "/PID", str(process.pid)], capture_output=True)
-    else:
-        process.kill()
