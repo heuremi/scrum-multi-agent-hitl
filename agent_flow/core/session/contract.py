@@ -2,6 +2,7 @@ from dataclasses import dataclass
 from typing import Protocol
 
 WAITING = "waiting"
+STOPPED = "stopped"  # closed while an agent was working; resume repeats that step
 FINISHED = "finished"
 NOT_FOUND = "not_found"
 
@@ -36,6 +37,6 @@ class SessionService(Protocol):
 
     def status(self, thread_id: str) -> SessionStatus: ...
 
-    def resume(self, thread_id: str, reply: str) -> SessionStatus:
-        """Raise ValueError if the session is not waiting for a reply."""
+    def resume(self, thread_id: str, reply: str | None = None) -> SessionStatus:
+        """Answer the question (WAITING) or repeat the stopped step (STOPPED); raise ValueError otherwise."""
         ...

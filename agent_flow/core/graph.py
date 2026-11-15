@@ -1,6 +1,6 @@
+from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.graph import END, START, StateGraph
 
-from agent_flow.core.checkpointer import get_checkpointer
 from agent_flow.core.state import ProjectState
 from agent_flow.workflows.development import build_development_graph, initial_development_state
 from agent_flow.workflows.repo_preparation import (
@@ -36,7 +36,7 @@ def repo_route(state: ProjectState):
 
 def build_graph(checkpointer=None, development_graph=None, repo_preparation_graph=None):
     if checkpointer is None:
-        checkpointer = get_checkpointer()
+        checkpointer = InMemorySaver()
     if development_graph is None:
         development_graph = build_development_graph()
     if repo_preparation_graph is None:

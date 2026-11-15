@@ -1,6 +1,6 @@
 import argparse
 
-from agent_flow.core.session import FINISHED, NOT_FOUND, WAITING, InvalidIssueKeyError, SessionService
+from agent_flow.core.session import FINISHED, NOT_FOUND, STOPPED, WAITING, InvalidIssueKeyError, SessionService
 
 
 def start_session(service: SessionService):
@@ -40,9 +40,13 @@ def run(service: SessionService, argv=None):
         status = start_session(service)
         print("Session:", status.thread_id)
 
-    while status.state == WAITING:
-        print(status.question)
-        reply = input("Your reply: ")
+    while status.state in (WAITING, STOPPED):
+        if status.state == STOPPED:
+            print("The session stopped while an agent was working. Repeating that step...")
+            reply = None
+        else:
+            print(status.question)
+            reply = input("Your reply: ")
         status = service.resume(status.thread_id, reply)
 
     print_summary(status)
