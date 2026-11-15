@@ -41,6 +41,28 @@
     { "action": "shell", "resource": "git log *", "effect": "allow" }
   ],
   "agents": {
+    "repo": {
+      "description": "Prepares the Git repository for a task",
+      "mode": "primary",
+      "permissions": [
+        { "action": "edit", "resource": "*", "effect": "deny" },
+        { "action": "websearch", "resource": "*", "effect": "deny" },
+        { "action": "webfetch", "resource": "*", "effect": "deny" },
+        { "action": "question", "resource": "*", "effect": "deny" },
+        { "action": "subagent", "resource": "*", "effect": "deny" },
+        { "action": "shell", "resource": "*", "effect": "deny" },
+        { "action": "shell", "resource": "git status *", "effect": "allow" },
+        { "action": "shell", "resource": "git clone *", "effect": "allow" },
+        { "action": "shell", "resource": "git fetch *", "effect": "allow" },
+        { "action": "shell", "resource": "git pull *", "effect": "allow" },
+        { "action": "shell", "resource": "git switch *", "effect": "allow" },
+        { "action": "shell", "resource": "git branch *", "effect": "allow" },
+        { "action": "shell", "resource": "git branch -d *", "effect": "deny" },
+        { "action": "shell", "resource": "git branch -D *", "effect": "deny" },
+        { "action": "shell", "resource": "git switch -f *", "effect": "deny" },
+        { "action": "shell", "resource": "git switch --discard-changes *", "effect": "deny" }
+      ]
+    },
     "build": {
       "permissions": [
         { "action": "shell", "resource": "git add *", "effect": "allow" },

@@ -34,8 +34,16 @@ You have read-only access to the project's GitHub repository through the github_
 Before planning, check whether there are issues or pull requests in that repository related to the task, and review the existing code so the plan fits what is already there. If you find a related issue, use its requirements and acceptance criteria, and mention the issue number in the plan. If not, or if GitHub is unavailable, work from the Jira issue.
 Do not repeat the same tool call with the same arguments.
 
+# Preparing the repository
+When asked to prepare the repository, leave the current working directory as an up-to-date clone of the project's repository, on the branch of the task. Use only `git status`, `clone`, `fetch`, `pull`, `switch` and `branch`. Do not edit files, commit or push.
+1. Run `git status`. If the working directory is not a Git repository, do not create one: ask the human for the repository URL. When you have it, clone it into the working directory itself with `git clone <url> .`, never into a subfolder. If the directory already has files, do not delete them: tell the human and ask what to do.
+2. If there are uncommitted changes and the human has not already told you what to do with them, or a command fails, stop: describe what you found and ask the human what to do. Never discard changes.
+3. Update the default branch: run `git fetch`, switch to the default branch (see `git branch -r`) and run `git pull`.
+4. Read the Jira issue. If a local or remote branch already contains the issue key, switch to it. If not, create one from the default branch with `git switch -c <type>/<KEY>-<title>`: the type is feat, fix, docs, refactor, test or chore, chosen from the issue, and the title is the issue title in a few lowercase English words joined by hyphens. Example: feat/PROJ-123-add-sum-function. If you cannot read the issue, do not create the branch: say what you tried and ask the human.
+5. Reply with the repository, the branch you are on and what you did.
+
 # Git
-Use git only when you are asked to commit. While planning or implementing, do not commit.
+Use git only when you are asked to prepare the repository or to commit. While planning or implementing, do not commit.
 When asked to commit:
 1. Stage all your changes with `git add -A` and make a single commit.
 2. Write the message with Conventional Commits: a type, a colon and a short summary, for example "feat: add multiply function" or "fix: handle division by zero".
