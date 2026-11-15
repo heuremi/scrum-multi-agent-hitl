@@ -38,7 +38,7 @@ def build_repo_preparation_graph(
 
     builder.add_conditional_edges(START, make_start_route(workdir), ["changes_check", "ask_repo_url"])
     builder.add_edge("ask_repo_url", "clone_repo")
-    builder.add_conditional_edges("clone_repo", clone_route, ["preparer", "ask_repo_url", "repo_limit_reached"])
+    builder.add_conditional_edges("clone_repo", clone_route, ["preparer", "ask_repo_url"])
     builder.add_edge("changes_check", "preparer")
     builder.add_conditional_edges("preparer", preparer_route, ["human_repo_review", "human_help", "repo_limit_reached"])
     builder.add_edge("human_help", "preparer")

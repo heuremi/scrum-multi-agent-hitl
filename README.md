@@ -39,14 +39,14 @@ El Developer trabaja en una carpeta **fuera de este repo**, indicada en `.env`:
 WORKDIR=C:\ruta\a\la\carpeta
 ```
 
-Los datos del proyecto en que trabaja el Developer (por ejemplo, el sitio de Jira o el repo de GitHub) van en un `AGENTS.md` dentro de esa carpeta. OpenCode lo carga automáticamente:
+La carpeta de trabajo tiene que estar **vacía** (o no existir) **o ser un clon del repo del proyecto**. Si está vacía, el sistema pide la URL del repo y lo clona en la raíz de la carpeta antes de llamar al Developer.
+
+Los datos del proyecto en que trabaja el Developer (el sitio de Jira y el repo de GitHub) van en un `AGENTS.md` en la raíz del repositorio del proyecto, con commit. Así llega a la carpeta de trabajo al clonar, y OpenCode lo carga automáticamente:
 
 ```markdown
 Jira site: https://<tu-sitio>.atlassian.net (use this URL as cloudId in the jira_* tools).
 GitHub repository: <owner>/<repositorio>
 ```
-
-La carpeta de trabajo tiene que estar **vacía** (o no existir) **o ser un clon del repo del proyecto**. Si está vacía, el sistema pide la URL del repo y lo clona en la raíz de la carpeta antes de llamar al Developer.
 
 ### Jira
 
@@ -58,7 +58,7 @@ La carpeta de trabajo tiene que estar **vacía** (o no existir) **o ser un clon 
    JIRA_EMAIL=<email de la cuenta dueña del token>
    JIRA_API_TOKEN=<token>
    ```
-4. **Agregar el sitio** al `AGENTS.md` de la carpeta de trabajo (ver arriba).
+4. **Agregar el sitio** al `AGENTS.md` del repositorio del proyecto (ver arriba).
 
 ### GitHub
 
@@ -72,7 +72,7 @@ El Developer lee issues, pull requests y código del repo del proyecto a través
    ```
    GITHUB_PAT=<token>
    ```
-3. **Agregar el repo** al `AGENTS.md` de la carpeta de trabajo (ver arriba).
+3. **Agregar el repo** al `AGENTS.md` del repositorio del proyecto (ver arriba).
 
 Si falta el token, OpenCode sigue funcionando sin las tools de GitHub y el Developer planifica solo con el texto de la tarea.
 
@@ -80,7 +80,7 @@ Si falta el token, OpenCode sigue funcionando sin las tools de GitHub y el Devel
 
 **Preparación del repo.** Antes de desarrollar:
 
-1. Si la carpeta de trabajo está vacía, el sistema pide la URL al humano y clona el repo con `git clone` (sin pasar por el agente). Si el clone falla, muestra el error y vuelve a pedir la URL.
+1. Si la carpeta de trabajo está vacía, el sistema pide la URL al humano y clona el repo con `git clone` (sin pasar por el agente). Si el clone falla o no termina en 300 segundos, muestra el error y vuelve a pedir la URL.
 2. El Developer actualiza la rama por defecto con `fetch` y `pull --ff-only`, así nunca crea un commit de merge.
 3. El Developer lee el issue en Jira y crea la rama de la tarea, `<tipo>/<KEY>-<título>` (por ejemplo `feat/PROJ-123-add-sum-function`). Si ya existe una rama con la key, se cambia a ella.
 
