@@ -46,21 +46,27 @@
       "mode": "primary",
       "permissions": [
         { "action": "edit", "resource": "*", "effect": "deny" },
+        { "action": "external_directory", "resource": "*", "effect": "deny" },
         { "action": "websearch", "resource": "*", "effect": "deny" },
         { "action": "webfetch", "resource": "*", "effect": "deny" },
         { "action": "question", "resource": "*", "effect": "deny" },
         { "action": "subagent", "resource": "*", "effect": "deny" },
         { "action": "shell", "resource": "*", "effect": "deny" },
         { "action": "shell", "resource": "git status *", "effect": "allow" },
-        { "action": "shell", "resource": "git clone *", "effect": "allow" },
         { "action": "shell", "resource": "git fetch *", "effect": "allow" },
-        { "action": "shell", "resource": "git pull *", "effect": "allow" },
+        { "action": "shell", "resource": "git pull --ff-only *", "effect": "allow" },
         { "action": "shell", "resource": "git switch *", "effect": "allow" },
         { "action": "shell", "resource": "git branch *", "effect": "allow" },
-        { "action": "shell", "resource": "git branch -d *", "effect": "deny" },
-        { "action": "shell", "resource": "git branch -D *", "effect": "deny" },
-        { "action": "shell", "resource": "git switch -f *", "effect": "deny" },
-        { "action": "shell", "resource": "git switch --discard-changes *", "effect": "deny" }
+        { "action": "shell", "resource": "git switch* -c*", "effect": "deny" },
+        { "action": "shell", "resource": "git switch* -f*", "effect": "deny" },
+        { "action": "shell", "resource": "git switch* --force*", "effect": "deny" },
+        { "action": "shell", "resource": "git switch* --discard-changes*", "effect": "deny" },
+        { "action": "shell", "resource": "git branch* -c*", "effect": "deny" },
+        { "action": "shell", "resource": "git branch* -d*", "effect": "deny" },
+        { "action": "shell", "resource": "git branch* -f*", "effect": "deny" },
+        { "action": "shell", "resource": "git branch* -m*", "effect": "deny" },
+        { "action": "shell", "resource": "git branch* --delete*", "effect": "deny" },
+        { "action": "shell", "resource": "git branch* --force*", "effect": "deny" }
       ]
     },
     "build": {

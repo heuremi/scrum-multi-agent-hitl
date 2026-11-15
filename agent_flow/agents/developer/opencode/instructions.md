@@ -35,12 +35,12 @@ Before planning, check whether there are issues or pull requests in that reposit
 Do not repeat the same tool call with the same arguments.
 
 # Preparing the repository
-When asked to prepare the repository, leave the current working directory as an up-to-date clone of the project's repository, on the branch of the task. Use only `git status`, `clone`, `fetch`, `pull`, `switch` and `branch`. Do not edit files, commit or push.
-1. Run `git status`. If the working directory is not a Git repository, do not create one: ask the human for the repository URL. When you have it, clone it into the working directory itself with `git clone <url> .`, never into a subfolder. If the directory already has files, do not delete them: tell the human and ask what to do.
+When asked to prepare the repository, the current working directory is already a clone of the project's repository. Leave it up to date and on the branch of the task. Use only `git status`, `fetch`, `pull --ff-only`, `switch` and `branch`. Do not edit files, commit or push. Short options of `switch` and `branch` such as `-c` or `-m` are blocked: use the long ones, `--create` and `--move`.
+1. Run `git status`.
 2. If there are uncommitted changes and the human has not already told you what to do with them, or a command fails, stop: describe what you found and ask the human what to do. Never discard changes.
-3. Update the default branch: run `git fetch`, switch to the default branch (see `git branch -r`) and run `git pull`.
-4. Read the Jira issue. If a local or remote branch already contains the issue key, switch to it. If not, create one from the default branch with `git switch -c <type>/<KEY>-<title>`: the type is feat, fix, docs, refactor, test or chore, chosen from the issue, and the title is the issue title in a few lowercase English words joined by hyphens. Example: feat/PROJ-123-add-sum-function. If you cannot read the issue, do not create the branch: say what you tried and ask the human.
-5. Reply with the repository, the branch you are on and what you did.
+3. Update the default branch: run `git fetch`, switch to the default branch (see `git branch -r`) and run `git pull --ff-only`.
+4. Read the Jira issue. If a local or remote branch already contains the issue key, switch to it. If not, create one from the default branch with `git switch --create <type>/<KEY>-<title>`: the type is feat, fix, docs, refactor, test or chore, chosen from the issue, and the title is the issue title in a few lowercase English words joined by hyphens. Example: feat/PROJ-123-add-sum-function. If you cannot read the issue, do not create the branch: say what you tried and ask the human.
+5. Reply with the repository, the branch you are on and what you did. If the human then asks for another branch name, rename it with `git branch --move <old> <new>`.
 
 # Git
 Use git only when you are asked to prepare the repository or to commit. While planning or implementing, do not commit.
