@@ -1,12 +1,28 @@
 MAX_CHANGES_SHOWN = 20
 
 
-def help_question(detail, output):
-    return "The repository is not ready yet: " + detail + "\nThe developer says:\n" + output + "\n\nReply with what the developer needs (for example, the repository URL)."
+def developer_says(output, success):
+    if success:
+        return "The developer says:\n" + output
+    return "WARNING: the developer failed. This is the error:\n" + output
 
 
-def review_question(detail, output):
-    return detail + "\nThe developer says:\n" + output + '\n\nReply "yes" to continue with this branch, or describe the changes you want.'
+def help_question(detail, output, success):
+    return "The repository is not ready yet: " + detail + "\n" + developer_says(output, success) + "\n\nReply with what the developer needs."
+
+
+def review_question(detail, output, success):
+    return detail + "\n" + developer_says(output, success) + '\n\nReply "yes" to continue with this branch, or describe the changes you want.'
+
+
+def repo_url_question(workdir, url, error):
+    if error:
+        return clone_failed(url, error) + "\n\nReply with the repository URL to try again."
+    return f"The working directory {workdir} is empty. Reply with the URL of the project's repository to clone it there."
+
+
+def clone_failed(url, error):
+    return f"Could not clone {url}:\n{error}"
 
 
 def changes_question(changes):

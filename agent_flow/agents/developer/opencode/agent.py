@@ -17,7 +17,7 @@ class OpenCodeDeveloper:
         self.runner = OpenCodeRunner(workdir=workdir, config=CONFIG)
 
     def prepare_repo(self, task, feedback="", session=None):
-        message = prompts.prepare_repo_message(task, feedback)
+        message = prompts.prepare_repo_message(task, feedback, first_turn=session is None)
         return self.runner.run("repo", message, PREPARE_REPO_TIMEOUT, session)
 
     def plan(self, task, feedback="", session=None):

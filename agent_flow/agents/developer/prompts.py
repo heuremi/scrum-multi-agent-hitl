@@ -1,11 +1,14 @@
 SCOPE_REMINDER = "If the reply adds to or contradicts the Jira issue's acceptance criteria, do not apply that part and say why, as your instructions say."
 
 
-def prepare_repo_message(task, feedback=""):
-    if feedback != "":
+def prepare_repo_message(task, feedback="", first_turn=True):
+    if not first_turn:
         return "The human replied:\n" + feedback + "\n\nContinue preparing the repository for the Jira issue " + task + ", as your instructions say. Do not plan or implement anything."
 
-    return "Your task is the Jira issue " + task + ". Prepare the repository for it, as your instructions say. Do not plan or implement anything."
+    message = "Your task is the Jira issue " + task + ". Prepare the repository for it, as your instructions say. Do not plan or implement anything."
+    if feedback != "":
+        message += "\n\n" + feedback
+    return message
 
 
 def plan_message(task, feedback=""):
