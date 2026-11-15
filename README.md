@@ -94,6 +94,24 @@ El clone y el pull usan las credenciales de Git de la máquina, así que esa cue
 
 Los permisos de git de cada agente de OpenCode están en `agent_flow/agents/developer/opencode/opencode.json`. El agente `repo`, que prepara el repositorio, no puede editar archivos ni salir de la carpeta de trabajo, y solo puede usar `git status`, `fetch`, `pull --ff-only`, `switch` y `branch`. Las opciones que fuerzan, borran o descartan están bloqueadas en cualquier posición del comando.
 
+### Persistencia de sesiones (opcional)
+
+Por defecto las sesiones se guardan en memoria y se pierden al cerrar el programa. Para poder retomarlas después, se guardan en Postgres (requiere [Docker](https://www.docker.com)):
+
+1. **Levantar la base de datos:**
+   ```powershell
+   docker compose up -d
+   ```
+2. **Completar `.env`:**
+   ```
+   CHECKPOINT_BACKEND=postgres
+   POSTGRES_URI=postgresql://agent_flow:agent_flow@127.0.0.1:5432/agent_flow
+   ```
+
+Las tablas se crean solas al iniciar el programa. Los datos quedan en un volumen de Docker: `docker compose down` los mantiene y `docker compose down -v` los borra.
+
+Una sesión solo se puede retomar en la misma máquina, porque la sesión de OpenCode y la carpeta de trabajo son locales.
+
 ## Ejecución
 
 Requisitos: Python 3.12 y [OpenCode](https://opencode.ai) instalado.
@@ -111,3 +129,5 @@ Ejecutar desde PowerShell. Desde Git Bash, OpenCode toma la carpeta de la variab
 python main.py                   # nueva sesión (pide la key del issue de Jira)
 python main.py --thread <id>     # retomar una sesión
 ```
+
+Para retomar una sesión después de cerrar el programa, hay que usar `CHECKPOINT_BACKEND=postgres` (ver *Persistencia de sesiones*).
