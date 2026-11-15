@@ -5,6 +5,10 @@ def help_question(detail, output):
     return "The repository is not ready yet: " + detail + "\nThe developer says:\n" + output + "\n\nReply with what the developer needs (for example, the repository URL)."
 
 
+def review_question(detail, output):
+    return detail + "\nThe developer says:\n" + output + '\n\nReply "yes" to continue with this branch, or describe the changes you want.'
+
+
 def changes_question(changes):
     return (
         "The working directory has uncommitted changes:\n"

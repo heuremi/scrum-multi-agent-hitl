@@ -2,11 +2,11 @@
 
 Equipo Scrum multi-agente construido con LangGraph, donde se crea un trabajo colaborativo entre agentes y humanos (human in the loop). Al iniciar, el programa pide la key del issue de Jira a realizar (por ejemplo `PROJ-123`). El flujo principal ejecuta dos workflows:
 
-1. **Repo Preparation**: el agente **Developer** deja la carpeta de trabajo como un clon actualizado del repo del proyecto, en la rama de la tarea. Si le falta algo (por ejemplo, la URL del repo), se lo pide al humano.
+1. **Repo Preparation**: el agente **Developer** deja la carpeta de trabajo como un clon actualizado del repo del proyecto, en la rama de la tarea. Si le falta algo (por ejemplo, la URL del repo), se lo pide al humano. Al terminar, el humano confirma la rama.
 2. **Development**: el Developer lee el issue en Jira y planifica la tarea, el humano revisa el plan, el Developer implementa el código con OpenCode y el humano revisa el resultado. Cuando el humano aprueba el código, el Developer hace un commit con los cambios.
 
 ```
-START → prepare_repo ──repo listo──→ development → END
+START → prepare_repo ──repo listo y confirmado──→ development → END
                      └─no se logró──→ END
 ```
 
@@ -84,7 +84,9 @@ Si falta el token, OpenCode sigue funcionando sin las tools de GitHub y el Devel
 2. Actualiza la rama por defecto con `fetch` y `pull`.
 3. Lee el issue en Jira y crea la rama de la tarea, `<tipo>/<KEY>-<título>` (por ejemplo `feat/PROJ-123-add-sum-function`). Si ya existe una rama con la key, se cambia a ella.
 
-Si la carpeta tiene cambios sin commitear, el sistema los detecta con git antes de que el Developer empiece y le pregunta al humano qué hacer; su respuesta le llega al Developer. Si un comando falla, el Developer se detiene y pregunta. Nunca descarta cambios. La etapa termina cuando la carpeta es la raíz de un repositorio y la rama activa contiene la key del issue. Si no se logra en `REPO_PREPARATION_MAX_ITERATIONS` intentos (`agent_flow/config.py`), la sesión termina sin desarrollar.
+Si la carpeta tiene cambios sin commitear, el sistema los detecta con git antes de que el Developer empiece y le pregunta al humano qué hacer; su respuesta le llega al Developer. Si un comando falla, el Developer se detiene y pregunta. Nunca descarta cambios.
+
+El repo está listo cuando la carpeta es la raíz de un repositorio y la rama activa contiene la key del issue. En ese momento el sistema le muestra al humano la rama y lo que hizo el Developer, y le pide confirmar: con `yes` empieza el desarrollo; con cualquier otra respuesta, el Developer la recibe como feedback y hace otro intento (por ejemplo, renombrar la rama). Si no se logra en `REPO_PREPARATION_MAX_ITERATIONS` intentos (`agent_flow/config.py`), la sesión termina sin desarrollar.
 
 El clone y el pull usan las credenciales de Git de la máquina, así que esa cuenta necesita acceso al repo del proyecto. El `GITHUB_PAT` solo lo usa el servidor MCP.
 

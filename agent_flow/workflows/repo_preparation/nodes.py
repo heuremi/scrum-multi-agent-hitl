@@ -4,6 +4,8 @@ from langgraph.types import interrupt
 
 from agent_flow.agents.developer import Developer
 from agent_flow.shared.git import current_branch, is_git_root, uncommitted_changes
+from agent_flow.shared.human_review import make_human_review
+from agent_flow.shared.ports import ChatModel
 from agent_flow.workflows.repo_preparation import prompts
 from agent_flow.workflows.repo_preparation.state import REPO_NOT_READY, REPO_READY, RepoPreparationState
 
@@ -42,11 +44,28 @@ def make_preparer(developer: Developer, workdir):
             "repo_ready": ready,
             "repo_detail": detail,
             "iterations": state["iterations"] + 1,
-            "outcome": REPO_READY if ready else REPO_NOT_READY,
+            "outcome": REPO_NOT_READY,
             "summary": detail + "\n\n" + output,
         }
 
     return preparer
+
+
+def make_repo_review(classifier: ChatModel | None = None):
+    review = make_human_review(
+        lambda state: prompts.review_question(state["repo_detail"], state["preparer_output"]),
+        approved_key="repo_approved",
+        feedback_key="feedback",
+        classifier=classifier,
+    )
+
+    def repo_review(state: RepoPreparationState):
+        update = review(state)
+        if update["repo_approved"]:
+            update["outcome"] = REPO_READY
+        return update
+
+    return repo_review
 
 
 def human_help(state: RepoPreparationState):

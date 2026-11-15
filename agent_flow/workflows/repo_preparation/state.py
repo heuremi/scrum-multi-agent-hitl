@@ -1,6 +1,6 @@
 from typing import TypedDict
 
-# Values of RepoPreparationState["outcome"], set by the preparer after each check.
+# Values of RepoPreparationState["outcome"]: ready only when the check passes and the human confirms.
 REPO_READY = "repo_ready"
 REPO_NOT_READY = "repo_not_ready"
 
@@ -12,6 +12,7 @@ class RepoPreparationState(TypedDict):
     preparer_output: str
     repo_ready: bool
     repo_detail: str
+    repo_approved: bool
     feedback: str
     iterations: int
 
@@ -26,6 +27,7 @@ def initial_repo_preparation_state(task):
         "preparer_output": "",
         "repo_ready": False,
         "repo_detail": "",
+        "repo_approved": False,
         "feedback": "",
         "iterations": 0,
         "outcome": "",
