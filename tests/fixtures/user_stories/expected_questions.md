@@ -1,9 +1,9 @@
-# Preguntas esperadas para `contexto_con_vacios.md`
+# Preguntas esperadas para `context_with_gaps.md`
 
 Referencia para revisar a mano la salida de `analizar_contexto`.
-`contexto_completo.md` resuelve cada vacío; la columna "Respuesta" dice cómo.
+`complete_context.md` resuelve cada vacío; la columna "Respuesta" dice cómo.
 
-| # | Tipo de vacío | Texto en el contexto | Pregunta esperada | Respuesta en `contexto_completo.md` |
+| # | Tipo de vacío | Texto en el contexto | Pregunta esperada | Respuesta en `complete_context.md` |
 |---|---|---|---|---|
 | 1 | Rol sin definir | "La secretaría seguirá administrando las salas" | ¿Qué acciones puede hacer la secretaría (crear salas, anular reservas, reservar a nombre de un profesor)? | Registra y desactiva salas, aprueba o rechaza salas especiales y anula reservas con un motivo. No reserva a nombre de profesores |
 | 2 | Regla ambigua | "Las reservas deben hacerse y cancelarse con anticipación" | ¿Con cuánta anticipación se reserva y se cancela? | Reservar: al menos 24 h antes. Cancelar: hasta 2 h antes; después solo la secretaría |
