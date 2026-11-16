@@ -4,6 +4,7 @@ from agent_flow.agents.developer import prompts
 from agent_flow.config import WORKDIR
 from agent_flow.shared.git import is_git_root
 from agent_flow.shared.opencode import OpenCodeRunner
+from agent_flow.shared.ports import AgentResult
 
 CONFIG = Path(__file__).parent / "opencode.json"
 PREPARE_REPO_TIMEOUT = 300
@@ -30,6 +31,7 @@ class OpenCodeDeveloper:
 
     def commit(self, session=None):
         if not is_git_root(self.runner.workdir):
-            return False, f"{self.runner.workdir} is not the root of a Git repository. Nothing was committed.", session
+            output = f"{self.runner.workdir} is not the root of a Git repository. Nothing was committed."
+            return AgentResult(success=False, output=output, session=session, model=self.runner.model)
         message = prompts.commit_message()
         return self.runner.run("build", message, COMMIT_TIMEOUT, session)

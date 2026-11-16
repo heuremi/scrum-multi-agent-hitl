@@ -1,4 +1,4 @@
-from typing import TypedDict
+from agent_flow.workflows.records import Recorded
 
 # Values of DevelopmentState["outcome"], set by the final node that runs.
 COMPLETED = "completed"
@@ -6,7 +6,7 @@ PLAN_LIMIT_REACHED = "plan_limit_reached"
 CODE_LIMIT_REACHED = "code_limit_reached"
 
 
-class DevelopmentState(TypedDict):
+class DevelopmentState(Recorded):
     task: str
     developer_session: str | None
 
@@ -42,4 +42,5 @@ def initial_development_state(task):
         "code_approved": False,
         "outcome": "",
         "summary": "",
+        "records": [],
     }

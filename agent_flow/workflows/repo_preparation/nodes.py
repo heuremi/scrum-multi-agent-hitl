@@ -5,8 +5,8 @@ from langgraph.types import interrupt
 from agent_flow.agents.developer import Developer
 from agent_flow.config import REPO_PREPARATION_MAX_ITERATIONS
 from agent_flow.shared.git import clone, current_branch, is_git_root, uncommitted_changes
-from agent_flow.shared.human_review import make_human_review
 from agent_flow.shared.ports import ChatModel
+from agent_flow.workflows.human_review import make_human_review
 from agent_flow.workflows.repo_preparation import prompts
 from agent_flow.workflows.repo_preparation.state import REPO_NOT_READY, REPO_READY, RepoPreparationState
 
@@ -57,17 +57,17 @@ def make_changes_check(workdir):
 
 def make_preparer(developer: Developer, workdir):
     def preparer(state: RepoPreparationState):
-        success, output, session = developer.prepare_repo(state["task"], state["feedback"], state["developer_session"])
+        result = developer.prepare_repo(state["task"], state["feedback"], state["developer_session"])
         ready, detail = check_repo(workdir, state["task"])
         return {
-            "preparer_output": output,
-            "preparer_success": success,
-            "developer_session": session,
+            "preparer_output": result.output,
+            "preparer_success": result.success,
+            "developer_session": result.session,
             "repo_ready": ready,
             "repo_detail": detail,
             "iterations": state["iterations"] + 1,
             "outcome": REPO_NOT_READY,
-            "summary": detail + "\n\n" + output,
+            "summary": detail + "\n\n" + result.output,
         }
 
     return preparer

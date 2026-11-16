@@ -1,10 +1,9 @@
-from typing import TypedDict
-
 from agent_flow.workflows.development import DevelopmentState
+from agent_flow.workflows.records import Recorded
 from agent_flow.workflows.repo_preparation import RepoPreparationState
 
 
-class ProjectState(TypedDict):
+class ProjectState(Recorded):
     task: str
     outcome: str
     summary: str
@@ -19,4 +18,5 @@ def initial_state(task):
         "summary": "",
         "repo_preparation": None,
         "development": None,
+        "records": [],
     }
