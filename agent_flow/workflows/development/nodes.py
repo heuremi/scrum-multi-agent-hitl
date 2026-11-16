@@ -1,6 +1,5 @@
 from agent_flow.agents.developer import Developer
 from agent_flow.config import DEVELOPMENT_MAX_ITERATIONS
-from agent_flow.shared.human_review import make_human_review
 from agent_flow.shared.ports import ChatModel
 from agent_flow.workflows.development import prompts
 from agent_flow.workflows.development.state import (
@@ -9,16 +8,23 @@ from agent_flow.workflows.development.state import (
     PLAN_LIMIT_REACHED,
     DevelopmentState,
 )
+from agent_flow.workflows.human_review import make_human_review
+from agent_flow.workflows.records import run_agent
+
+AGENT = "developer"
 
 
 def make_planner(developer: Developer):
     def planner(state: DevelopmentState):
-        success, output, session = developer.plan(state["task"], state["plan_feedback"], state["developer_session"])
+        result, record = run_agent(
+            AGENT, "plan", lambda: developer.plan(state["task"], state["plan_feedback"], state["developer_session"])
+        )
         return {
-            "plan": output,
-            "plan_success": success,
+            "plan": result.output,
+            "plan_success": result.success,
             "plan_iterations": state["plan_iterations"] + 1,
-            "developer_session": session,
+            "developer_session": result.session,
+            "records": [record],
         }
 
     return planner
@@ -26,12 +32,15 @@ def make_planner(developer: Developer):
 
 def make_coder(developer: Developer):
     def coder(state: DevelopmentState):
-        success, output, session = developer.code(state["task"], state["code_feedback"], state["developer_session"])
+        result, record = run_agent(
+            AGENT, "code", lambda: developer.code(state["task"], state["code_feedback"], state["developer_session"])
+        )
         return {
-            "coder_output": output,
-            "code_success": success,
+            "coder_output": result.output,
+            "code_success": result.success,
             "code_iterations": state["code_iterations"] + 1,
-            "developer_session": session,
+            "developer_session": result.session,
+            "records": [record],
         }
 
     return coder
@@ -43,6 +52,7 @@ def make_plan_review(classifier: ChatModel | None = None):
         approved_key="plan_approved",
         feedback_key="plan_feedback",
         classifier=classifier,
+        stage="plan",
     )
 
 
@@ -50,14 +60,21 @@ def make_code_review(classifier: ChatModel | None = None):
     def question(state: DevelopmentState):
         return prompts.code_review_question(state["coder_output"], state["code_success"])
 
-    return make_human_review(question, approved_key="code_approved", feedback_key="code_feedback", classifier=classifier)
+    return make_human_review(
+        question, approved_key="code_approved", feedback_key="code_feedback", classifier=classifier, stage="code"
+    )
 
 
 def make_completed(developer: Developer):
     def completed(state: DevelopmentState):
-        success, output, session = developer.commit(state["developer_session"])
-        return {"outcome": COMPLETED, "summary": "The plan and the code were approved.\n\n" + output, "developer_session": session}
-    
+        result, record = run_agent(AGENT, "commit", lambda: developer.commit(state["developer_session"]))
+        return {
+            "outcome": COMPLETED,
+            "summary": "The plan and the code were approved.\n\n" + result.output,
+            "developer_session": result.session,
+            "records": [record],
+        }
+
     return completed
 
 

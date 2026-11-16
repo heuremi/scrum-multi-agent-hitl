@@ -18,9 +18,9 @@ agent_flow/
 ├── config.py           # modelos, carpeta de trabajo, límites
 ├── interfaces/         # cómo se usa el sistema (cli.py)
 ├── core/               # flujo principal (une los workflows), estado global y sesiones
-├── workflows/          # un subgrafo por workflow (repo_preparation/, development/)
+├── workflows/          # un subgrafo por workflow (repo_preparation/, development/) y piezas comunes de los grafos (revisión humana, registros)
 ├── agents/             # un paquete por agente (developer/), sin grafo ni estado
-└── shared/             # piezas comunes: LLM, OpenCode, revisión humana
+└── shared/             # piezas comunes que no usan LangGraph: LLM, OpenCode, git
 ```
 
 - **Agente**: sabe hacer algo (por ejemplo planificar o programar). No conoce los workflows.
@@ -28,6 +28,17 @@ agent_flow/
 - **Flujo principal** (`core/graph.py`): une los workflows mediante adaptadores entre su estado y el `ProjectState`.
 
 Los imports van en una sola dirección: `interfaces → core → workflows → agents → shared → config`.
+
+## Registros para métricas
+
+El workflow de Development guarda en la sesión una lista `records` con lo que pasa en cada paso, para calcular métricas después:
+
+- **`agent_run`**: cada ejecución del Developer (`plan`, `code`, `commit`) con su hora de inicio, duración, modelo, si terminó bien y los tokens que informa OpenCode: entrada, salida, razonamiento y leídos de caché. OpenCode cuenta aparte los leídos de caché, así que `input_tokens` no los incluye.
+- **`human_review`**: cada revisión humana del plan o del código, con la hora de la respuesta, si se aprobó y el feedback.
+
+Cuando el workflow termina, sus registros pasan a `ProjectState["records"]` marcados con `workflow`. Con Postgres quedan guardados junto a la sesión.
+
+Para registrar algo nuevo, se define en `agent_flow/workflows/records.py` y el nodo donde ocurre lo devuelve en `records`. Los campos nuevos de un registro existente van como opcionales (`NotRequired`), para que los registros antiguos sigan siendo válidos.
 
 ## Configuración
 
