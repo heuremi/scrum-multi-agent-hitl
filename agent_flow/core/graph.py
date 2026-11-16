@@ -3,6 +3,7 @@ from langgraph.graph import END, START, StateGraph
 
 from agent_flow.core.state import ProjectState
 from agent_flow.workflows.development import build_development_graph, initial_development_state
+from agent_flow.workflows.records import split_records
 from agent_flow.workflows.repo_preparation import (
     REPO_READY,
     build_repo_preparation_graph,
@@ -23,7 +24,8 @@ def make_development_node(development_graph):
 
     def run_development(state: ProjectState):
         result = development_graph.invoke(initial_development_state(state["task"]))
-        return {"development": result, "outcome": result["outcome"], "summary": result["summary"]}
+        development, records = split_records(result, "development")
+        return {"development": development, "records": records, "outcome": result["outcome"], "summary": result["summary"]}
 
     return run_development
 

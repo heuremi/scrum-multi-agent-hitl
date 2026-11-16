@@ -5,6 +5,7 @@ import subprocess
 from pathlib import Path
 
 from agent_flow.config import OPENCODE_MODEL, WORKDIR
+from agent_flow.shared.ports import AgentResult
 from agent_flow.shared.process import kill_process_tree
 
 
@@ -18,7 +19,7 @@ class OpenCodeRunner:
         os.makedirs(self.workdir, exist_ok=True)
         opencode = shutil.which("opencode")
         if opencode is None:
-            return False, "OpenCode was not found in PATH.", session_id
+            return self._result(False, "OpenCode was not found in PATH.", session_id)
 
         env = dict(os.environ)
         if self.config is not None:
@@ -46,18 +47,21 @@ class OpenCodeRunner:
         except subprocess.TimeoutExpired:
             kill_process_tree(process)
             stdout, _ = process.communicate()
-            _, _, session = read_events(stdout)
-            return False, f"OpenCode did not finish within {timeout} seconds.", session or session_id
+            _, _, session, usage = read_events(stdout)
+            return self._result(False, f"OpenCode did not finish within {timeout} seconds.", session or session_id, usage)
 
-        text, error, session = read_events(stdout)
+        text, error, session, usage = read_events(stdout)
         session = session or session_id
         if process.returncode == 0:
-            return True, text, session
-        return False, error or stderr, session
+            return self._result(True, text, session, usage)
+        return self._result(False, error or stderr, session, usage)
+
+    def _result(self, success, output, session, usage=None):
+        return AgentResult(success=success, output=output, session=session, model=self.model, usage=usage)
 
 
 def read_events(stdout):
-    texts, errors, session = [], [], None
+    texts, errors, session, usage = [], [], None, None
     for line in (stdout or "").splitlines():
         try:
             event = json.loads(line)
@@ -67,7 +71,21 @@ def read_events(stdout):
             session = event.get("sessionID")
         if event.get("type") == "text":
             texts.append(event.get("part", {}).get("text", ""))
+        elif event.get("type") == "step_finish":
+            usage = add_tokens(usage, event.get("part", {}).get("tokens") or {})
         elif event.get("type") == "error":
             error = event.get("error")
             errors.append(str(error.get("message", error) if isinstance(error, dict) else error))
-    return "\n\n".join(texts), "\n".join(errors), session
+    return "\n\n".join(texts), "\n".join(errors), session, usage
+
+
+def add_tokens(usage, tokens):
+    """Add the tokens of one OpenCode step (one model call) to the run's total."""
+    usage = usage or {"input_tokens": 0, "output_tokens": 0, "reasoning_tokens": 0, "cache_read_tokens": 0}
+    cache = tokens.get("cache") or {}
+    return {
+        "input_tokens": usage["input_tokens"] + (tokens.get("input") or 0),
+        "output_tokens": usage["output_tokens"] + (tokens.get("output") or 0),
+        "reasoning_tokens": usage["reasoning_tokens"] + (tokens.get("reasoning") or 0),
+        "cache_read_tokens": usage["cache_read_tokens"] + (cache.get("read") or 0),
+    }
