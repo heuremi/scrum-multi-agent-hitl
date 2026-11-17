@@ -6,6 +6,7 @@ from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.types import Command
 
 from agent_flow.workflows.user_stories import build_user_stories_graph, initial_user_stories_state
+from agent_flow.workflows.user_stories.prompts import format_story
 
 
 def main():
@@ -24,8 +25,9 @@ def main():
         reply = input("\nYour reply: ")
         result = graph.invoke(Command(resume=reply), config)
 
-    print("\nQuestions:", result["questions"])
-    print("\nFinal context:\n" + result["context"])
+    print(f"\n{len(result['stories'])} stories:\n")
+    for story in result["stories"]:
+        print(format_story(story) + "\n")
 
 
 if __name__ == "__main__":
