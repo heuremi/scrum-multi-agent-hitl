@@ -24,3 +24,4 @@ CHECKPOINT_BACKEND = os.getenv("CHECKPOINT_BACKEND", "memory")
 POSTGRES_URI = os.getenv("POSTGRES_URI")
 
 PO_MAX_REFINEMENTS = 3
+PO_MOCK_JIRA_PATH = "sandbox/mock_jira.json"

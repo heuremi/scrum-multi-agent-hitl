@@ -5,10 +5,10 @@ from langgraph.types import interrupt
 from pydantic import BaseModel
 
 from agent_flow.config import PO_MAX_REFINEMENTS
-from agent_flow.shared.ports import ChatModel
+from agent_flow.shared.ports import ChatModel, StoryTracker
 from agent_flow.workflows.user_stories import prompts
 from agent_flow.workflows.user_stories.state import (
-    APPROVED, NEEDS_HUMAN_VALIDATION, PENDING, REJECTED, UserStoriesState, UserStory,
+    APPROVED, NEEDS_HUMAN_VALIDATION, PENDING, REJECTED, COMPLETED, UserStoriesState, UserStory,
 )
 
 
@@ -158,3 +158,41 @@ def make_refine_story(model: ChatModel):
         return {"stories": update_story(state["stories"], index, changes)}
 
     return refine_story
+
+
+NO_WORDS = {"no", ""}
+
+
+def ask_missing_story(state: UserStoriesState):
+    reply = interrupt(prompts.MISSING_STORY_MESSAGE)
+    if reply.strip().lower() in NO_WORDS:
+        return {"missing_story_request": ""}
+    return {"missing_story_request": reply}
+
+
+def make_add_story(model: ChatModel):
+    def add_story(state: UserStoriesState):
+        approved = [s for s in state["stories"] if s["status"] == APPROVED]
+        answer = model.ask(
+            prompts.ADD_STORY_SYSTEM,
+            prompts.add_story_user_prompt(state["instruction"], state["context"], approved, state["missing_story_request"]),
+        )
+        draft = parse_json(answer, StoryDraft)
+        story = to_user_story(draft, len(state["stories"]) + 1)
+        return {"stories": state["stories"] + [story], "missing_story_request": ""}
+
+    return add_story
+
+
+def make_save_stories(tracker: StoryTracker):
+    def save_stories(state: UserStoriesState):
+        lines = []
+        for story in state["stories"]:
+            if story["status"] == APPROVED:
+                key = tracker.create_story(story["i_want"], prompts.format_story(story))
+                lines.append(f"{story['id']}: saved as {key}")
+            else:
+                lines.append(f"{story['id']}: {story['status']} (not saved)")
+        return {"outcome": COMPLETED, "summary": "\n".join(lines)}
+
+    return save_stories

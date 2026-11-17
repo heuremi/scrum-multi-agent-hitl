@@ -89,3 +89,16 @@ def refine_user_prompt(instruction, context, story, approved_stories, new_answer
         + "\n\nNew feedback:\n" + (new_feedback or "(none)")
         + "\n\nPrevious feedback (already applied):\n" + (numbered(previous) or "(none)")
     )
+
+ADD_STORY_SYSTEM = load_prompt("add_story").replace("{{STORY_RULES}}", STORY_RULES)
+
+MISSING_STORY_MESSAGE = 'All stories are reviewed. Is a story missing? Describe it, or reply "no" to finish.'
+
+
+def add_story_user_prompt(instruction, context, approved_stories, request):
+    approved = "\n\n".join(format_story(s) for s in approved_stories) or "(none yet)"
+    return (
+        task_prompt(instruction, context)
+        + "\n\nApproved stories (read only):\n" + approved
+        + "\n\nMissing story requested by the human:\n" + request
+    )

@@ -25,9 +25,8 @@ def main():
         result = graph.invoke(Command(resume=reply), config)
 
     print("\nResult:")
-    for story in result["stories"]:
-        print(f"{story['id']}: {story['status']} (refinements: {story['refinements']})")
-
+    print(result["summary"])
+    
 
 if __name__ == "__main__":
     main()
