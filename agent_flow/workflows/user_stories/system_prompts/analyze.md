@@ -11,10 +11,7 @@ or its acceptance criteria. Look for:
 - needs that are mentioned but not specified
 - scope that is unclear (is it in this version or not?)
 
-Do NOT ask about:
-- technologies, architecture or implementation: authentication, notification channels,
-  integrations with other systems, data storage or retention, concurrency.
-- anything the context already answers.
+{{NOT_TO_ASK}}
 
 Rules:
 - Each question must be concrete and answerable in one or two sentences.

@@ -1,4 +1,5 @@
 import re
+from difflib import SequenceMatcher
 
 from langgraph.types import interrupt
 from pydantic import BaseModel
@@ -63,6 +64,9 @@ def to_user_story(draft: StoryDraft, number) -> UserStory:
         "status": PENDING,
         "refinements": 0,
         "feedback_history": [],
+        "client_questions": [],
+        "answers": [],
+        "applied_answers": 0,
     }
 
 
@@ -84,6 +88,22 @@ def update_story(stories, index, changes):
     """Return a copy of stories with the story at index changed. Never modify the state in place."""
     return [{**story, **changes} if i == index else story for i, story in enumerate(stories)]
 
+UNKNOWN_WORDS = {"no sé", "no se", "nose", "no lo sé", "no lo se", ""}
+
+
+def answer_question(state: UserStoriesState):
+    index = state["current_index"]
+    story = state["stories"][index]
+    question = story["open_questions"][0]
+    reply = interrupt(prompts.question_message(story, question))
+    remaining = story["open_questions"][1:]
+
+    if reply.strip().lower() in UNKNOWN_WORDS:
+        changes = {"open_questions": remaining, "client_questions": story["client_questions"] + [question]}
+    else:
+        changes = {"open_questions": remaining, "answers": story["answers"] + [f"Q: {question}\nA: {reply}"]}
+
+    return {"stories": update_story(state["stories"], index, changes)}
 
 def review_story(state: UserStoriesState):
     index = state["current_index"]
@@ -103,17 +123,38 @@ def review_story(state: UserStoriesState):
     return {"stories": update_story(state["stories"], index, changes), "current_index": state["current_index"] + 1}
 
 
+SIMILAR_QUESTION = 0.7
+
+
+def is_client_question(question, client_questions):
+    """True if the question is a pending client question, even if the model reworded it."""
+    return any(
+        SequenceMatcher(None, question.lower(), pending.lower()).ratio() >= SIMILAR_QUESTION
+        for pending in client_questions
+    )
+
+
 def make_refine_story(model: ChatModel):
     def refine_story(state: UserStoriesState):
         index = state["current_index"]
         story = state["stories"][index]
         approved = [s for s in state["stories"] if s["status"] == APPROVED]
+        new_answers = story["answers"][story["applied_answers"]:]
+        has_new_feedback = len(story["feedback_history"]) > story["refinements"]
+        new_feedback = story["feedback_history"][-1] if has_new_feedback else ""
+
         answer = model.ask(
             prompts.REFINE_SYSTEM,
-            prompts.refine_user_prompt(state["instruction"], state["context"], story, approved),
+            prompts.refine_user_prompt(state["instruction"], state["context"], story, approved, new_answers, new_feedback),
         )
         draft = parse_json(answer, StoryDraft)
-        changes = {**draft.model_dump(), "refinements": story["refinements"] + 1}
+        open_questions = [q for q in draft.open_questions if not is_client_question(q, story["client_questions"])]
+        changes = {
+            **draft.model_dump(),
+            "open_questions": open_questions,
+            "refinements": story["refinements"] + (1 if has_new_feedback else 0),
+            "applied_answers": len(story["answers"])
+        }
         return {"stories": update_story(state["stories"], index, changes)}
 
     return refine_story

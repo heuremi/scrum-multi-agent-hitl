@@ -19,6 +19,9 @@ class UserStory(TypedDict):
     status: str
     refinements: int
     feedback_history: list[str]
+    client_questions: list[str]
+    answers: list[str]
+    applied_answers: int
 
 
 class UserStoriesState(TypedDict):

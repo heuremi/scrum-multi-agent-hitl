@@ -13,6 +13,10 @@ def review_route(state: UserStoriesState):
     if state["current_index"] >= len(state["stories"]):
         return END
     story = state["stories"][state["current_index"]]
-    if len(story["feedback_history"]) > story["refinements"]:
+    if story["open_questions"]:
+        return "answer_question"
+    has_new_answers = len(story["answers"]) > story["applied_answers"]
+    has_new_feedback = len(story["feedback_history"]) > story["refinements"]
+    if has_new_answers or has_new_feedback:
         return "refine_story"
     return "review_story"

@@ -14,9 +14,11 @@ def load_prompt(name):
 # - ISO/IEC/IEEE 29148:2011, clause 5.2.5 "Characteristics of individual requirements".
 #   The standard describes requirements; here it is applied to acceptance criteria (our adaptation).
 #   Definitions are paraphrased from memory and not yet checked against the standard's text.
-STORY_RULES = load_prompt("story_rules")
+# NOT_TO_ASK is shared: analyze, generate and refine must agree on what is not worth asking.
+NOT_TO_ASK = load_prompt("not_to_ask").strip()
+STORY_RULES = load_prompt("story_rules").replace("{{NOT_TO_ASK}}", NOT_TO_ASK)
 
-ANALYZE_SYSTEM = load_prompt("analyze")
+ANALYZE_SYSTEM = load_prompt("analyze").replace("{{NOT_TO_ASK}}", NOT_TO_ASK)
 GENERATE_SYSTEM = load_prompt("generate").replace("{{STORY_RULES}}", STORY_RULES)
 REFINE_SYSTEM = load_prompt("refine").replace("{{STORY_RULES}}", STORY_RULES)
 
@@ -55,6 +57,8 @@ def format_story(story):
     ]
     if story["open_questions"]:
         lines += ["", "Open questions:", numbered(story["open_questions"])]
+    if story["client_questions"]:
+        lines += ["", "Pending, to resolve with the client:", numbered(story["client_questions"])]
     return "\n".join(lines)
 
 
@@ -65,11 +69,23 @@ def review_message(story, number, total):
     return f"Story {number} of {total}\n\n" + format_story(story) + "\n\n" + REVIEW_OPTIONS
 
 
-def refine_user_prompt(instruction, context, story, approved_stories):
+def question_message(story, question):
+    left = len(story["open_questions"])
+    return (
+        f"Question about {story['id']} ({left} left): {story['i_want']}\n\n"
+        + question
+        + '\n\nAnswer this question, or reply "no sé" if you do not know (it will stay pending).'
+    )
+
+
+def refine_user_prompt(instruction, context, story, approved_stories, new_answers, new_feedback):
     approved = "\n\n".join(format_story(s) for s in approved_stories) or "(none yet)"
+    previous = story["feedback_history"][:-1] if new_feedback else story["feedback_history"]
     return (
         task_prompt(instruction, context)
         + "\n\nApproved stories (read only):\n" + approved
         + "\n\nStory to refine:\n" + format_story(story)
-        + "\n\nFeedback history (the last one is the newest):\n" + numbered(story["feedback_history"])
+        + "\n\nNew answers to its open questions:\n" + (numbered(new_answers) or "(none)")
+        + "\n\nNew feedback:\n" + (new_feedback or "(none)")
+        + "\n\nPrevious feedback (already applied):\n" + (numbered(previous) or "(none)")
     )

@@ -28,6 +28,11 @@ Do not assume:
   that are not in the context.
 - Do not write stories for anything the context leaves out of scope.
 
+Open questions are only for information that blocks a story or its acceptance criteria.
+{{NOT_TO_ASK}}
+These details are decided later with the team. Do not invent them either:
+never list data fields in the acceptance criteria.
+
 Format:
 - as_a, i_want, so_that: the parts of "As a <role>, I want <goal>, so that <benefit>". Use only roles from the context.
 - acceptance_criteria: Given / When / Then (in Spanish: "Dado ..., cuando ..., entonces ..."). One condition per criterion.
