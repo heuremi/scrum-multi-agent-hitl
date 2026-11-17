@@ -15,7 +15,7 @@ class UserStory(TypedDict):
     so_that: str
     acceptance_criteria: list[str]
     source: str
-    assumptions: list[str]
+    open_questions: list[str]
     status: str
     refinements: int
     feedback_history: list[str]

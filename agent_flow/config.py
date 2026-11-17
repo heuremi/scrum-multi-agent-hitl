@@ -12,6 +12,7 @@ if JIRA_EMAIL and JIRA_API_TOKEN:
 
 OPENCODE_MODEL = "opencode/nemotron-3.5-lightning-free"
 CLASSIFIER_MODEL = "nvidia/nemotron-3-ultra-550b-a55b:free"
+PO_MODEL = "nvidia/nemotron-3-ultra-550b-a55b:free"
 
 OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
 OPENROUTER_API_KEY = os.getenv("OPENROUTER_API_KEY")

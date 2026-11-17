@@ -13,7 +13,7 @@ Esto genera tres problemas frecuentes:
 
 ## Usuarios
 - **Profesores:** reservan salas para clases, ayudantías, evaluaciones y reuniones.
-- **Secretaría de la facultad:** registra y desactiva salas, aprueba o rechaza las solicitudes de salas especiales y puede anular cualquier reserva indicando el motivo. Cuando anula una reserva, el profesor afectado recibe un aviso con ese motivo. La secretaría no reserva salas a nombre de los profesores.
+- **Secretaría de la facultad:** registra y desactiva salas, aprueba o rechaza las solicitudes de salas especiales y puede anular cualquier reserva indicando el motivo. Cuando anula una reserva, el profesor afectado recibe un aviso con ese motivo. También mantiene la lista de profesores habilitados para reservar y registra las fechas de inicio y fin de cada semestre. La secretaría no reserva salas a nombre de los profesores.
 
 ## Objetivos
 1. Eliminar las dobles reservas.
@@ -22,7 +22,9 @@ Esto genera tres problemas frecuentes:
 
 ## Funcionamiento esperado
 - El profesor consulta la disponibilidad de las salas por fecha y horario.
-- El profesor reserva una sala disponible indicando el motivo de uso.
+- El profesor reserva una sala disponible indicando el motivo de uso, que puede ser: clase, ayudantía, evaluación o reunión. El motivo es informativo y no cambia las reglas de la reserva.
+- Una reserva dura como máximo 4 horas. No hay límite de reservas ni de horas por profesor.
+- Solo se puede reservar dentro del semestre en curso, hasta su fecha de término.
 - Una reserva se debe hacer con al menos 24 horas de anticipación. Se puede cancelar hasta 2 horas antes de su inicio; después de ese plazo, solo la secretaría puede anularla.
 - Las salas especiales son los laboratorios de computación y el auditorio. Sus reservas quedan en estado "pendiente" hasta que la secretaría las aprueba o las rechaza. El profesor recibe un aviso con la decisión.
 - El profesor puede crear una reserva recurrente: la misma sala, el mismo día y el mismo horario, todas las semanas hasta el fin del semestre. Si alguna de esas semanas la sala ya está ocupada, se le informa qué fechas no se pudieron reservar y el resto se reserva igual.
@@ -35,5 +37,5 @@ Esto genera tres problemas frecuentes:
 - No incluye salas de otras facultades.
 
 ## Restricciones
-- Solo pueden reservar profesores con contrato vigente en la facultad.
+- Solo pueden reservar los profesores que están en la lista de profesores habilitados de la facultad. Si un profesor sale de la lista, sus reservas futuras se anulan.
 - Una sala no puede tener dos reservas que se superpongan en horario.
