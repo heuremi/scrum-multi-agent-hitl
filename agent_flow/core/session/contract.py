@@ -1,6 +1,8 @@
 from dataclasses import dataclass
 from typing import Protocol
 
+from agent_flow.workflows.records import Record
+
 WAITING = "waiting"
 STOPPED = "stopped"  # closed while an agent was working; resume repeats that step
 FINISHED = "finished"
@@ -39,4 +41,8 @@ class SessionService(Protocol):
 
     def resume(self, thread_id: str, reply: str | None = None) -> SessionStatus:
         """Answer the question (WAITING) or repeat the stopped step (STOPPED); raise ValueError otherwise."""
+        ...
+
+    def records(self, thread_id: str) -> list[Record]:
+        """Records of a finished session; raise ValueError otherwise."""
         ...

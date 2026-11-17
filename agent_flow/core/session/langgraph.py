@@ -65,3 +65,9 @@ class LangGraphSessionService:
 
         self.graph.invoke(command, self._config(thread_id))
         return self.status(thread_id)
+
+    def records(self, thread_id):
+        snapshot = self._snapshot(thread_id)
+        if snapshot.next or not snapshot.values:
+            raise ValueError(f"Session {thread_id!r} has not finished")
+        return snapshot.values["records"]

@@ -14,7 +14,9 @@ def start_session(service: SessionService):
 
 def parse_args(argv=None):
     parser = argparse.ArgumentParser(description="Run the multi-agent flow.")
-    parser.add_argument("--thread", help="thread_id of a session to resume")
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument("--thread", help="thread_id of a session to resume")
+    group.add_argument("--metrics", metavar="THREAD_ID", help="show the records of a finished session")
     return parser.parse_args(argv)
 
 
@@ -23,8 +25,40 @@ def print_summary(status):
     print(status.summary)
 
 
+def print_record(number, record):
+    fields = dict(record)
+    print(f"{number}. {fields.pop('kind')} · {fields.pop('at')}")
+    for key, value in fields.items():
+        if isinstance(value, dict):
+            value = ", ".join(f"{name}={item}" for name, item in value.items())
+        print(f"   {key}:", str(value).replace("\n", "\n     "))
+
+
+def show_records(service: SessionService, thread_id):
+    status = service.status(thread_id)
+    if status.state == NOT_FOUND:
+        print("Session not found:", thread_id)
+        return
+    print("Session:", thread_id)
+    if status.state != FINISHED:
+        print("This session has not finished yet.")
+        return
+    print("Outcome:", status.outcome)
+
+    records = service.records(thread_id)
+    if not records:
+        print("No records.")
+    for number, record in enumerate(records, 1):
+        print()
+        print_record(number, record)
+
+
 def run(service: SessionService, argv=None):
     args = parse_args(argv)
+
+    if args.metrics:
+        show_records(service, args.metrics)
+        return
 
     if args.thread:
         status = service.status(args.thread)

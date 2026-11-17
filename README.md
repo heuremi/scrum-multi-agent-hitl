@@ -38,6 +38,8 @@ El workflow de Development guarda en la sesión una lista `records` con lo que p
 
 Cuando el workflow termina, sus registros pasan a `ProjectState["records"]` marcados con `workflow`. Con Postgres quedan guardados junto a la sesión.
 
+Para ver los registros de una sesión terminada: `python main.py --metrics <thread_id>`. Con `CHECKPOINT_BACKEND=memory` las sesiones se pierden al cerrar el programa, así que las sesiones anteriores solo se pueden consultar con Postgres.
+
 Para registrar algo nuevo, se define en `agent_flow/workflows/records.py` y el nodo donde ocurre lo devuelve en `records`. Los campos nuevos de un registro existente van como opcionales (`NotRequired`), para que los registros antiguos sigan siendo válidos.
 
 ## Configuración
@@ -139,6 +141,7 @@ Ejecutar desde PowerShell. Desde Git Bash, OpenCode toma la carpeta de la variab
 ```powershell
 python main.py                   # nueva sesión (pide la key del issue de Jira)
 python main.py --thread <id>     # retomar una sesión
+python main.py --metrics <id>    # ver los registros de una sesión terminada
 ```
 
 Para retomar una sesión después de cerrar el programa, hay que usar `CHECKPOINT_BACKEND=postgres` (ver *Persistencia de sesiones*).
