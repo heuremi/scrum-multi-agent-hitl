@@ -3,3 +3,5 @@ langchain-openai==1.7.3
 python-dotenv==1.2.4
 langgraph-checkpoint-postgres==3.2.1
 psycopg[binary]==3.3.9
+fastapi==0.163.2
+uvicorn==0.54.0

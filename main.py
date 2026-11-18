@@ -1,30 +1,92 @@
+import argparse
 import sys
+from contextlib import nullcontext
 
 import psycopg
+import uvicorn
+from langgraph.checkpoint.memory import InMemorySaver
 
-from agent_flow.config import CHECKPOINT_BACKEND, POSTGRES_URI, WORKDIR
-from agent_flow.core.checkpointer import open_checkpointer
-from agent_flow.core.graph import build_graph
-from agent_flow.core.session.langgraph import LangGraphSessionService
-from agent_flow.interfaces.cli import run
-from agent_flow.shared.git import is_empty_dir, is_git_root
+from agent_flow.config import (
+    CHECKPOINT_BACKEND,
+    CLASSIFIER_MODEL,
+    DEVELOPMENT_MAX_ITERATIONS,
+    JIRA_API_TOKEN,
+    JIRA_EMAIL,
+    OPENCODE_MODEL,
+    OPENROUTER_API_KEY,
+    POSTGRES_URI,
+    REPO_PREPARATION_MAX_ITERATIONS,
+    WORKDIR,
+)
+from agent_flow.infrastructure.agents.developer.opencode.developer import OpenCodeDeveloper
+from agent_flow.infrastructure.chat_model.openrouter import OpenRouterChatModel
+from agent_flow.infrastructure.orchestration.langgraph.ceremonies.implementation import (
+    build_implementation_graph,
+    initial_implementation_state,
+)
+from agent_flow.infrastructure.orchestration.langgraph.checkpointer import open_postgres_checkpointer
+from agent_flow.infrastructure.orchestration.langgraph.session_service import LangGraphSessionService
+from agent_flow.infrastructure.orchestration.langgraph.workflows.development import build_development_graph
+from agent_flow.infrastructure.orchestration.langgraph.workflows.repo_preparation import build_repo_preparation_graph
+from agent_flow.infrastructure.workdir.git import GitWorkdir
+from agent_flow.interfaces import cli
+from agent_flow.interfaces.api.app import create_app
+
+API_HOST = "127.0.0.1"
+API_PORT = 8000
 
 
-def main():
+def open_checkpointer():
+    if CHECKPOINT_BACKEND == "memory":
+        return nullcontext(InMemorySaver())
+    if CHECKPOINT_BACKEND == "postgres":
+        return open_postgres_checkpointer(POSTGRES_URI)
+    raise ValueError(f"Unknown checkpoint backend: {CHECKPOINT_BACKEND!r}")
+
+
+def build_session_service(checkpointer, workdir):
+    developer = OpenCodeDeveloper(WORKDIR, model=OPENCODE_MODEL, jira_email=JIRA_EMAIL, jira_api_token=JIRA_API_TOKEN)
+    classifier = OpenRouterChatModel(CLASSIFIER_MODEL, api_key=OPENROUTER_API_KEY)
+    graph = build_implementation_graph(
+        repo_preparation_graph=build_repo_preparation_graph(
+            developer, classifier, workdir, REPO_PREPARATION_MAX_ITERATIONS
+        ),
+        development_graph=build_development_graph(developer, classifier, DEVELOPMENT_MAX_ITERATIONS),
+        checkpointer=checkpointer,
+    )
+    return LangGraphSessionService(graph, initial_implementation_state)
+
+
+def check_config(workdir):
     if not WORKDIR:
         sys.exit("WORKDIR is not set in .env.")
-    if not is_empty_dir(WORKDIR) and not is_git_root(WORKDIR):
+    if not workdir.is_empty() and not workdir.is_repository_root():
         sys.exit(f"WORKDIR ({WORKDIR}) must be an empty folder or a clone of the project's repository.")
     if CHECKPOINT_BACKEND == "postgres" and not POSTGRES_URI:
         sys.exit("POSTGRES_URI is not set in .env.")
 
-    # composition root: choose the SessionService implementation and the checkpointer here
+
+def parse_args(argv=None):
+    parser = argparse.ArgumentParser(description="Scrum multi-agent.")
+    parser.add_argument("mode", choices=["cli", "api"], help="cli: run in the terminal; api: start the HTTP server")
+    parser.add_argument("options", nargs=argparse.REMAINDER, help="options of the chosen mode (see: main.py cli --help)")
+    return parser.parse_args(argv)
+
+
+def main(argv=None):
+    args = parse_args(argv)
+    workdir = GitWorkdir(WORKDIR)
+    check_config(workdir)
+
     try:
         with open_checkpointer() as checkpointer:
-            run(LangGraphSessionService(build_graph(checkpointer)))
+            sessions = build_session_service(checkpointer, workdir)
+            if args.mode == "api":
+                uvicorn.run(create_app(session_service=sessions), host=API_HOST, port=API_PORT)
+            else:
+                cli.run(sessions, args.options)
     except psycopg.OperationalError as error:
         sys.exit(f"Could not connect to Postgres: {error}Is the database running (docker compose up -d)?")
-
 
 
 if __name__ == "__main__":
