@@ -5,6 +5,8 @@ from typing import Protocol, TypedDict
 class ChatModel(Protocol):
     def ask(self, system: str, user: str) -> str: ...
 
+class StoryTracker(Protocol):
+    def create_story(self, summary: str, description: str) -> str: ...
 
 class Usage(TypedDict):
     input_tokens: int  # without the tokens read from cache
