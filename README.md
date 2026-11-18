@@ -12,22 +12,36 @@ START → prepare_repo ──repo listo y confirmado──→ development → EN
 
 ## Estructura
 
+Clean Architecture: las dependencias apuntan hacia adentro (`interfaces` e `infrastructure` → `application` → `domain`). `main.py` es el único que crea las piezas concretas y lee la configuración.
+
 ```
-main.py                 # punto de entrada
+main.py                            # punto de entrada: python main.py cli|api
 agent_flow/
-├── config.py           # modelos, carpeta de trabajo, límites
-├── interfaces/         # cómo se usa el sistema (cli.py)
-├── core/               # flujo principal (une los workflows), estado global y sesiones
-├── workflows/          # un subgrafo por workflow (repo_preparation/, development/) y piezas comunes de los grafos (revisión humana, registros)
-├── agents/             # un paquete por agente (developer/), sin grafo ni estado
-└── shared/             # piezas comunes que no usan LangGraph: LLM, OpenCode, git
+├── config.py                      # lee .env; solo lo importan los puntos de entrada
+├── domain/                        # entidades (TypedDict), reglas puras, tipos de registros; sin frameworks
+├── application/
+│   ├── ports.py                   # interfaces (Protocol): SessionService, Developer, ProductOwner, ChatModel, StoryTracker, Workdir
+│   └── use_cases/                 # iniciar sesión (valida la key), clasificar la respuesta del humano
+├── infrastructure/                # implementaciones: <rol>/<tecnología>
+│   ├── orchestration/langgraph/   # ceremonias, workflows (subgrafos), sesiones y checkpointer: único lugar con LangGraph
+│   ├── agents/                    # roles del equipo Scrum que cumple la IA
+│   │   ├── developer/opencode/    # OpenCodeDeveloper
+│   │   └── product_owner/llm/     # LlmProductOwner: prompts y lectura del JSON del LLM
+│   ├── chat_model/openrouter.py   # OpenRouterChatModel
+│   ├── story_tracker/mock_jira.py # MockJiraStoryTracker
+│   ├── workdir/git.py             # GitWorkdir: la carpeta de trabajo
+│   └── platform/                  # código técnico compartido (git, procesos)
+└── interfaces/
+    ├── cli.py
+    └── api/                       # FastAPI: esqueleto, las rutas responden 501
+tests/                             # unit/ (dominio y workflows con fakes) e integration/ (API)
 ```
 
-- **Agente**: sabe hacer algo (por ejemplo planificar o programar). No conoce los workflows.
-- **Workflow**: subgrafo con su propio estado que usa uno o más agentes. No conoce a los otros workflows.
-- **Flujo principal** (`core/graph.py`): une los workflows mediante adaptadores entre su estado y el `ProjectState`.
+- **Ceremonia** (`orchestration/langgraph/ceremonies/`): grafo principal de una sesión. Hoy existe la de implementación, que une los workflows `repo_preparation` y `development`.
+- **Workflow**: subgrafo con su propio estado. Sus nodos reciben las dependencias desde afuera y sus rutas aplican reglas del dominio. No conoce a los otros workflows.
+- **Puerto**: lo que la aplicación necesita del exterior. Cambiar OpenCode, el LLM o Jira es agregar otra implementación y cambiar una línea de `main.py`.
 
-Los imports van en una sola dirección: `interfaces → core → workflows → agents → shared → config`.
+Las reglas de capas se verifican con `lint-imports` (contratos en `pyproject.toml`). El detalle para Claude Code y el equipo está en `CLAUDE.md`.
 
 ## Registros para métricas
 
@@ -36,11 +50,11 @@ El workflow de Development guarda en la sesión una lista `records` con lo que p
 - **`agent_run`**: cada ejecución del Developer (`plan`, `code`, `commit`) con su hora de inicio, duración, modelo, si terminó bien y los tokens que informa OpenCode: entrada, salida, razonamiento y leídos de caché. OpenCode cuenta aparte los leídos de caché, así que `input_tokens` no los incluye.
 - **`human_review`**: cada revisión humana del plan o del código, con la hora de la respuesta, si se aprobó y el feedback.
 
-Cuando el workflow termina, sus registros pasan a `ProjectState["records"]` marcados con `workflow`. Con Postgres quedan guardados junto a la sesión.
+Cuando el workflow termina, sus registros pasan a `ImplementationState["records"]` marcados con `workflow`. Con Postgres quedan guardados junto a la sesión.
 
-Para ver los registros de una sesión terminada: `python main.py --metrics <thread_id>`. Con `CHECKPOINT_BACKEND=memory` las sesiones se pierden al cerrar el programa, así que las sesiones anteriores solo se pueden consultar con Postgres.
+Para ver los registros de una sesión terminada: `python main.py cli --metrics <thread_id>`. Con `CHECKPOINT_BACKEND=memory` las sesiones se pierden al cerrar el programa, así que las sesiones anteriores solo se pueden consultar con Postgres.
 
-Para registrar algo nuevo, se define en `agent_flow/workflows/records.py` y el nodo donde ocurre lo devuelve en `records`. Los campos nuevos de un registro existente van como opcionales (`NotRequired`), para que los registros antiguos sigan siendo válidos.
+Para registrar algo nuevo, su tipo se define en `agent_flow/domain/records.py` y el nodo donde ocurre lo devuelve en `records`. Los campos nuevos de un registro existente van como opcionales (`NotRequired`), para que los registros antiguos sigan siendo válidos.
 
 ## Configuración
 
@@ -105,7 +119,7 @@ El clone y el pull usan las credenciales de Git de la máquina, así que esa cue
 
 **Commit.** Cuando el humano aprueba el código, el Developer hace un commit en la rama de la tarea con Conventional Commits (por ejemplo `feat: add sumar function`). Usa la identidad de Git configurada en la máquina y no hace push.
 
-Los permisos de git de cada agente de OpenCode están en `agent_flow/agents/developer/opencode/opencode.json`. El agente `repo`, que prepara el repositorio, no puede editar archivos ni salir de la carpeta de trabajo, y solo puede usar `git status`, `fetch`, `pull --ff-only`, `switch` y `branch`. Las opciones que fuerzan, borran o descartan están bloqueadas en cualquier posición del comando.
+Los permisos de git de cada agente de OpenCode están en `agent_flow/infrastructure/agents/developer/opencode/opencode.json`. El agente `repo`, que prepara el repositorio, no puede editar archivos ni salir de la carpeta de trabajo, y solo puede usar `git status`, `fetch`, `pull --ff-only`, `switch` y `branch`. Las opciones que fuerzan, borran o descartan están bloqueadas en cualquier posición del comando.
 
 ### Persistencia de sesiones (opcional)
 
@@ -139,9 +153,24 @@ Copy-Item .env.example .env      # agregar OPENROUTER_API_KEY, WORKDIR y credenc
 Ejecutar desde PowerShell. Desde Git Bash, OpenCode toma la carpeta de la variable `PWD` y no la de `WORKDIR`.
 
 ```powershell
-python main.py                   # nueva sesión (pide la key del issue de Jira)
-python main.py --thread <id>     # retomar una sesión
-python main.py --metrics <id>    # ver los registros de una sesión terminada
+python main.py cli                   # nueva sesión (pide la key del issue de Jira)
+python main.py cli --thread <id>     # retomar una sesión
+python main.py cli --metrics <id>    # ver los registros de una sesión terminada
+python main.py api                   # API en http://127.0.0.1:8000 (documentación en /docs)
 ```
 
 Para retomar una sesión después de cerrar el programa, hay que usar `CHECKPOINT_BACKEND=postgres` (ver *Persistencia de sesiones*).
+
+El flujo de historias de usuario (Product Owner) se prueba por separado:
+
+```powershell
+python -m agent_flow.infrastructure.orchestration.langgraph.workflows.user_stories --context <archivo> --instruction "<pedido>"
+```
+
+### Tests y reglas de capas
+
+```powershell
+pip install -r requirements-dev.txt
+python -m pytest     # tests con implementaciones falsas: no llaman a OpenCode ni al LLM
+lint-imports         # verifica que las capas solo importen lo permitido
+```

@@ -1,0 +1,51 @@
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+
+[tool.importlinter]
+root_package = "agent_flow"
+include_external_packages = true
+
+[[tool.importlinter.contracts]]
+name = "Layers: interfaces and infrastructure depend on application, application on domain"
+type = "layers"
+layers = [
+    "agent_flow.interfaces | agent_flow.infrastructure",
+    "agent_flow.application",
+    "agent_flow.domain",
+]
+
+[[tool.importlinter.contracts]]
+name = "Domain and application use no frameworks"
+type = "forbidden"
+source_modules = ["agent_flow.domain", "agent_flow.application"]
+forbidden_modules = ["langgraph", "langchain_core", "langchain_openai", "fastapi", "pydantic", "psycopg", "dotenv"]
+
+[[tool.importlinter.contracts]]
+name = "LangGraph only in infrastructure.orchestration.langgraph"
+type = "forbidden"
+source_modules = [
+    "agent_flow.domain",
+    "agent_flow.application",
+    "agent_flow.interfaces",
+    "agent_flow.infrastructure.agents",
+    "agent_flow.infrastructure.chat_model",
+    "agent_flow.infrastructure.story_tracker",
+    "agent_flow.infrastructure.workdir",
+    "agent_flow.infrastructure.platform",
+]
+forbidden_modules = ["langgraph"]
+
+[[tool.importlinter.contracts]]
+name = "Config is read only by composition roots (main.py and workflow __main__ modules)"
+type = "forbidden"
+source_modules = [
+    "agent_flow.domain",
+    "agent_flow.application",
+    "agent_flow.infrastructure",
+    "agent_flow.interfaces",
+]
+forbidden_modules = ["agent_flow.config"]
+ignore_imports = [
+    "agent_flow.infrastructure.orchestration.langgraph.workflows.*.__main__ -> agent_flow.config",
+]

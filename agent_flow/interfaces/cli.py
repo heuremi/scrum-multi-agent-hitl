@@ -1,19 +1,21 @@
 import argparse
 
-from agent_flow.core.session import FINISHED, NOT_FOUND, STOPPED, WAITING, InvalidIssueKeyError, SessionService
+from agent_flow.application.ports import FINISHED, NOT_FOUND, STOPPED, WAITING, SessionService
+from agent_flow.application.use_cases.sessions import start_session
+from agent_flow.domain.task import InvalidIssueKeyError
 
 
-def start_session(service: SessionService):
+def ask_and_start(service: SessionService):
     while True:
         issue_key = input("Jira issue key: ")
         try:
-            return service.start(issue_key)
+            return start_session(service, issue_key)
         except InvalidIssueKeyError as error:
             print(error)
 
 
 def parse_args(argv=None):
-    parser = argparse.ArgumentParser(description="Run the multi-agent flow.")
+    parser = argparse.ArgumentParser(prog="main.py cli", description="Run the implementation ceremony in the terminal.")
     group = parser.add_mutually_exclusive_group()
     group.add_argument("--thread", help="thread_id of a session to resume")
     group.add_argument("--metrics", metavar="THREAD_ID", help="show the records of a finished session")
@@ -71,7 +73,7 @@ def run(service: SessionService, argv=None):
             print_summary(status)
             return
     else:
-        status = start_session(service)
+        status = ask_and_start(service)
         print("Session:", status.thread_id)
 
     while status.state in (WAITING, STOPPED):

@@ -1,0 +1,46 @@
+import base64
+from pathlib import Path
+
+from agent_flow.application.ports import Developer
+from agent_flow.domain.agent_run import AgentResult
+from agent_flow.infrastructure.agents.developer.opencode import prompts
+from agent_flow.infrastructure.agents.developer.opencode.runner import OpenCodeRunner
+from agent_flow.infrastructure.platform.git import is_git_root
+
+CONFIG = Path(__file__).parent / "opencode.json"
+PREPARE_REPO_TIMEOUT = 300
+PLAN_TIMEOUT = 600
+CODE_TIMEOUT = 600
+COMMIT_TIMEOUT = 300
+
+
+def jira_mcp_env(email, api_token):
+    """Environment for the Jira MCP header in opencode.json; empty when the credentials are missing."""
+    if not (email and api_token):
+        return {}
+    return {"JIRA_MCP_AUTH": base64.b64encode(f"{email}:{api_token}".encode()).decode()}
+
+
+class OpenCodeDeveloper(Developer):
+    def __init__(self, workdir, model, jira_email=None, jira_api_token=None):
+        env = jira_mcp_env(jira_email, jira_api_token)
+        self.runner = OpenCodeRunner(model=model, workdir=workdir, config=CONFIG, extra_env=env)
+
+    def prepare_repo(self, task, feedback="", session=None):
+        message = prompts.prepare_repo_message(task, feedback, first_turn=session is None)
+        return self.runner.run("repo", message, PREPARE_REPO_TIMEOUT, session)
+
+    def plan(self, task, feedback="", session=None):
+        message = prompts.plan_message(task, feedback)
+        return self.runner.run("plan", message, PLAN_TIMEOUT, session)
+
+    def code(self, task, feedback="", session=None):
+        message = prompts.code_message(feedback)
+        return self.runner.run("build", message, CODE_TIMEOUT, session)
+
+    def commit(self, session=None):
+        if not is_git_root(self.runner.workdir):
+            output = f"{self.runner.workdir} is not the root of a Git repository. Nothing was committed."
+            return AgentResult(success=False, output=output, session=session, model=self.runner.model)
+        message = prompts.commit_message()
+        return self.runner.run("build", message, COMMIT_TIMEOUT, session)
