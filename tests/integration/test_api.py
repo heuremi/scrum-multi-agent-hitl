@@ -1,37 +1,115 @@
 import pytest
 from fastapi.testclient import TestClient
 
+from agent_flow.application.use_cases.task_development import TaskDevelopment
+from agent_flow.infrastructure.task_repository.memory import MemoryTaskRepository
 from agent_flow.interfaces.api.app import create_app
-from tests.fakes import FakeSessionService
+from tests.fakes import FakeDevelopmentWorkflow, finished, waiting
 
-client = TestClient(create_app(session_service=FakeSessionService()))
-
-SKELETON_ROUTES = [
-    ("get", "/api/sessions"),
-    ("get", "/api/sessions/t1"),
-    ("get", "/api/sessions/t1/events"),
-    ("post", "/api/sessions/t1/retry"),
-    ("post", "/api/sessions/t1/stop"),
-    ("post", "/api/sessions/t1/abandon"),
-    ("get", "/api/sessions/t1/records"),
-    ("get", "/api/project"),
-    ("post", "/api/project/advance"),
-    ("get", "/api/tasks"),
-]
+MACHINE = "this-machine"
+DEVELOPMENT = "/api/tasks/SCRUM-1/development"
 
 
-@pytest.mark.parametrize("method, path", SKELETON_ROUTES)
-def test_skeleton_routes_answer_not_implemented(method, path):
-    assert getattr(client, method)(path).status_code == 501
+def run_now(job):
+    job()
 
 
-def test_bodies_are_validated_before_the_route_runs():
-    assert client.post("/api/sessions", json={}).status_code == 422
-    assert client.post("/api/sessions", json={"ceremony": "implementation", "subject": "SCRUM-1"}).status_code == 501
-    assert client.post("/api/sessions/t1/reply", json={"reply": "yes"}).status_code == 501
+def build_client(*results, tasks=None):
+    workflow = FakeDevelopmentWorkflow(results, records=[{"kind": "agent_run"}])
+    service = TaskDevelopment(tasks or MemoryTaskRepository(), workflow, MACHINE, run_now)
+    return TestClient(create_app(task_development=service))
+
+
+def test_start_answers_202_and_the_step_runs_in_the_background():
+    client = build_client(waiting("Is the branch OK?"))
+
+    response = client.post(DEVELOPMENT)
+
+    assert response.status_code == 202
+    assert response.json()["status"] == "running"
+    assert response.json()["mine"] is True
+    current = client.get(DEVELOPMENT).json()
+    assert current["status"] == "waiting"
+    assert current["question"] == "Is the branch OK?"
+
+
+def test_answer_until_the_development_finishes():
+    client = build_client(waiting(), finished("completed", "Committed."))
+    client.post(DEVELOPMENT)
+
+    response = client.post(f"{DEVELOPMENT}/answer", json={"answer": "yes"})
+
+    assert response.status_code == 202
+    current = client.get(DEVELOPMENT).json()
+    assert current["status"] == "finished"
+    assert current["outcome"] == "completed"
+    assert client.get(f"{DEVELOPMENT}/records").json() == [{"kind": "agent_run"}]
+
+
+def test_retry_and_abandon():
+    client = build_client(RuntimeError("OpenCode crashed"), waiting())
+    client.post(DEVELOPMENT)
+    assert client.get(DEVELOPMENT).json()["status"] == "stopped"
+
+    assert client.post(f"{DEVELOPMENT}/retry").status_code == 202
+    assert client.get(DEVELOPMENT).json()["status"] == "waiting"
+
+    response = client.post(f"{DEVELOPMENT}/abandon")
+    assert response.status_code == 200
+    assert response.json()["status"] == "abandoned"
+
+
+def test_list_tasks():
+    client = build_client(waiting())
+    client.post("/api/tasks/scrum-1/development")
+
+    tasks = client.get("/api/tasks").json()
+
+    assert [(task["key"], task["done"], task["development"]["status"]) for task in tasks] == [("SCRUM-1", False, "waiting")]
+
+
+def test_development_of_another_machine_is_read_only():
+    tasks = MemoryTaskRepository()
+    other = TaskDevelopment(tasks, FakeDevelopmentWorkflow([waiting()]), "other-machine", run_now)
+    other.start("SCRUM-1")
+    client = build_client(tasks=tasks)
+
+    assert client.get(DEVELOPMENT).json()["mine"] is False
+    assert client.post(f"{DEVELOPMENT}/answer", json={"answer": "yes"}).status_code == 403
+    assert client.post(f"{DEVELOPMENT}/abandon").status_code == 403
+
+
+@pytest.mark.parametrize(
+    "method, path, body, status_code",
+    [
+        ("post", "/api/tasks/not-a-key/development", None, 422),
+        ("get", "/api/tasks/SCRUM-2/development", None, 404),
+        ("post", DEVELOPMENT, None, 409),  # already in progress
+        ("post", "/api/tasks/SCRUM-2/development", None, 409),  # this machine is busy
+        ("post", f"{DEVELOPMENT}/retry", None, 409),  # not stopped
+        ("get", f"{DEVELOPMENT}/records", None, 409),  # not finished
+        ("post", f"{DEVELOPMENT}/answer", {}, 422),  # no answer in the body
+    ],
+)
+def test_errors(method, path, body, status_code):
+    client = build_client(waiting())
+    client.post(DEVELOPMENT)
+
+    response = client.request(method, path, json=body)
+
+    assert response.status_code == status_code
+    assert "detail" in response.json()
+
+
+def test_project_routes_are_still_a_skeleton():
+    client = build_client()
+
+    assert client.get("/api/project").status_code == 501
+    assert client.post("/api/project/advance").status_code == 501
 
 
 def test_openapi_describes_the_contract():
-    paths = client.get("/openapi.json").json()["paths"]
-    assert "/api/sessions/{thread_id}/reply" in paths
-    assert "/api/project/advance" in paths
+    paths = build_client().get("/openapi.json").json()["paths"]
+
+    assert "/api/tasks/{key}/development/answer" in paths
+    assert "/api/sessions" not in paths

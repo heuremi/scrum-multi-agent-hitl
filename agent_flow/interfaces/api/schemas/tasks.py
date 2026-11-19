@@ -1,6 +1,41 @@
 from pydantic import BaseModel
 
+from agent_flow.domain.development import Development, Status
+from agent_flow.domain.task import Task
+
+
+class DevelopmentResponse(BaseModel):
+    id: str
+    task_key: str
+    status: Status
+    question: str | None
+    outcome: str | None
+    summary: str | None
+    mine: bool  # started on this machine, so it can be answered, retried or abandoned here
+
+    @classmethod
+    def from_development(cls, development: Development, machine: str) -> "DevelopmentResponse":
+        return cls(
+            id=development.id,
+            task_key=development.task_key,
+            status=development.status,
+            question=development.question,
+            outcome=development.outcome,
+            summary=development.summary,
+            mine=development.machine == machine,
+        )
+
 
 class TaskResponse(BaseModel):
     key: str
-    summary: str
+    done: bool
+    development: DevelopmentResponse  # the current one
+
+    @classmethod
+    def from_task(cls, task: Task, machine: str) -> "TaskResponse":
+        development = DevelopmentResponse.from_development(task.current_development(), machine)
+        return cls(key=task.key, done=task.is_done(), development=development)
+
+
+class AnswerRequest(BaseModel):
+    answer: str

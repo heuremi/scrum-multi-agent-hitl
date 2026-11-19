@@ -3,8 +3,10 @@ from dataclasses import dataclass
 from typing import Protocol
 
 from agent_flow.domain.agent_run import AgentResult
+from agent_flow.domain.development import Development
 from agent_flow.domain.records import Record
 from agent_flow.domain.story import StoryDraft, UserStory
+from agent_flow.domain.task import Task
 
 
 class ChatModel(Protocol):
@@ -104,7 +106,7 @@ class SessionService(Protocol):
 
     @abstractmethod
     def start(self, issue_key: str) -> SessionStatus:
-        """Create a new session for a normalized Jira issue key. Its id is in the returned SessionStatus.thread_id."""
+        """Create a new session for a normalized issue key. Its id is in the returned SessionStatus.thread_id."""
         ...
 
     @abstractmethod
@@ -119,3 +121,56 @@ class SessionService(Protocol):
     def records(self, thread_id: str) -> list[Record]:
         """Records of a finished session; raise ValueError otherwise."""
         ...
+
+
+class TaskRepository(Protocol):
+    @abstractmethod
+    def get(self, key: str) -> Task:
+        """The task with its developments, or a task without developments if it is new."""
+        ...
+
+    @abstractmethod
+    def save(self, task: Task) -> None:
+        """Raise TaskInProgress or MachineBusy if another development got there first."""
+        ...
+
+    @abstractmethod
+    def all(self) -> list[Task]:
+        """Tasks with at least one development."""
+        ...
+
+    @abstractmethod
+    def open_development_on(self, machine: str) -> Development | None: ...
+
+
+@dataclass
+class WaitingForAnswer:
+    question: str
+
+
+@dataclass
+class Finished:
+    outcome: str
+    summary: str
+
+
+# How a step of a development ends.
+StepResult = WaitingForAnswer | Finished
+
+
+class DevelopmentWorkflow(Protocol):
+    """Runs the steps of a development; each call returns when the step ends."""
+
+    @abstractmethod
+    def start(self, development_id: str, task_key: str) -> StepResult: ...
+
+    @abstractmethod
+    def answer(self, development_id: str, answer: str) -> StepResult: ...
+
+    @abstractmethod
+    def retry(self, development_id: str) -> StepResult:
+        """Repeat the step that was cut."""
+        ...
+
+    @abstractmethod
+    def records(self, development_id: str) -> list[Record]: ...
