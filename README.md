@@ -151,8 +151,6 @@ pip install -r requirements.txt
 Copy-Item .env.example .env      # agregar OPENROUTER_API_KEY, WORKDIR y credenciales de Jira y GitHub
 ```
 
-Ejecutar desde PowerShell. Desde Git Bash, OpenCode toma la carpeta de la variable `PWD` y no la de `WORKDIR`.
-
 ```powershell
 python main.py cli                   # pide la key del issue de Jira
 python main.py cli <key>             # empieza la tarea, o la sigue si tiene un desarrollo abierto en esta máquina
