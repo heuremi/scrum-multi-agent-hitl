@@ -19,7 +19,16 @@ layers = [
 name = "Domain and application use no frameworks"
 type = "forbidden"
 source_modules = ["agent_flow.domain", "agent_flow.application"]
-forbidden_modules = ["langgraph", "langchain_core", "langchain_openai", "fastapi", "pydantic", "psycopg", "dotenv"]
+forbidden_modules = [
+    "langgraph",
+    "langchain",
+    "langchain_core",
+    "langchain_openai",
+    "fastapi",
+    "pydantic",
+    "psycopg",
+    "dotenv",
+]
 
 [[tool.importlinter.contracts]]
 name = "LangGraph only in infrastructure.orchestration.langgraph"

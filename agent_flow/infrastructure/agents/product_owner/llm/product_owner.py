@@ -1,26 +1,8 @@
 import re
 
-from pydantic import BaseModel
-
 from agent_flow.application.ports import ChatModel, ProductOwner
 from agent_flow.infrastructure.agents.product_owner.llm import prompts
-
-
-class Analysis(BaseModel):
-    questions: list[str]
-
-
-class DraftAnswer(BaseModel):
-    as_a: str
-    i_want: str
-    so_that: str
-    acceptance_criteria: list[str]
-    source: str
-    open_questions: list[str]
-
-
-class Generation(BaseModel):
-    stories: list[DraftAnswer]
+from agent_flow.infrastructure.agents.product_owner.schemas import Analysis, DraftAnswer, Generation
 
 
 def parse_json(text, model_class):

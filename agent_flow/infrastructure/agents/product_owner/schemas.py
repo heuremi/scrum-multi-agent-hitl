@@ -1,0 +1,45 @@
+"""What the Product Owner answers, as validated schemas.
+
+Both implementations use them: llm/ reads them from JSON, agent/ passes them as response_format.
+With response_format, the docstrings and the Field descriptions are what the model reads.
+"""
+
+from pydantic import BaseModel, Field, field_validator
+
+
+class Analysis(BaseModel):
+    """Questions for the human before writing the stories."""
+
+    questions: list[str] = Field(description="One question per missing piece of information. Empty when the context is enough.")
+
+
+class DraftAnswer(BaseModel):
+    """One user story written by the Product Owner."""
+
+    as_a: str = Field(description="The user role, for example 'student'.")
+    i_want: str = Field(description="What the user wants to do.")
+    so_that: str = Field(description="Why the user wants it.")
+    acceptance_criteria: list[str] = Field(description="Testable conditions. At least one.")
+    source: str = Field(description="The part of the context this story comes from.")
+    open_questions: list[str] = Field(description="Doubts about this story that the human must answer.")
+
+    @field_validator("as_a", "i_want", "so_that", "source")
+    @classmethod
+    def not_blank(cls, value: str) -> str:
+        if value.strip() == "":
+            raise ValueError("must not be empty")
+        return value.strip()
+
+    @field_validator("acceptance_criteria")
+    @classmethod
+    def has_criteria(cls, value: list[str]) -> list[str]:
+        criteria = [criterion.strip() for criterion in value if criterion.strip() != ""]
+        if not criteria:
+            raise ValueError("write at least one acceptance criterion")
+        return criteria
+
+
+class Generation(BaseModel):
+    """The user stories written from the context."""
+
+    stories: list[DraftAnswer] = Field(description="The user stories, one per user need.")

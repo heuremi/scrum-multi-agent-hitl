@@ -1,5 +1,6 @@
 langgraph==1.2.19
 langchain-openai==1.7.3
+langchain==1.5.2
 python-dotenv==1.2.4
 langgraph-checkpoint-postgres==3.2.1
 psycopg[binary]==3.3.9
