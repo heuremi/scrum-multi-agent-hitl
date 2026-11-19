@@ -1,0 +1,104 @@
+import logging
+from collections.abc import Callable
+from uuid import uuid4
+
+from agent_flow.application.ports import (
+    DevelopmentWorkflow,
+    Finished,
+    StepResult,
+    TaskRepository,
+    WaitingForAnswer,
+)
+from agent_flow.domain.development import Development, MachineBusy, Status, WrongStatus
+from agent_flow.domain.records import Record
+from agent_flow.domain.task import Task, normalize_issue_key
+
+logger = logging.getLogger(__name__)
+
+Job = Callable[[], None]
+
+
+class TaskDevelopment:
+    """Develop tasks: one open development per task and per machine."""
+
+    def __init__(self, tasks: TaskRepository, workflow: DevelopmentWorkflow, machine: str, run_in_background: Callable[[Job], None]):
+        self.tasks = tasks
+        self.workflow = workflow
+        self.machine = machine
+        self.run_in_background = run_in_background
+
+    def start(self, key: str) -> Development:
+        task = self._task(key)
+        development = task.start_development(str(uuid4()), self.machine)
+        if busy := self.tasks.open_development_on(self.machine):
+            raise MachineBusy(busy.task_key)
+        self.tasks.save(task)
+        self._run_step(task.key, lambda: self.workflow.start(development.id, task.key))
+        return development
+
+    def answer(self, key: str, answer: str) -> Development:
+        task = self._task(key)
+        development = task.current_development()
+        development.answer(self.machine)
+        self.tasks.save(task)
+        self._run_step(task.key, lambda: self.workflow.answer(development.id, answer))
+        return development
+
+    def retry(self, key: str) -> Development:
+        task = self._task(key)
+        development = task.current_development()
+        development.retry(self.machine)
+        self.tasks.save(task)
+        self._run_step(task.key, lambda: self.workflow.retry(development.id))
+        return development
+
+    def abandon(self, key: str) -> Development:
+        task = self._task(key)
+        development = task.current_development()
+        development.abandon(self.machine)
+        self.tasks.save(task)
+        return development
+
+    def current(self, key: str) -> Development:
+        return self._task(key).current_development()
+
+    def list_tasks(self) -> list[Task]:
+        return self.tasks.all()
+
+    def records(self, key: str) -> list[Record]:
+        development = self.current(key)
+        if development.status != Status.FINISHED:
+            raise WrongStatus(development.task_key, development.status)
+        return self.workflow.records(development.id)
+
+    def recover(self) -> None:
+        """Stop the step that was running when the previous process died."""
+        development = self.tasks.open_development_on(self.machine)
+        if development and development.status == Status.RUNNING:
+            task = self.tasks.get(development.task_key)
+            task.current_development().stop()
+            self.tasks.save(task)
+
+    def _task(self, key: str) -> Task:
+        return self.tasks.get(normalize_issue_key(key))
+
+    def _run_step(self, key: str, step: Callable[[], StepResult]) -> None:
+        self.run_in_background(lambda: self._save_step_result(key, step))
+
+    def _save_step_result(self, key: str, step: Callable[[], StepResult]) -> None:
+        try:
+            result = step()
+        except Exception:
+            logger.exception("The step of %s failed", key)
+            result = None
+
+        task = self.tasks.get(key)
+        development = task.current_development()
+        match result:
+            case WaitingForAnswer(question):
+                development.wait_for_answer(question)
+            case Finished(outcome, summary):
+                development.finish(outcome, summary)
+            case None:
+                development.stop()
+        self.tasks.save(task)

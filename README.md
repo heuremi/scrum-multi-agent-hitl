@@ -18,10 +18,10 @@ Clean Architecture: las dependencias apuntan hacia adentro (`interfaces` e `infr
 main.py                            # punto de entrada: python main.py cli|api
 agent_flow/
 ├── config.py                      # lee .env; solo lo importan los puntos de entrada
-├── domain/                        # entidades (TypedDict), reglas puras, tipos de registros; sin frameworks
+├── domain/                        # entidades y reglas puras (Task y Development), tipos de registros; sin frameworks
 ├── application/
-│   ├── ports.py                   # interfaces (Protocol): SessionService, Developer, ProductOwner, ChatModel, StoryTracker, Workdir
-│   └── use_cases/                 # iniciar sesión (valida la key), clasificar la respuesta del humano
+│   ├── ports.py                   # interfaces (Protocol): TaskRepository, DevelopmentWorkflow, SessionService, Developer, ProductOwner, ChatModel, StoryTracker, Workdir
+│   └── use_cases/                 # desarrollo de tareas (TaskDevelopment), iniciar sesión de la CLI, clasificar la respuesta del humano
 ├── infrastructure/                # implementaciones: <rol>/<tecnología>
 │   ├── orchestration/langgraph/   # ceremonias, workflows (subgrafos), sesiones y checkpointer: único lugar con LangGraph
 │   ├── agents/                    # roles del equipo Scrum que cumple la IA
@@ -29,11 +29,12 @@ agent_flow/
 │   │   └── product_owner/llm/     # LlmProductOwner: prompts y lectura del JSON del LLM
 │   ├── chat_model/openrouter.py   # OpenRouterChatModel
 │   ├── story_tracker/mock_jira.py # MockJiraStoryTracker
+│   ├── task_repository/           # desarrollos de cada tarea: memory.py y postgres.py
 │   ├── workdir/git.py             # GitWorkdir: la carpeta de trabajo
-│   └── platform/                  # código técnico compartido (git, procesos)
+│   └── platform/                  # código técnico compartido (git, procesos, id de la máquina)
 └── interfaces/
     ├── cli.py
-    └── api/                       # FastAPI: esqueleto, las rutas responden 501
+    └── api/                       # FastAPI: desarrollo de tareas (/api/tasks); /api/project responde 501
 tests/                             # unit/ (dominio y workflows con fakes) e integration/ (API)
 ```
 
@@ -160,6 +161,22 @@ python main.py api                   # API en http://127.0.0.1:8000 (documentaci
 ```
 
 Para retomar una sesión después de cerrar el programa, hay que usar `CHECKPOINT_BACKEND=postgres` (ver *Persistencia de sesiones*).
+
+### API: desarrollo de tareas
+
+Cada vez que se desarrolla una tarea de Jira se crea un *desarrollo*: corre el grafo de implementación en segundo plano y su estado queda guardado (`running`, `waiting`, `stopped`, `finished` o `abandoned`). Con `CHECKPOINT_BACKEND=postgres` los desarrollos se guardan en la tabla `developments`, así el equipo ve los de todos.
+
+| Método y ruta | Qué hace |
+| --- | --- |
+| `GET /api/tasks` | Tareas con su desarrollo actual |
+| `POST /api/tasks/{key}/development` | Inicia un desarrollo (202) |
+| `GET /api/tasks/{key}/development` | Estado, pregunta pendiente y resultado |
+| `POST /api/tasks/{key}/development/answer` | Responde la pregunta: `{"answer": "..."}` (202) |
+| `POST /api/tasks/{key}/development/retry` | Repite el paso que se cortó (202) |
+| `POST /api/tasks/{key}/development/abandon` | Cierra el desarrollo sin terminarlo |
+| `GET /api/tasks/{key}/development/records` | Registros de un desarrollo terminado |
+
+Reglas: una tarea no tiene dos desarrollos abiertos; si el último terminó mal o se abandonó se puede iniciar otro; uno terminado en `completed` cierra la tarea; cada máquina tiene un desarrollo abierto a la vez y solo esa máquina puede continuarlo, porque ahí están la carpeta de trabajo y la sesión de OpenCode. La máquina se identifica con un id que se genera la primera vez en `~/.agent_flow/machine_id`; si se borra ese archivo, los desarrollos abiertos de esa máquina ya no se pueden continuar.
 
 El flujo de historias de usuario (Product Owner) se prueba por separado:
 
