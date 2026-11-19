@@ -22,13 +22,9 @@ from agent_flow.config import (
 from agent_flow.application.use_cases.task_development import TaskDevelopment
 from agent_flow.infrastructure.agents.developer.opencode.developer import OpenCodeDeveloper
 from agent_flow.infrastructure.chat_model.openrouter import OpenRouterChatModel
-from agent_flow.infrastructure.orchestration.langgraph.ceremonies.implementation import (
-    build_implementation_graph,
-    initial_implementation_state,
-)
+from agent_flow.infrastructure.orchestration.langgraph.ceremonies.implementation import build_implementation_graph
 from agent_flow.infrastructure.orchestration.langgraph.checkpointer import open_postgres_checkpointer
 from agent_flow.infrastructure.orchestration.langgraph.development_workflow import LangGraphDevelopmentWorkflow
-from agent_flow.infrastructure.orchestration.langgraph.session_service import LangGraphSessionService
 from agent_flow.infrastructure.orchestration.langgraph.workflows.development import build_development_graph
 from agent_flow.infrastructure.orchestration.langgraph.workflows.repo_preparation import build_repo_preparation_graph
 from agent_flow.infrastructure.platform.machine_id import machine_id
@@ -75,8 +71,12 @@ def run_in_thread(job):
     threading.Thread(target=job, daemon=True).start()
 
 
-def build_task_development(graph):
-    task_development = TaskDevelopment(open_task_repository(), LangGraphDevelopmentWorkflow(graph), machine_id(), run_in_thread)
+def run_now(job):
+    job()
+
+
+def build_task_development(graph, run_in_background):
+    task_development = TaskDevelopment(open_task_repository(), LangGraphDevelopmentWorkflow(graph), machine_id(), run_in_background)
     task_development.recover()
     return task_development
 
@@ -106,9 +106,9 @@ def main(argv=None):
         with open_checkpointer() as checkpointer:
             graph = build_graph(checkpointer, workdir)
             if args.mode == "api":
-                uvicorn.run(create_app(task_development=build_task_development(graph)), host=API_HOST, port=API_PORT)
+                uvicorn.run(create_app(task_development=build_task_development(graph, run_in_thread)), host=API_HOST, port=API_PORT)
             else:
-                cli.run(LangGraphSessionService(graph, initial_implementation_state), args.options)
+                cli.run(build_task_development(graph, run_now), args.options)
     except psycopg.OperationalError as error:
         sys.exit(f"Could not connect to Postgres: {error}Is the database running (docker compose up -d)?")
 
