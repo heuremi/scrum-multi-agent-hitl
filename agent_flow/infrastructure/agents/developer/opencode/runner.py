@@ -22,6 +22,7 @@ class OpenCodeRunner:
             return self._result(False, "OpenCode was not found in PATH.", session_id)
 
         env = {**os.environ, **self.extra_env}
+        env.pop("PWD", None)
         if self.config is not None:
             env["OPENCODE_CONFIG"] = str(self.config)
             env["AGENT_FLOW_CONFIG_DIR"] = Path(self.config).parent.as_posix()

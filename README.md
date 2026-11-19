@@ -20,10 +20,10 @@ agent_flow/
 ├── config.py                      # lee .env; solo lo importan los puntos de entrada
 ├── domain/                        # entidades y reglas puras (Task y Development), tipos de registros; sin frameworks
 ├── application/
-│   ├── ports.py                   # interfaces (Protocol): TaskRepository, DevelopmentWorkflow, SessionService, Developer, ProductOwner, ChatModel, StoryTracker, Workdir
-│   └── use_cases/                 # desarrollo de tareas (TaskDevelopment), iniciar sesión de la CLI, clasificar la respuesta del humano
+│   ├── ports.py                   # interfaces (Protocol): TaskRepository, DevelopmentWorkflow, Developer, ProductOwner, ChatModel, StoryTracker, Workdir
+│   └── use_cases/                 # desarrollo de tareas (TaskDevelopment), clasificar la respuesta del humano
 ├── infrastructure/                # implementaciones: <rol>/<tecnología>
-│   ├── orchestration/langgraph/   # ceremonias, workflows (subgrafos), sesiones y checkpointer: único lugar con LangGraph
+│   ├── orchestration/langgraph/   # ceremonias, workflows (subgrafos), desarrollo y checkpointer: único lugar con LangGraph
 │   ├── agents/                    # roles del equipo Scrum que cumple la IA
 │   │   ├── developer/opencode/    # OpenCodeDeveloper
 │   │   └── product_owner/llm/     # LlmProductOwner: prompts y lectura del JSON del LLM
@@ -53,7 +53,7 @@ El workflow de Development guarda en la sesión una lista `records` con lo que p
 
 Cuando el workflow termina, sus registros pasan a `ImplementationState["records"]` marcados con `workflow`. Con Postgres quedan guardados junto a la sesión.
 
-Para ver los registros de una sesión terminada: `python main.py cli --metrics <thread_id>`. Con `CHECKPOINT_BACKEND=memory` las sesiones se pierden al cerrar el programa, así que las sesiones anteriores solo se pueden consultar con Postgres.
+Para ver los registros del último desarrollo terminado de una tarea: `python main.py cli --metrics <key>`. Con `CHECKPOINT_BACKEND=memory` los desarrollos se pierden al cerrar el programa, así que los anteriores solo se pueden consultar con Postgres.
 
 Para registrar algo nuevo, su tipo se define en `agent_flow/domain/records.py` y el nodo donde ocurre lo devuelve en `records`. Los campos nuevos de un registro existente van como opcionales (`NotRequired`), para que los registros antiguos sigan siendo válidos.
 
@@ -151,20 +151,18 @@ pip install -r requirements.txt
 Copy-Item .env.example .env      # agregar OPENROUTER_API_KEY, WORKDIR y credenciales de Jira y GitHub
 ```
 
-Ejecutar desde PowerShell. Desde Git Bash, OpenCode toma la carpeta de la variable `PWD` y no la de `WORKDIR`.
-
 ```powershell
-python main.py cli                   # nueva sesión (pide la key del issue de Jira)
-python main.py cli --thread <id>     # retomar una sesión
-python main.py cli --metrics <id>    # ver los registros de una sesión terminada
+python main.py cli                   # pide la key del issue de Jira
+python main.py cli <key>             # empieza la tarea, o la sigue si tiene un desarrollo abierto en esta máquina
+python main.py cli --metrics <key>   # ver los registros del último desarrollo terminado
+python main.py cli --abandon <key>   # cerrar el desarrollo abierto sin terminarlo
 python main.py api                   # API en http://127.0.0.1:8000 (documentación en /docs)
 ```
 
-Para retomar una sesión después de cerrar el programa, hay que usar `CHECKPOINT_BACKEND=postgres` (ver *Persistencia de sesiones*).
 
 ### API: desarrollo de tareas
 
-Cada vez que se desarrolla una tarea de Jira se crea un *desarrollo*: corre el grafo de implementación en segundo plano y su estado queda guardado (`running`, `waiting`, `stopped`, `finished` o `abandoned`). Con `CHECKPOINT_BACKEND=postgres` los desarrollos se guardan en la tabla `developments`, así el equipo ve los de todos.
+Cada vez que se desarrolla una tarea de Jira se crea un *desarrollo*: corre el grafo de implementación y su estado queda guardado (`running`, `waiting`, `stopped`, `finished` o `abandoned`). Con `CHECKPOINT_BACKEND=postgres` los desarrollos se guardan en la tabla `developments`, así el equipo ve los de todos.
 
 | Método y ruta | Qué hace |
 | --- | --- |
