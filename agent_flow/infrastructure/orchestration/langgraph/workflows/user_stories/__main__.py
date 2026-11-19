@@ -6,8 +6,8 @@ from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.types import Command
 
 from agent_flow.config import OPENROUTER_API_KEY, PO_MAX_REFINEMENTS, PO_MOCK_JIRA_PATH, PO_MODEL
-from agent_flow.infrastructure.agents.product_owner.llm.product_owner import LlmProductOwner
-from agent_flow.infrastructure.chat_model.openrouter import OpenRouterChatModel
+from agent_flow.infrastructure.agents.product_owner.langchain.product_owner import LangChainProductOwner
+from agent_flow.infrastructure.chat_model.openrouter import build_openrouter_model
 from agent_flow.infrastructure.orchestration.langgraph.workflows.user_stories import (
     build_user_stories_graph,
     initial_user_stories_state,
@@ -22,7 +22,7 @@ def main():
     args = parser.parse_args()
 
     graph = build_user_stories_graph(
-        product_owner=LlmProductOwner(OpenRouterChatModel(PO_MODEL, api_key=OPENROUTER_API_KEY)),
+        product_owner=LangChainProductOwner(build_openrouter_model(PO_MODEL, api_key=OPENROUTER_API_KEY)),
         tracker=MockJiraStoryTracker(PO_MOCK_JIRA_PATH),
         max_refinements=PO_MAX_REFINEMENTS,
         checkpointer=InMemorySaver(),

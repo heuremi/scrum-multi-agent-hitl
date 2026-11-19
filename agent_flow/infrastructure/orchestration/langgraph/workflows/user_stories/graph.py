@@ -11,7 +11,6 @@ from agent_flow.infrastructure.orchestration.langgraph.workflows.user_stories.no
     make_refine_story,
     make_review_story,
     make_save_stories,
-    prepare_context,
 )
 from agent_flow.infrastructure.orchestration.langgraph.workflows.user_stories.routes import (
     missing_story_route,
@@ -26,7 +25,6 @@ def build_user_stories_graph(
 ):
     builder = StateGraph(UserStoriesState)
 
-    builder.add_node("prepare_context", prepare_context)
     builder.add_node("analyze_context", make_analyze_context(product_owner))
     builder.add_node("ask_human", ask_human)
     builder.add_node("generate_stories", make_generate_stories(product_owner))
@@ -39,8 +37,7 @@ def build_user_stories_graph(
 
     review_targets = ["answer_question", "refine_story", "review_story", "ask_missing_story"]
 
-    builder.add_edge(START, "prepare_context")
-    builder.add_edge("prepare_context", "analyze_context")
+    builder.add_edge(START, "analyze_context")
     builder.add_conditional_edges("analyze_context", questions_route, ["ask_human", "generate_stories"])
     builder.add_edge("ask_human", "generate_stories")
     builder.add_conditional_edges("generate_stories", review_route, review_targets)

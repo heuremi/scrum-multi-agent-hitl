@@ -9,7 +9,7 @@ def build_openrouter_model(model, api_key, temperature=0):
     """A LangChain chat model that talks to OpenRouter.
 
     The PO agent passes it to create_agent, because the agent needs tool calling.
-    OpenRouterChatModel wraps it behind the ChatModel port (text in, text out).
+    OpenRouterChatModel wraps it behind the ChatModel port (text in, text out) for the classifier.
     """
     return ChatOpenAI(model=model, base_url=BASE_URL, api_key=api_key, temperature=temperature)
 

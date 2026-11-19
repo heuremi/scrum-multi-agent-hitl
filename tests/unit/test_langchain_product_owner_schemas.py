@@ -1,14 +1,14 @@
 import pytest
 from pydantic import ValidationError
 
-from agent_flow.infrastructure.agents.product_owner.schemas import DraftAnswer
+from agent_flow.infrastructure.agents.product_owner.langchain.schemas import DraftAnswer
 
 DRAFT = {
     "as_a": "student",
     "i_want": "to log in",
     "so_that": "I see my courses",
     "acceptance_criteria": ["Login works"],
-    "source": "context",
+    "source": "Teachers book rooms.",
     "open_questions": [],
 }
 

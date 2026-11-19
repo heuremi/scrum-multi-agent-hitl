@@ -1,7 +1,7 @@
 """What the Product Owner answers, as validated schemas.
 
-Both implementations use them: llm/ reads them from JSON, agent/ passes them as response_format.
-With response_format, the docstrings and the Field descriptions are what the model reads.
+The agent passes them as response_format: the docstrings and the Field descriptions
+are what the model reads, and a validation error goes back to the model to fix it.
 """
 
 from pydantic import BaseModel, Field, field_validator
@@ -20,7 +20,9 @@ class DraftAnswer(BaseModel):
     i_want: str = Field(description="What the user wants to do.")
     so_that: str = Field(description="Why the user wants it.")
     acceptance_criteria: list[str] = Field(description="Testable conditions. At least one.")
-    source: str = Field(description="The part of the context this story comes from.")
+    source: str = Field(
+        description="The exact sentences from the context or the human's answers that support the story."
+    )
     open_questions: list[str] = Field(description="Doubts about this story that the human must answer.")
 
     @field_validator("as_a", "i_want", "so_that", "source")

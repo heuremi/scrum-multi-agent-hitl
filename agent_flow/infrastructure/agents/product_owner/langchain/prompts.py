@@ -1,0 +1,69 @@
+"""What the Product Owner agent is told.
+
+The system prompt is the task (system_prompts/*.md, with the quality rules) plus how to use the tools.
+The message only carries what changes on every call; the agent reads the rest with its tools.
+There is no answer format here: response_format gives it to the model.
+
+Sources of the quality rubric in system_prompts/story_rules.md:
+- The choice of INVEST + ISO/IEC/IEEE 29148:2011 comes from musr (https://github.com/hkhoa-ng/musr),
+  whose prompts name both. The definitions are ours.
+- INVEST: Wake, B. (2003). "INVEST in Good Stories, and SMART Tasks". xp123.com
+- ISO/IEC/IEEE 29148:2011, clause 5.2.5 "Characteristics of individual requirements".
+  The standard describes requirements; here it is applied to acceptance criteria (our adaptation).
+  Definitions are paraphrased from memory and not yet checked against the standard's text.
+"""
+
+from pathlib import Path
+
+from agent_flow.domain.story import UserStory, format_story, numbered
+
+SYSTEM_PROMPTS = Path(__file__).parent / "system_prompts"
+
+
+def load_prompt(name: str) -> str:
+    return (SYSTEM_PROMPTS / f"{name}.md").read_text(encoding="utf-8")
+
+
+# NOT_TO_ASK is shared: analyze, generate and refine must agree on what is not worth asking.
+NOT_TO_ASK = load_prompt("not_to_ask").strip()
+STORY_RULES = load_prompt("story_rules").replace("{{NOT_TO_ASK}}", NOT_TO_ASK)
+
+READ_CONTEXT = (
+    "- The context document is not in the message. Call list_sections, "
+    "then read_section for every section you need.\n"
+    "- Never write about a section you did not read.\n"
+    "- If list_sections shows answers from the human, always read them: they complete or correct the rest.\n"
+)
+READ_APPROVED = "- Call list_approved_stories to see the approved stories before you write.\n"
+
+
+def with_tools(prompt: str, *guides: str) -> str:
+    return prompt.rstrip("\n") + "\n\nHow to use your tools:\n" + "".join(guides)
+
+
+ANALYZE_SYSTEM = with_tools(load_prompt("analyze").replace("{{NOT_TO_ASK}}", NOT_TO_ASK), READ_CONTEXT)
+GENERATE_SYSTEM = with_tools(load_prompt("generate").replace("{{STORY_RULES}}", STORY_RULES), READ_CONTEXT)
+REFINE_SYSTEM = with_tools(load_prompt("refine").replace("{{STORY_RULES}}", STORY_RULES), READ_CONTEXT, READ_APPROVED)
+ADD_STORY_SYSTEM = with_tools(
+    load_prompt("add_story").replace("{{STORY_RULES}}", STORY_RULES), READ_CONTEXT, READ_APPROVED
+)
+
+
+def task_message(instruction: str) -> str:
+    return f"Instruction from the student:\n{instruction}"
+
+
+def refine_message(instruction: str, story: UserStory, new_answers: list[str], new_feedback: str) -> str:
+    """The story to refine and what the human said about it since the last version."""
+    previous = story["feedback_history"][:-1] if new_feedback else story["feedback_history"]
+    return (
+        task_message(instruction)
+        + "\n\nStory to refine:\n" + format_story(story)
+        + "\n\nNew answers to its open questions:\n" + (numbered(new_answers) or "(none)")
+        + "\n\nNew feedback:\n" + (new_feedback or "(none)")
+        + "\n\nPrevious feedback (already applied):\n" + (numbered(previous) or "(none)")
+    )
+
+
+def add_story_message(instruction: str, request: str) -> str:
+    return task_message(instruction) + "\n\nMissing story requested by the human:\n" + request
