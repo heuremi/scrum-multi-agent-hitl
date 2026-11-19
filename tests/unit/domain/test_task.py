@@ -1,6 +1,26 @@
 import pytest
 
-from agent_flow.domain.task import InvalidIssueKeyError, is_task_branch, normalize_issue_key
+from agent_flow.domain.development import Development, Status
+from agent_flow.domain.outcomes import COMPLETED, PLAN_LIMIT_REACHED
+from agent_flow.domain.task import (
+    InvalidIssueKeyError,
+    NoDevelopment,
+    Task,
+    TaskAlreadyDone,
+    TaskInProgress,
+    is_task_branch,
+    normalize_issue_key,
+)
+
+MACHINE = "this-machine"
+
+
+def task_with(*developments):
+    return Task("SCRUM-1", list(developments))
+
+
+def previous(status, outcome=None):
+    return Development("old", "SCRUM-1", MACHINE, status=status, outcome=outcome)
 
 
 def test_normalizes_the_issue_key():
@@ -21,3 +41,38 @@ def test_branch_of_the_task(branch):
 @pytest.mark.parametrize("branch", ["feature/SCRUM-12", "XSCRUM-1", "main", ""])
 def test_branch_of_another_task(branch):
     assert not is_task_branch(branch, "SCRUM-1")
+
+
+def test_a_new_task_starts_its_first_development():
+    task = Task("SCRUM-1")
+
+    development = task.start_development("d1", MACHINE)
+
+    assert development == Development("d1", "SCRUM-1", MACHINE)
+    assert task.current_development() is development
+
+
+@pytest.mark.parametrize("status", [Status.RUNNING, Status.WAITING, Status.STOPPED])
+def test_a_task_cannot_have_two_open_developments(status):
+    with pytest.raises(TaskInProgress):
+        task_with(previous(status)).start_development("d2", MACHINE)
+
+
+def test_a_completed_task_cannot_be_developed_again():
+    with pytest.raises(TaskAlreadyDone):
+        task_with(previous(Status.FINISHED, COMPLETED)).start_development("d2", MACHINE)
+
+
+@pytest.mark.parametrize("ended_badly", [previous(Status.FINISHED, PLAN_LIMIT_REACHED), previous(Status.ABANDONED)])
+def test_a_task_that_ended_badly_can_be_developed_again(ended_badly):
+    task = task_with(ended_badly)
+
+    development = task.start_development("d2", MACHINE)
+
+    assert task.current_development() is development
+    assert len(task.developments) == 2
+
+
+def test_a_task_without_developments_has_no_current_one():
+    with pytest.raises(NoDevelopment):
+        Task("SCRUM-1").current_development()

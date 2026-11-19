@@ -2,11 +2,11 @@ from typing import Annotated
 
 from fastapi import Depends, Request
 
-from agent_flow.application.ports import SessionService
+from agent_flow.application.use_cases.task_development import TaskDevelopment
 
 
-def get_session_service(request: Request) -> SessionService:
-    return request.app.state.session_service
+def get_task_development(request: Request) -> TaskDevelopment:
+    return request.app.state.task_development
 
 
-SessionServiceDep = Annotated[SessionService, Depends(get_session_service)]
+TaskDevelopmentDep = Annotated[TaskDevelopment, Depends(get_task_development)]

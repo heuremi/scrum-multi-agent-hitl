@@ -1,5 +1,6 @@
 import argparse
 import sys
+import threading
 from contextlib import nullcontext
 
 import psycopg
@@ -18,6 +19,7 @@ from agent_flow.config import (
     REPO_PREPARATION_MAX_ITERATIONS,
     WORKDIR,
 )
+from agent_flow.application.use_cases.task_development import TaskDevelopment
 from agent_flow.infrastructure.agents.developer.opencode.developer import OpenCodeDeveloper
 from agent_flow.infrastructure.chat_model.openrouter import OpenRouterChatModel
 from agent_flow.infrastructure.orchestration.langgraph.ceremonies.implementation import (
@@ -25,9 +27,13 @@ from agent_flow.infrastructure.orchestration.langgraph.ceremonies.implementation
     initial_implementation_state,
 )
 from agent_flow.infrastructure.orchestration.langgraph.checkpointer import open_postgres_checkpointer
+from agent_flow.infrastructure.orchestration.langgraph.development_workflow import LangGraphDevelopmentWorkflow
 from agent_flow.infrastructure.orchestration.langgraph.session_service import LangGraphSessionService
 from agent_flow.infrastructure.orchestration.langgraph.workflows.development import build_development_graph
 from agent_flow.infrastructure.orchestration.langgraph.workflows.repo_preparation import build_repo_preparation_graph
+from agent_flow.infrastructure.platform.machine_id import machine_id
+from agent_flow.infrastructure.task_repository.memory import MemoryTaskRepository
+from agent_flow.infrastructure.task_repository.postgres import PostgresTaskRepository
 from agent_flow.infrastructure.workdir.git import GitWorkdir
 from agent_flow.interfaces import cli
 from agent_flow.interfaces.api.app import create_app
@@ -44,17 +50,35 @@ def open_checkpointer():
     raise ValueError(f"Unknown checkpoint backend: {CHECKPOINT_BACKEND!r}")
 
 
-def build_session_service(checkpointer, workdir):
+def build_graph(checkpointer, workdir):
     developer = OpenCodeDeveloper(WORKDIR, model=OPENCODE_MODEL, jira_email=JIRA_EMAIL, jira_api_token=JIRA_API_TOKEN)
     classifier = OpenRouterChatModel(CLASSIFIER_MODEL, api_key=OPENROUTER_API_KEY)
-    graph = build_implementation_graph(
+    return build_implementation_graph(
         repo_preparation_graph=build_repo_preparation_graph(
             developer, classifier, workdir, REPO_PREPARATION_MAX_ITERATIONS
         ),
         development_graph=build_development_graph(developer, classifier, DEVELOPMENT_MAX_ITERATIONS),
         checkpointer=checkpointer,
     )
-    return LangGraphSessionService(graph, initial_implementation_state)
+
+
+def open_task_repository():
+    if CHECKPOINT_BACKEND == "postgres":
+        tasks = PostgresTaskRepository(POSTGRES_URI)
+        tasks.setup()
+        return tasks
+    return MemoryTaskRepository()
+
+
+def run_in_thread(job):
+    """Daemon thread: closing the program cuts the step, and the next start marks it as stopped."""
+    threading.Thread(target=job, daemon=True).start()
+
+
+def build_task_development(graph):
+    task_development = TaskDevelopment(open_task_repository(), LangGraphDevelopmentWorkflow(graph), machine_id(), run_in_thread)
+    task_development.recover()
+    return task_development
 
 
 def check_config(workdir):
@@ -80,11 +104,11 @@ def main(argv=None):
 
     try:
         with open_checkpointer() as checkpointer:
-            sessions = build_session_service(checkpointer, workdir)
+            graph = build_graph(checkpointer, workdir)
             if args.mode == "api":
-                uvicorn.run(create_app(session_service=sessions), host=API_HOST, port=API_PORT)
+                uvicorn.run(create_app(task_development=build_task_development(graph)), host=API_HOST, port=API_PORT)
             else:
-                cli.run(sessions, args.options)
+                cli.run(LangGraphSessionService(graph, initial_implementation_state), args.options)
     except psycopg.OperationalError as error:
         sys.exit(f"Could not connect to Postgres: {error}Is the database running (docker compose up -d)?")
 

@@ -1,22 +1,28 @@
 from agent_flow.application.ports import (
-    WAITING,
     ChatModel,
     Developer,
+    DevelopmentWorkflow,
+    Finished,
     ProductOwner,
-    SessionService,
-    SessionStatus,
     StoryTracker,
+    WaitingForAnswer,
     Workdir,
 )
 from agent_flow.domain.agent_run import AgentResult
 
 
 class FakeDeveloper(Developer):
-    def __init__(self):
+    def __init__(self, fail_once=None):
         self.calls = []
+        self.fail_once = fail_once  # name of a method that raises the first time it is called
 
     def _result(self, output):
         return AgentResult(success=True, output=output, session="developer-session", model="fake-model")
+
+    def _maybe_fail(self, method):
+        if self.fail_once == method:
+            self.fail_once = None
+            raise RuntimeError(f"{method} failed")
 
     def prepare_repo(self, task, feedback="", session=None):
         self.calls.append(("prepare_repo", task, feedback))
@@ -24,6 +30,7 @@ class FakeDeveloper(Developer):
 
     def plan(self, task, feedback="", session=None):
         self.calls.append(("plan", task, feedback))
+        self._maybe_fail("plan")
         return self._result("The plan.")
 
     def code(self, task, feedback="", session=None):
@@ -114,15 +121,40 @@ class FakeWorkdir(Workdir):
         return True, "Cloned."
 
 
-class FakeSessionService(SessionService):
-    def start(self, issue_key):
-        return SessionStatus("fake-thread", WAITING, question=f"Question about {issue_key}")
+class FakeDevelopmentWorkflow(DevelopmentWorkflow):
+    """Returns the scripted step results in order; a scripted exception is raised instead."""
 
-    def status(self, thread_id):
-        return SessionStatus(thread_id, WAITING, question="Question")
+    def __init__(self, results=(), records=()):
+        self.results = list(results)
+        self.recorded = list(records)
+        self.calls = []
 
-    def resume(self, thread_id, reply=None):
-        return self.status(thread_id)
+    def _next(self):
+        result = self.results.pop(0)
+        if isinstance(result, Exception):
+            raise result
+        return result
 
-    def records(self, thread_id):
-        return []
+    def start(self, development_id, task_key):
+        self.calls.append(("start", development_id, task_key))
+        return self._next()
+
+    def answer(self, development_id, answer):
+        self.calls.append(("answer", development_id, answer))
+        return self._next()
+
+    def retry(self, development_id):
+        self.calls.append(("retry", development_id))
+        return self._next()
+
+    def records(self, development_id):
+        self.calls.append(("records", development_id))
+        return self.recorded
+
+
+def waiting(question="Question?"):
+    return WaitingForAnswer(question)
+
+
+def finished(outcome="completed", summary="Done."):
+    return Finished(outcome, summary)
