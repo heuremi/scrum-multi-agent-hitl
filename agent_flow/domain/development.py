@@ -5,9 +5,9 @@ from agent_flow.domain.outcomes import COMPLETED
 
 
 class Status(StrEnum):
-    RUNNING = "running"  
-    WAITING = "waiting"  
-    STOPPED = "stopped"  
+    RUNNING = "running"
+    WAITING = "waiting"
+    STOPPED = "stopped"
     FINISHED = "finished"
     ABANDONED = "abandoned"
 
@@ -34,7 +34,7 @@ class MachineBusy(Exception):
 class Development:
     id: str
     task_key: str
-    machine: str 
+    machine: str
     status: Status = Status.RUNNING
     question: str | None = None
     outcome: str | None = None
@@ -45,7 +45,6 @@ class Development:
 
     def is_completed(self) -> bool:
         return self.status == Status.FINISHED and self.outcome == COMPLETED
-
 
     def wait_for_answer(self, question: str) -> None:
         self.status = Status.WAITING

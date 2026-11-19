@@ -25,7 +25,7 @@ class TaskDevelopment:
         self.tasks = tasks
         self.workflow = workflow
         self.machine = machine
-        self.run_in_background = run_in_background 
+        self.run_in_background = run_in_background
 
     def start(self, key: str) -> Development:
         task = self._task(key)
