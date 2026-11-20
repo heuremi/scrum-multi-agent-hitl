@@ -23,7 +23,6 @@ from agent_flow.infrastructure.agents.product_owner.langchain.tools import (
 CONTEXT_TOOLS = [list_sections, read_section]
 ALL_TOOLS = [*CONTEXT_TOOLS, list_approved_stories]
 
-# What each task gets: its system prompt, the tools it may call and the schema it must fill.
 TASKS = {
     "analyze": (prompts.ANALYZE_SYSTEM, CONTEXT_TOOLS, Analysis),
     "generate": (prompts.GENERATE_SYSTEM, CONTEXT_TOOLS, Generation),
@@ -31,8 +30,7 @@ TASKS = {
     "add_story": (prompts.ADD_STORY_SYSTEM, ALL_TOOLS, DraftAnswer),
 }
 
-# Enough to read every section of a long document and fix a few validation errors.
-MAX_MODEL_CALLS = 20
+MAX_MODEL_CALLS = 10
 
 
 class AgentDidNotAnswer(RuntimeError):
@@ -67,11 +65,9 @@ class LangChainProductOwner(ProductOwner):
             model=model,
             tools=tools,
             system_prompt=system_prompt,
-            # The schema becomes one more tool. A validation error goes back to the model to fix it.
             response_format=ToolStrategy(schema),
             context_schema=PoContext,
-            # Stop a model that keeps calling tools without answering. Network errors and rate
-            # limits are retried by the chat model itself; if they persist, they reach the flow as they are.
+            # API errors are already retried by the chat model, so only the call limit is added.
             middleware=[ModelCallLimitMiddleware(run_limit=self._max_model_calls)],
             # No memory: inside a flow node, do not save into the flow's checkpointer either.
             checkpointer=False,

@@ -24,7 +24,6 @@ def load_prompt(name: str) -> str:
     return (SYSTEM_PROMPTS / f"{name}.md").read_text(encoding="utf-8")
 
 
-# NOT_TO_ASK is shared: analyze, generate and refine must agree on what is not worth asking.
 NOT_TO_ASK = load_prompt("not_to_ask").strip()
 STORY_RULES = load_prompt("story_rules").replace("{{NOT_TO_ASK}}", NOT_TO_ASK)
 
