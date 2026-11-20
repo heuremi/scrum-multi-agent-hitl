@@ -18,6 +18,3 @@ Rules:
 - Ask only the blocking questions. A complete context needs few or none; do not try to reach the limit.
 - Ask at most 15 questions. If nothing is blocking, return an empty list.
 - Write the questions in the same language as the context.
-
-Answer only with JSON, with no other text:
-{"questions": ["...", "..."]}

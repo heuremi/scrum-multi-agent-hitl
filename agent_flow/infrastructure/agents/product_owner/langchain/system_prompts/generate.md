@@ -4,5 +4,3 @@ answers to questions you asked before. Write the user stories needed to fulfill 
 If a story would not fit in one sprint, split it into several stories.
 
 {{STORY_RULES}}
-Answer only with JSON, with no other text:
-{"stories": [{"as_a": "...", "i_want": "...", "so_that": "...", "acceptance_criteria": ["..."], "source": "...", "open_questions": ["..."]}]}

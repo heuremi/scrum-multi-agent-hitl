@@ -26,8 +26,8 @@ agent_flow/
 │   ├── orchestration/langgraph/   # ceremonias, workflows (subgrafos), desarrollo y checkpointer: único lugar con LangGraph
 │   ├── agents/                    # roles del equipo Scrum que cumple la IA
 │   │   ├── developer/opencode/    # OpenCodeDeveloper
-│   │   └── product_owner/llm/     # LlmProductOwner: prompts y lectura del JSON del LLM
-│   ├── chat_model/openrouter.py   # OpenRouterChatModel
+│   │   └── product_owner/langchain/ # LangChainProductOwner: agente con tools de solo lectura, schemas y prompts (INVEST/ISO)
+│   ├── chat_model/openrouter.py   # build_openrouter_model (ChatOpenAI) y OpenRouterChatModel
 │   ├── story_tracker/mock_jira.py # MockJiraStoryTracker
 │   ├── task_repository/           # desarrollos de cada tarea: memory.py y postgres.py
 │   ├── workdir/git.py             # GitWorkdir: la carpeta de trabajo
@@ -181,6 +181,8 @@ El flujo de historias de usuario (Product Owner) se prueba por separado:
 ```powershell
 python -m agent_flow.infrastructure.orchestration.langgraph.workflows.user_stories --context <archivo> --instruction "<pedido>"
 ```
+
+El Product Owner es `LangChainProductOwner`, un agente de LangChain (`create_agent`). No recibe el contexto en el mensaje: lo lee con tools de solo lectura (`list_sections`, `read_section`, `list_approved_stories`). Responde llenando un schema de pydantic (`response_format`), y si la respuesta no pasa la validación, el error vuelve al modelo para que la corrija. Cada llamada empieza sin memoria y no guarda nada en el checkpointer del flujo. `create_agent` corre sobre LangGraph por dentro, pero el agente no importa `langgraph`: para el flujo es una caja negra detrás del puerto `ProductOwner`. Si la API del modelo falla, el error llega al flujo tal cual. El modelo (`PO_MODEL` en `config.py`) tiene que soportar tool calling.
 
 ### Tests y reglas de capas
 

@@ -18,14 +18,6 @@ from agent_flow.infrastructure.orchestration.langgraph.workflows.user_stories im
 from agent_flow.infrastructure.orchestration.langgraph.workflows.user_stories.state import UserStoriesState
 
 
-def search_context(context):
-    return context
-
-
-def prepare_context(state: UserStoriesState):
-    return {"context": search_context(state["context"])}
-
-
 def make_analyze_context(product_owner: ProductOwner):
     def analyze_context(state: UserStoriesState):
         return {"questions": product_owner.analyze_context(state["instruction"], state["context"])}
