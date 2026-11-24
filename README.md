@@ -183,9 +183,10 @@ python -m agent_flow.infrastructure.orchestration.langgraph.workflows.user_stori
 python -m agent_flow.infrastructure.orchestration.langgraph.workflows.user_stories add --backlog <id> --request "<historia que falta>"
 python -m agent_flow.infrastructure.orchestration.langgraph.workflows.user_stories refine --backlog <id> --story US-2 --feedback "<qué cambiar>"
 python -m agent_flow.infrastructure.orchestration.langgraph.workflows.user_stories show --backlog <id>
+python -m agent_flow.infrastructure.orchestration.langgraph.workflows.user_stories resume --run <id>
 ```
 
-`generate` muestra el id del backlog al terminar. Para usar `add`, `refine` o `show` en otra ejecución hace falta `CHECKPOINT_BACKEND=postgres`: en memoria el backlog se pierde al cerrar el programa. Si se rechaza una versión refinada, queda la anterior y el tracker no cambia.
+`generate` muestra el id del backlog al terminar. Para usar `add`, `refine`, `show` o `resume` en otra ejecución hace falta `CHECKPOINT_BACKEND=postgres`: en memoria todo se pierde al cerrar el programa. Si una ejecución se corta (falla el modelo o se cierra con Ctrl+C), la CLI muestra el id para seguirla con `resume`, sin perder lo ya revisado. Una versión refinada solo reemplaza a la anterior si se aprueba; si se rechaza o queda en `needs_human_validation`, queda la anterior y el tracker no cambia. Si el tracker falla al guardar, la historia aprobada queda en el backlog y se envía la próxima vez que se guarde ese backlog.
 
 El Product Owner es `LangChainProductOwner`, un agente de LangChain (`create_agent`). No recibe el contexto en el mensaje: lo lee con tools de solo lectura (`list_sections`, `read_section`, `list_approved_stories`). Responde llenando un schema de pydantic (`response_format`), y si la respuesta no pasa la validación, el error vuelve al modelo para que la corrija. Cada llamada empieza sin memoria y no guarda nada en el checkpointer del flujo. `create_agent` corre sobre LangGraph por dentro, pero el agente no importa `langgraph`: para el flujo es una caja negra detrás del puerto `ProductOwner`. Si la API del modelo falla, el error llega al flujo tal cual. El modelo (`PO_MODEL` en `config.py`) tiene que soportar tool calling.
 

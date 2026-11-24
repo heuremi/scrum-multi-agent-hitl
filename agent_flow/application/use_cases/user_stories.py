@@ -1,3 +1,4 @@
+from collections.abc import Callable
 from dataclasses import dataclass
 from uuid import uuid4
 
@@ -11,6 +12,14 @@ from agent_flow.application.ports import (
 )
 from agent_flow.domain.backlog import Backlog
 from agent_flow.domain.story import APPROVED, format_story, reopen
+
+
+class StoryRunFailed(Exception):
+    """The run stopped in the middle (for example, the model failed). Continue it with retry(run_id)."""
+
+    def __init__(self, run_id: str):
+        super().__init__(f"The run {run_id} stopped before it ended")
+        self.run_id = run_id
 
 
 @dataclass
@@ -39,23 +48,31 @@ class UserStories:
         backlog = Backlog(str(uuid4()), instruction, context)
         self.backlogs.save(backlog)
         run_id = str(uuid4())
-        return self._run(run_id, self.workflow.generate(run_id, backlog))
+        return self._run(run_id, lambda: self.workflow.generate(run_id, backlog))
 
     def add(self, backlog_id: str, request: str) -> StoryRun:
         backlog = self.backlogs.get(backlog_id)
         run_id = str(uuid4())
-        return self._run(run_id, self.workflow.add(run_id, backlog, request))
+        return self._run(run_id, lambda: self.workflow.add(run_id, backlog, request))
 
     def refine(self, backlog_id: str, story_id: str, feedback: str) -> StoryRun:
         backlog = self.backlogs.get(backlog_id)
         story = reopen(backlog.story(story_id), feedback)
         run_id = str(uuid4())
-        return self._run(run_id, self.workflow.refine(run_id, backlog, story))
+        return self._run(run_id, lambda: self.workflow.refine(run_id, backlog, story))
 
     def answer(self, run_id: str, reply: str) -> StoryRun:
-        return self._run(run_id, self.workflow.answer(run_id, reply))
+        return self._run(run_id, lambda: self.workflow.answer(run_id, reply))
 
-    def _run(self, run_id: str, step: StoryStep) -> StoryRun:
+    def retry(self, run_id: str) -> StoryRun:
+        """Continue a run that stopped in the middle, or show again the question it is waiting for."""
+        return self._run(run_id, lambda: self.workflow.retry(run_id))
+
+    def _run(self, run_id: str, workflow_step: Callable[[], StoryStep]) -> StoryRun:
+        try:
+            step = workflow_step()
+        except Exception as error:
+            raise StoryRunFailed(run_id) from error
         if isinstance(step, WaitingForAnswer):
             return StoryRun(run_id, step)
         return StoryRun(run_id, self._save(step))
@@ -65,6 +82,7 @@ class UserStories:
 
         The backlog is saved first, so a tracker error never loses the human's review,
         and again after each story, so it never loses a tracker key already created.
+        Approved stories that a previous tracker error left out are sent too.
         """
         backlog = self.backlogs.get(reviewed.backlog_id)
         backlog.context = reviewed.context
@@ -75,10 +93,11 @@ class UserStories:
             if backlog.apply_refinement(story):
                 kept.append(story["id"])
             else:
-                lines.append(f"{story['id']}: refinement rejected, the previous version stays")
+                lines.append(f"{story['id']}: refinement {story['status']}, the previous version stays")
         self.backlogs.save(backlog)
 
-        for story_id in kept:
+        left_out = [story["id"] for story in backlog.untracked() if story["id"] not in kept]
+        for story_id in kept + left_out:
             lines.append(self._track(backlog, story_id))
             self.backlogs.save(backlog)
         return StoriesSaved(backlog.id, "\n".join(lines))

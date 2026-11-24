@@ -2,9 +2,8 @@ from langgraph.types import interrupt
 
 from agent_flow.application.ports import ProductOwner
 from agent_flow.domain.story import (
-    APPROVED,
     NEEDS_HUMAN_VALIDATION,
-    UserStory,
+    approved_context,
     has_new_feedback,
     is_client_question,
     is_unknown_answer,
@@ -18,16 +17,6 @@ from agent_flow.infrastructure.orchestration.langgraph.workflows.user_stories.st
     GenerateState,
     ReviewState,
 )
-
-
-def approved_stories(state: ReviewState) -> list[UserStory]:
-    """The approved stories the Product Owner keeps in mind: the backlog's and this run's.
-
-    A backlog story refined in this run counts only in its new version.
-    """
-    reviewing = {story["id"] for story in state["in_review"]}
-    stories = [story for story in state["existing_stories"] if story["id"] not in reviewing] + state["in_review"]
-    return [story for story in stories if story["status"] == APPROVED]
 
 
 def make_analyze_context(product_owner: ProductOwner):
@@ -88,7 +77,7 @@ def make_refine_story(product_owner: ProductOwner):
     def refine_story(state: ReviewState):
         index = state["current_index"]
         story = state["in_review"][index]
-        approved = approved_stories(state)
+        approved = approved_context(state["existing_stories"], state["in_review"])
         new_answers = story["answers"][story["applied_answers"]:]
         new_feedback = story["feedback_history"][-1] if has_new_feedback(story) else ""
 
@@ -109,9 +98,8 @@ def make_refine_story(product_owner: ProductOwner):
 
 def make_add_story(product_owner: ProductOwner):
     def add_story(state: AddState):
-        draft = product_owner.add_story(
-            state["instruction"], state["context"], approved_stories(state), state["request"]
-        )
+        approved = approved_context(state["existing_stories"], state["in_review"])
+        draft = product_owner.add_story(state["instruction"], state["context"], approved, state["request"])
         return {"in_review": [new_story(len(state["existing_stories"]) + 1, draft)]}
 
     return add_story

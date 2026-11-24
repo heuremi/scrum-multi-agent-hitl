@@ -111,3 +111,53 @@ def test_the_three_flows_together_with_the_use_case():
         ("US-2", "to log out", "FAKE-2"),
     ]
     assert tracker.updates[0][:2] == ("FAKE-1", "to log in with SSO")
+
+
+class ProductOwnerFailingOnce(FakeProductOwner):
+    """The model API fails the first time the Product Owner refines a story."""
+
+    def __init__(self, **scripted):
+        super().__init__(**scripted)
+        self.failed = False
+
+    def refine_story(self, *args):
+        if not self.failed:
+            self.failed = True
+            raise RuntimeError("API down")
+        return super().refine_story(*args)
+
+
+def test_retry_continues_a_run_cut_by_an_error_without_losing_the_reviews():
+    product_owner = ProductOwnerFailingOnce(
+        stories=[DRAFT, {**DRAFT, "i_want": "to log out"}], refined=[{**DRAFT, "i_want": "to log out safely"}]
+    )
+    stories = workflow(product_owner)
+    stories.generate("run-1", backlog())
+    stories.answer("run-1", "aprobar")
+
+    with pytest.raises(RuntimeError, match="API down"):
+        stories.answer("run-1", "make it safer")
+
+    step = stories.retry("run-1")
+    assert "to log out safely" in step.question
+
+    step = stories.answer("run-1", "aprobar")
+    assert [(s["i_want"], s["status"]) for s in step.new_stories] == [
+        ("to log in", APPROVED),
+        ("to log out safely", APPROVED),
+    ]
+
+
+def test_retry_of_a_waiting_run_shows_the_same_question():
+    stories = workflow(FakeProductOwner(stories=[DRAFT]))
+    first = stories.generate("run-1", backlog())
+
+    assert stories.retry("run-1") == first
+
+
+def test_retry_fails_when_the_run_ended():
+    stories = workflow(FakeProductOwner(stories=[]))
+    stories.generate("run-1", backlog())
+
+    with pytest.raises(RuntimeError):
+        stories.retry("run-1")

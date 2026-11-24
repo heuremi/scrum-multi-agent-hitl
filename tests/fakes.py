@@ -162,7 +162,10 @@ class FakeDevelopmentWorkflow(DevelopmentWorkflow):
 
 
 class FakeStoryWorkflow(StoryWorkflow):
-    """Returns the scripted steps in order. A StoriesReviewed without backlog_id gets the one of the run."""
+    """Returns the scripted steps in order; a scripted exception is raised instead.
+
+    A StoriesReviewed without backlog_id gets the one of the run.
+    """
 
     def __init__(self, steps=()):
         self.steps = list(steps)
@@ -171,6 +174,8 @@ class FakeStoryWorkflow(StoryWorkflow):
 
     def _next(self):
         step = self.steps.pop(0)
+        if isinstance(step, Exception):
+            raise step
         if isinstance(step, StoriesReviewed) and not step.backlog_id:
             step = replace(step, backlog_id=self.backlog_id)
         return step
@@ -192,6 +197,10 @@ class FakeStoryWorkflow(StoryWorkflow):
 
     def answer(self, run_id, reply):
         self.calls.append(("answer", run_id, reply))
+        return self._next()
+
+    def retry(self, run_id):
+        self.calls.append(("retry", run_id))
         return self._next()
 
 

@@ -34,6 +34,14 @@ class LangGraphStoryWorkflow(StoryWorkflow):
         self.graph.invoke(Command(resume={interrupt.id: reply}), self._config(run_id))
         return self._result(run_id)
 
+    def retry(self, run_id: str) -> StoryStep:
+        snapshot = self._snapshot(run_id)
+        if not snapshot.next:
+            raise RuntimeError(f"Run {run_id!r} has nothing to continue: it ended or it never started")
+        if pending_interrupt(snapshot) is None:
+            self.graph.invoke(None, self._config(run_id))
+        return self._result(run_id)
+
     def _start(self, run_id, state) -> StoryStep:
         self.graph.invoke(state, self._config(run_id))
         return self._result(run_id)

@@ -7,7 +7,7 @@ import psycopg
 from langgraph.checkpoint.memory import InMemorySaver
 
 from agent_flow.application.ports import WaitingForAnswer
-from agent_flow.application.use_cases.user_stories import StoryRun, UserStories
+from agent_flow.application.use_cases.user_stories import StoryRun, StoryRunFailed, UserStories
 from agent_flow.config import (
     CHECKPOINT_BACKEND,
     OPENROUTER_API_KEY,
@@ -45,6 +45,9 @@ def parse_args(argv=None):
     refine.add_argument("--story", required=True, help="the story id, for example US-2")
     refine.add_argument("--feedback", required=True, help="what to change")
 
+    resume = flows.add_parser("resume", help="continue a run that stopped in the middle")
+    resume.add_argument("--run", required=True, help="the run id")
+
     show = flows.add_parser("show", help="show the stories of a backlog")
     show.add_argument("--backlog", required=True, help="the backlog id")
 
@@ -72,14 +75,20 @@ def start(stories: UserStories, args) -> StoryRun:
         return stories.generate(args.instruction, Path(args.context).read_text(encoding="utf-8"))
     if args.flow == "add":
         return stories.add(args.backlog, args.request)
-    return stories.refine(args.backlog, args.story, args.feedback)
+    if args.flow == "refine":
+        return stories.refine(args.backlog, args.story, args.feedback)
+    return stories.retry(args.run)
 
 
 def converse(stories: UserStories, run: StoryRun, ask=input) -> StoryRun:
     """Show each question and pass the human's reply until the stories are saved."""
     while isinstance(run.step, WaitingForAnswer):
         print(run.step.question)
-        run = stories.answer(run.id, ask("\nYour reply: "))
+        try:
+            reply = ask("\nYour reply: ")
+        except (KeyboardInterrupt, EOFError):
+            raise StoryRunFailed(run.id) from None
+        run = stories.answer(run.id, reply)
     return run
 
 
@@ -108,12 +117,20 @@ def main(argv=None):
             print(f"\nBacklog {run.step.backlog_id}:")
             print(run.step.summary)
     except BacklogNotFound as error:
-        hint = " With CHECKPOINT_BACKEND=memory the backlogs are lost when the program ends." if CHECKPOINT_BACKEND == "memory" else ""
-        sys.exit(f"{error}.{hint}")
+        sys.exit(f"{error}.{memory_hint()}")
+    except StoryRunFailed as error:
+        cause = f": {error.__cause__}" if error.__cause__ else ""
+        sys.exit(f"{error}{cause}\nContinue it with: resume --run {error.run_id}{memory_hint()}")
     except StoryNotFound as error:
         sys.exit(str(error))
     except psycopg.OperationalError as error:
         sys.exit(f"Could not connect to Postgres: {error}Is the database running (docker compose up -d)?")
+
+
+def memory_hint():
+    if CHECKPOINT_BACKEND == "memory":
+        return " (with CHECKPOINT_BACKEND=memory everything is lost when the program ends)"
+    return ""
 
 
 if __name__ == "__main__":

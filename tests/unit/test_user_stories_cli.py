@@ -1,6 +1,6 @@
 import pytest
 
-from agent_flow.application.use_cases.user_stories import StoriesSaved, UserStories
+from agent_flow.application.use_cases.user_stories import StoriesSaved, StoryRunFailed, UserStories
 from agent_flow.domain.backlog import Backlog
 from agent_flow.domain.story import new_story
 from agent_flow.infrastructure.backlog_repository.memory import MemoryBacklogRepository
@@ -62,3 +62,24 @@ def test_converse_passes_each_reply_until_the_stories_are_saved(capsys):
     assert isinstance(run.step, StoriesSaved)
     assert [call[2] for call in workflow.calls[1:]] == ["one", "two"]
     assert "First?" in capsys.readouterr().out
+
+
+def test_resume_retries_the_run():
+    stories, workflow = service(waiting())
+
+    start(stories, parse_args(["resume", "--run", "run-1"]))
+
+    assert workflow.calls == [("retry", "run-1")]
+
+
+def test_stopping_at_a_question_tells_which_run_to_resume():
+    stories, _ = service(waiting("First?"))
+    run = stories.add("b1", "log out")
+
+    def stop(_):
+        raise KeyboardInterrupt
+
+    with pytest.raises(StoryRunFailed) as stopped:
+        converse(stories, run, ask=stop)
+
+    assert stopped.value.run_id == run.id

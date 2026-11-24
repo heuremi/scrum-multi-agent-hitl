@@ -30,9 +30,13 @@ def test_story_fails_when_missing():
         backlog(story(1)).story("US-9")
 
 
-def test_approved_keeps_only_approved_stories():
-    approved = backlog(story(1, status=APPROVED), story(2, status=REJECTED)).approved()
-    assert [s["id"] for s in approved] == ["US-1"]
+def test_untracked_keeps_the_approved_stories_without_tracker_key():
+    stories = backlog(
+        story(1, status=APPROVED),
+        story(2, status=APPROVED, tracker_key="MOCK-7"),
+        story(3, status=REJECTED),
+    )
+    assert [s["id"] for s in stories.untracked()] == ["US-1"]
 
 
 def test_next_number_follows_the_stories():
@@ -46,17 +50,17 @@ def test_add_appends_the_story():
     assert [s["id"] for s in stories.stories] == ["US-1", "US-2"]
 
 
-@pytest.mark.parametrize("status", [APPROVED, NEEDS_HUMAN_VALIDATION])
-def test_apply_refinement_replaces_the_story(status):
+def test_apply_refinement_replaces_the_story_when_it_is_approved():
     stories = backlog(story(1, status=APPROVED), story(2))
-    assert stories.apply_refinement(story(1, status=status, i_want="to log in with SSO"))
+    assert stories.apply_refinement(story(1, status=APPROVED, i_want="to log in with SSO"))
     assert stories.story("US-1")["i_want"] == "to log in with SSO"
     assert [s["id"] for s in stories.stories] == ["US-1", "US-2"]
 
 
-def test_apply_refinement_discards_a_rejected_refinement():
+@pytest.mark.parametrize("status", [REJECTED, NEEDS_HUMAN_VALIDATION])
+def test_apply_refinement_discards_a_refinement_that_is_not_approved(status):
     stories = backlog(story(1, status=APPROVED))
-    assert not stories.apply_refinement(story(1, status=REJECTED, i_want="something else"))
+    assert not stories.apply_refinement(story(1, status=status, i_want="something else"))
     assert stories.story("US-1")["i_want"] == "to log in"
     assert stories.story("US-1")["status"] == APPROVED
 
@@ -82,3 +86,10 @@ def test_add_renumbers_a_story_whose_number_was_taken():
     stories = backlog(story(1), story(2))
     assert stories.add(story(2, i_want="to log out"))["id"] == "US-3"
     assert stories.story("US-2")["i_want"] == "to log in"
+
+
+def test_apply_refinement_keeps_the_tracker_key_of_the_backlog():
+    """Another run saved the story in the tracker after this run started."""
+    stories = backlog(story(1, status=APPROVED, tracker_key="MOCK-7"))
+    stories.apply_refinement(story(1, status=APPROVED, tracker_key=""))
+    assert stories.story("US-1")["tracker_key"] == "MOCK-7"

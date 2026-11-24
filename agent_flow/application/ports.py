@@ -181,3 +181,8 @@ class StoryWorkflow(Protocol):
 
     @abstractmethod
     def answer(self, run_id: str, reply: str) -> StoryStep: ...
+
+    @abstractmethod
+    def retry(self, run_id: str) -> StoryStep:
+        """Repeat the step that was cut, or return the question the run is waiting for."""
+        ...

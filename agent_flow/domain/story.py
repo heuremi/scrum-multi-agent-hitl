@@ -90,6 +90,16 @@ def reopen(story: UserStory, feedback: str) -> UserStory:
     return {**story, "status": PENDING, "feedback_history": [feedback], "refinements": 0}
 
 
+def approved_context(existing: list[UserStory], in_review: list[UserStory]) -> list[UserStory]:
+    """The approved stories the Product Owner keeps in mind: the backlog's and the ones in review.
+
+    A backlog story that is in review counts only in its new version.
+    """
+    reviewing = {story["id"] for story in in_review}
+    stories = [story for story in existing if story["id"] not in reviewing] + in_review
+    return [story for story in stories if story["status"] == APPROVED]
+
+
 def update_story(stories: list[UserStory], index: int, changes: dict) -> list[UserStory]:
     """Return a copy of stories with the story at index changed. Never modify the state in place."""
     return [{**story, **changes} if i == index else story for i, story in enumerate(stories)]
@@ -128,7 +138,6 @@ def review_decision(reply: str, refinements: int, max_refinements: int) -> str |
 
 def is_unknown_answer(reply: str) -> bool:
     return reply.strip().lower() in UNKNOWN_WORDS
-
 
 
 def is_client_question(question: str, client_questions: list[str]) -> bool:

@@ -1,6 +1,6 @@
 from dataclasses import dataclass, field
 
-from agent_flow.domain.story import APPROVED, REJECTED, UserStory, story_id
+from agent_flow.domain.story import APPROVED, UserStory, story_id
 
 
 class StoryNotFound(Exception):
@@ -28,8 +28,9 @@ class Backlog:
                 return story
         raise StoryNotFound(story_id)
 
-    def approved(self) -> list[UserStory]:
-        return [story for story in self.stories if story["status"] == APPROVED]
+    def untracked(self) -> list[UserStory]:
+        """The approved stories that are not in the story tracker yet."""
+        return [story for story in self.stories if story["status"] == APPROVED and not story["tracker_key"]]
 
     def next_number(self) -> int:
         """The number of the next new story (US-<number>)."""
@@ -45,13 +46,15 @@ class Backlog:
         return story
 
     def apply_refinement(self, refined: UserStory) -> bool:
-        """Replace the story with its refined version. Return False if it was discarded.
+        """Replace the story with its refined version if the human approved it. Return False if it was discarded.
 
-        A rejected refinement is discarded: the previous version stays.
+        A refinement that is not approved (rejected, or it needs human validation) is discarded:
+        the previous version stays. The tracker key stays the backlog's, not the one the run started with.
         """
-        if refined["status"] == REJECTED:
+        if refined["status"] != APPROVED:
             return False
-        self._replace(refined)
+        stored = self.story(refined["id"])
+        self._replace({**refined, "tracker_key": stored["tracker_key"]})
         return True
 
     def mark_tracked(self, story_id: str, tracker_key: str) -> None:

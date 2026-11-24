@@ -9,6 +9,7 @@ from agent_flow.domain.story import (
     REFINE,
     REJECTED,
     REVIEW,
+    approved_context,
     is_client_question,
     is_unknown_answer,
     new_story,
@@ -92,3 +93,16 @@ def test_reopen_starts_a_new_refinement_round():
     assert reopened["feedback_history"] == ["Add SSO"]
     assert reopened["refinements"] == 0
     assert next_story_step([reopened], 0) == REFINE
+
+
+def test_approved_context_counts_a_story_in_review_only_in_its_new_version():
+    existing = [story(status=APPROVED), {**story(status=APPROVED), "id": "US-2"}]
+    in_review = [story(status=APPROVED, i_want="to log in with SSO")]
+
+    approved = approved_context(existing, in_review)
+
+    assert [(s["id"], s["i_want"]) for s in approved] == [("US-2", "to log in"), ("US-1", "to log in with SSO")]
+
+
+def test_approved_context_skips_stories_that_are_not_approved():
+    assert approved_context([story(status=REJECTED)], [{**story(), "id": "US-2"}]) == []
