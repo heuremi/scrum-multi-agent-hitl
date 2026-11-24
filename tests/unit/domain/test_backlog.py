@@ -1,0 +1,84 @@
+import pytest
+
+from agent_flow.domain.backlog import Backlog, StoryNotFound
+from agent_flow.domain.story import APPROVED, NEEDS_HUMAN_VALIDATION, PENDING, REJECTED, new_story
+
+DRAFT = {
+    "as_a": "student",
+    "i_want": "to log in",
+    "so_that": "I see my courses",
+    "acceptance_criteria": ["Login works"],
+    "source": "context",
+    "open_questions": [],
+}
+
+
+def story(number, **changes):
+    return {**new_story(number, DRAFT), **changes}
+
+
+def backlog(*stories):
+    return Backlog(id="b1", instruction="Write the stories", context="Context", stories=list(stories))
+
+
+def test_story_finds_by_id():
+    assert backlog(story(1), story(2)).story("US-2")["id"] == "US-2"
+
+
+def test_story_fails_when_missing():
+    with pytest.raises(StoryNotFound):
+        backlog(story(1)).story("US-9")
+
+
+def test_approved_keeps_only_approved_stories():
+    approved = backlog(story(1, status=APPROVED), story(2, status=REJECTED)).approved()
+    assert [s["id"] for s in approved] == ["US-1"]
+
+
+def test_next_number_follows_the_stories():
+    assert backlog().next_number() == 1
+    assert backlog(story(1), story(2)).next_number() == 3
+
+
+def test_add_appends_the_story():
+    stories = backlog(story(1))
+    stories.add(story(2))
+    assert [s["id"] for s in stories.stories] == ["US-1", "US-2"]
+
+
+@pytest.mark.parametrize("status", [APPROVED, NEEDS_HUMAN_VALIDATION])
+def test_apply_refinement_replaces_the_story(status):
+    stories = backlog(story(1, status=APPROVED), story(2))
+    assert stories.apply_refinement(story(1, status=status, i_want="to log in with SSO"))
+    assert stories.story("US-1")["i_want"] == "to log in with SSO"
+    assert [s["id"] for s in stories.stories] == ["US-1", "US-2"]
+
+
+def test_apply_refinement_discards_a_rejected_refinement():
+    stories = backlog(story(1, status=APPROVED))
+    assert not stories.apply_refinement(story(1, status=REJECTED, i_want="something else"))
+    assert stories.story("US-1")["i_want"] == "to log in"
+    assert stories.story("US-1")["status"] == APPROVED
+
+
+def test_apply_refinement_fails_for_an_unknown_story():
+    with pytest.raises(StoryNotFound):
+        backlog(story(1)).apply_refinement(story(9, status=APPROVED))
+
+
+def test_mark_tracked_saves_the_key():
+    stories = backlog(story(1, status=PENDING))
+    stories.mark_tracked("US-1", "MOCK-7")
+    assert stories.story("US-1")["tracker_key"] == "MOCK-7"
+
+
+def test_add_returns_the_story_with_its_final_id():
+    stories = backlog(story(1))
+    assert stories.add(story(2))["id"] == "US-2"
+
+
+def test_add_renumbers_a_story_whose_number_was_taken():
+    """Two people added a story at the same time: both drafts are US-2."""
+    stories = backlog(story(1), story(2))
+    assert stories.add(story(2, i_want="to log out"))["id"] == "US-3"
+    assert stories.story("US-2")["i_want"] == "to log in"

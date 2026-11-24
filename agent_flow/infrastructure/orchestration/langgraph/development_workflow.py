@@ -3,6 +3,7 @@ from langgraph.types import Command
 from agent_flow.application.ports import DevelopmentWorkflow, Finished, StepResult, WaitingForAnswer
 from agent_flow.domain.records import Record
 from agent_flow.infrastructure.orchestration.langgraph.ceremonies.implementation import initial_implementation_state
+from agent_flow.infrastructure.orchestration.langgraph.interrupts import pending_interrupt
 
 
 class LangGraphDevelopmentWorkflow(DevelopmentWorkflow):
@@ -47,12 +48,3 @@ class LangGraphDevelopmentWorkflow(DevelopmentWorkflow):
     @staticmethod
     def _config(development_id):
         return {"configurable": {"thread_id": development_id}}
-
-
-def pending_interrupt(snapshot):
-    """The question waiting in the deepest subgraph, or None."""
-    for task in snapshot.tasks:
-        if task.state is not None:
-            return pending_interrupt(task.state)
-    interrupts = [item for task in snapshot.tasks for item in task.interrupts]
-    return interrupts[0] if interrupts else None

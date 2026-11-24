@@ -1,0 +1,113 @@
+import pytest
+from langgraph.checkpoint.memory import InMemorySaver
+
+from agent_flow.application.ports import StoriesReviewed, WaitingForAnswer
+from agent_flow.application.use_cases.user_stories import UserStories
+from agent_flow.domain.backlog import Backlog
+from agent_flow.domain.story import APPROVED, REJECTED, new_story, reopen
+from agent_flow.infrastructure.backlog_repository.memory import MemoryBacklogRepository
+from agent_flow.infrastructure.orchestration.langgraph.user_stories_workflow import LangGraphStoryWorkflow
+from agent_flow.infrastructure.orchestration.langgraph.workflows.user_stories import build_user_stories_graph
+from tests.fakes import FakeProductOwner, FakeStoryTracker
+
+DRAFT = {
+    "as_a": "student",
+    "i_want": "to log in",
+    "so_that": "I see my courses",
+    "acceptance_criteria": ["Login works"],
+    "source": "context",
+    "open_questions": [],
+}
+
+
+def workflow(product_owner):
+    return LangGraphStoryWorkflow(build_user_stories_graph(product_owner, 3, checkpointer=InMemorySaver()))
+
+
+def backlog(*stories):
+    return Backlog("b1", "Write the stories", "A course platform", list(stories))
+
+
+def test_generate_runs_until_every_story_is_reviewed():
+    stories = workflow(FakeProductOwner(questions=["Who are the users?"], stories=[DRAFT]))
+
+    step = stories.generate("run-1", backlog())
+    assert isinstance(step, WaitingForAnswer)
+    assert "Who are the users?" in step.question
+
+    step = stories.answer("run-1", "1. Students")
+    assert "Story 1 of 1" in step.question
+
+    step = stories.answer("run-1", "aprobar")
+    assert isinstance(step, StoriesReviewed)
+    assert step.backlog_id == "b1"
+    assert "Students" in step.context
+    assert [s["status"] for s in step.new_stories] == [APPROVED]
+    assert step.refined_stories == []
+
+
+def test_add_returns_the_new_story():
+    stories = workflow(FakeProductOwner(added=[{**DRAFT, "i_want": "to log out"}]))
+
+    stories.add("run-1", backlog(new_story(1, DRAFT)), "log out")
+    step = stories.answer("run-1", "rechazar")
+
+    assert [(s["id"], s["status"]) for s in step.new_stories] == [("US-2", REJECTED)]
+    assert step.refined_stories == []
+
+
+def test_refine_returns_the_refined_story():
+    stories = workflow(FakeProductOwner(refined=[{**DRAFT, "i_want": "to log in with SSO"}]))
+    old = {**new_story(1, DRAFT), "status": APPROVED}
+
+    stories.refine("run-1", backlog(old), reopen(old, "Add SSO"))
+    step = stories.answer("run-1", "aprobar")
+
+    assert step.new_stories == []
+    assert [s["i_want"] for s in step.refined_stories] == ["to log in with SSO"]
+
+
+def test_runs_with_different_ids_do_not_mix():
+    stories = workflow(FakeProductOwner(stories=[DRAFT], added=[{**DRAFT, "i_want": "to log out"}]))
+
+    stories.generate("run-1", backlog())
+    stories.add("run-2", backlog(new_story(1, DRAFT)), "log out")
+
+    assert stories.answer("run-1", "aprobar").new_stories[0]["i_want"] == "to log in"
+    assert stories.answer("run-2", "aprobar").new_stories[0]["i_want"] == "to log out"
+
+
+def test_answer_fails_when_the_run_is_not_waiting():
+    stories = workflow(FakeProductOwner(stories=[]))
+    stories.generate("run-1", backlog())
+
+    with pytest.raises(RuntimeError):
+        stories.answer("run-1", "aprobar")
+
+
+def test_the_three_flows_together_with_the_use_case():
+    """Generate a backlog, add a story to it and refine the first one, as a student would."""
+    product_owner = FakeProductOwner(
+        stories=[DRAFT],
+        added=[{**DRAFT, "i_want": "to log out"}],
+        refined=[{**DRAFT, "i_want": "to log in with SSO"}],
+    )
+    tracker = FakeStoryTracker()
+    backlogs = MemoryBacklogRepository()
+    stories = UserStories(backlogs, workflow(product_owner), tracker)
+
+    run = stories.generate("Write the stories", "A course platform")
+    backlog_id = stories.answer(run.id, "aprobar").step.backlog_id
+
+    run = stories.add(backlog_id, "log out")
+    assert stories.answer(run.id, "aprobar").step.summary == "US-2: saved as FAKE-2"
+
+    run = stories.refine(backlog_id, "US-1", "Add SSO")
+    assert stories.answer(run.id, "aprobar").step.summary == "US-1: updated FAKE-1"
+
+    saved = backlogs.get(backlog_id)
+    assert [(s["id"], s["i_want"], s["tracker_key"]) for s in saved.stories] == [
+        ("US-1", "to log in with SSO", "FAKE-1"),
+        ("US-2", "to log out", "FAKE-2"),
+    ]
+    assert tracker.updates[0][:2] == ("FAKE-1", "to log in with SSO")

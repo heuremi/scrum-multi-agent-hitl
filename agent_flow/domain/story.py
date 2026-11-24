@@ -1,7 +1,6 @@
 from difflib import SequenceMatcher
 from typing import TypedDict
 
-# Values of UserStory["status"].
 PENDING = "pending"
 APPROVED = "approved"
 REJECTED = "rejected"
@@ -10,11 +9,9 @@ NEEDS_HUMAN_VALIDATION = "needs_human_validation"
 APPROVE_WORDS = {"aprobar", "approve"}
 REJECT_WORDS = {"rechazar", "reject"}
 UNKNOWN_WORDS = {"no sé", "no se", "nose", "no lo sé", "no lo se", ""}
-NO_WORDS = {"no", ""}
 
 SIMILAR_QUESTION = 0.7
 
-# Values returned by next_story_step.
 ALL_REVIEWED = "all_reviewed"
 ANSWER_QUESTION = "answer_question"
 REFINE = "refine"
@@ -40,6 +37,7 @@ class UserStory(StoryDraft):
     client_questions: list[str]
     answers: list[str]
     applied_answers: int
+    tracker_key: str
 
 
 def numbered(items: list[str]) -> str:
@@ -66,9 +64,13 @@ def format_story(story: UserStory) -> str:
     return "\n".join(lines)
 
 
+def story_id(number: int) -> str:
+    return f"US-{number}"
+
+
 def new_story(number: int, draft: StoryDraft) -> UserStory:
     return {
-        "id": f"US-{number}",
+        "id": story_id(number),
         **draft,
         "status": PENDING,
         "refinements": 0,
@@ -76,7 +78,16 @@ def new_story(number: int, draft: StoryDraft) -> UserStory:
         "client_questions": [],
         "answers": [],
         "applied_answers": 0,
+        "tracker_key": "",
     }
+
+
+def reopen(story: UserStory, feedback: str) -> UserStory:
+    """The story ready for a new refinement round: pending again, with only this feedback to apply.
+
+    The refinement count starts again, so the limit of refinements is per round.
+    """
+    return {**story, "status": PENDING, "feedback_history": [feedback], "refinements": 0}
 
 
 def update_story(stories: list[UserStory], index: int, changes: dict) -> list[UserStory]:
@@ -118,9 +129,6 @@ def review_decision(reply: str, refinements: int, max_refinements: int) -> str |
 def is_unknown_answer(reply: str) -> bool:
     return reply.strip().lower() in UNKNOWN_WORDS
 
-
-def is_no(reply: str) -> bool:
-    return reply.strip().lower() in NO_WORDS
 
 
 def is_client_question(question: str, client_questions: list[str]) -> bool:

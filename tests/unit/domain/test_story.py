@@ -5,13 +5,14 @@ from agent_flow.domain.story import (
     ANSWER_QUESTION,
     APPROVED,
     NEEDS_HUMAN_VALIDATION,
+    PENDING,
     REFINE,
     REJECTED,
     REVIEW,
     is_client_question,
-    is_no,
     is_unknown_answer,
     new_story,
+    reopen,
     next_story_step,
     review_decision,
     update_story,
@@ -76,7 +77,18 @@ def test_reworded_client_question_is_recognized():
     assert not is_client_question("Who are the users?", ["What is the budget?"])
 
 
-def test_unknown_and_no_replies():
+def test_unknown_reply():
     assert is_unknown_answer(" No sé ")
-    assert is_no("")
-    assert not is_no("A story for teachers")
+
+
+def test_new_story_is_not_tracked_yet():
+    assert new_story(1, DRAFT)["tracker_key"] == ""
+
+
+def test_reopen_starts_a_new_refinement_round():
+    reopened = reopen(story(status=APPROVED, refinements=3, feedback_history=["a", "b", "c"]), "Add SSO")
+
+    assert reopened["status"] == PENDING
+    assert reopened["feedback_history"] == ["Add SSO"]
+    assert reopened["refinements"] == 0
+    assert next_story_step([reopened], 0) == REFINE

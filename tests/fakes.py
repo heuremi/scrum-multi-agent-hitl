@@ -1,10 +1,14 @@
+from dataclasses import replace
+
 from agent_flow.application.ports import (
     ChatModel,
     Developer,
     DevelopmentWorkflow,
     Finished,
     ProductOwner,
+    StoriesReviewed,
     StoryTracker,
+    StoryWorkflow,
     WaitingForAnswer,
     Workdir,
 )
@@ -79,6 +83,7 @@ class FakeProductOwner(ProductOwner):
 
     def refine_story(self, instruction, context, story, approved, new_answers, new_feedback):
         self.calls.append(("refine_story", story["id"], new_answers, new_feedback))
+        self.approved_seen = approved
         return self.refined.pop(0)
 
     def add_story(self, instruction, context, approved, request):
@@ -89,10 +94,14 @@ class FakeProductOwner(ProductOwner):
 class FakeStoryTracker(StoryTracker):
     def __init__(self):
         self.stories = []
+        self.updates = []
 
     def create_story(self, summary, description):
         self.stories.append((summary, description))
         return f"FAKE-{len(self.stories)}"
+
+    def update_story(self, key, summary, description):
+        self.updates.append((key, summary, description))
 
 
 class FakeWorkdir(Workdir):
@@ -150,6 +159,44 @@ class FakeDevelopmentWorkflow(DevelopmentWorkflow):
     def records(self, development_id):
         self.calls.append(("records", development_id))
         return self.recorded
+
+
+class FakeStoryWorkflow(StoryWorkflow):
+    """Returns the scripted steps in order. A StoriesReviewed without backlog_id gets the one of the run."""
+
+    def __init__(self, steps=()):
+        self.steps = list(steps)
+        self.calls = []
+        self.backlog_id = ""
+
+    def _next(self):
+        step = self.steps.pop(0)
+        if isinstance(step, StoriesReviewed) and not step.backlog_id:
+            step = replace(step, backlog_id=self.backlog_id)
+        return step
+
+    def generate(self, run_id, backlog):
+        self.calls.append(("generate", run_id, backlog))
+        self.backlog_id = backlog.id
+        return self._next()
+
+    def add(self, run_id, backlog, request):
+        self.calls.append(("add", run_id, backlog, request))
+        self.backlog_id = backlog.id
+        return self._next()
+
+    def refine(self, run_id, backlog, story):
+        self.calls.append(("refine", run_id, backlog, story))
+        self.backlog_id = backlog.id
+        return self._next()
+
+    def answer(self, run_id, reply):
+        self.calls.append(("answer", run_id, reply))
+        return self._next()
+
+
+def reviewed(new=(), refined=(), context="Context"):
+    return StoriesReviewed("", context, list(new), list(refined))
 
 
 def waiting(question="Question?"):

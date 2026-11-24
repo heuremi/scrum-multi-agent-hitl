@@ -3,6 +3,7 @@ from dataclasses import dataclass
 from typing import Protocol
 
 from agent_flow.domain.agent_run import AgentResult
+from agent_flow.domain.backlog import Backlog
 from agent_flow.domain.development import Development
 from agent_flow.domain.records import Record
 from agent_flow.domain.story import StoryDraft, UserStory
@@ -16,7 +17,22 @@ class ChatModel(Protocol):
 
 class StoryTracker(Protocol):
     @abstractmethod
-    def create_story(self, summary: str, description: str) -> str: ...
+    def create_story(self, summary: str, description: str) -> str:
+        """Return the key of the new issue."""
+        ...
+
+    @abstractmethod
+    def update_story(self, key: str, summary: str, description: str) -> None: ...
+
+
+class BacklogRepository(Protocol):
+    @abstractmethod
+    def get(self, backlog_id: str) -> Backlog:
+        """Raise BacklogNotFound if there is no backlog with this id."""
+        ...
+
+    @abstractmethod
+    def save(self, backlog: Backlog) -> None: ...
 
 
 class Developer(Protocol):
@@ -129,3 +145,39 @@ class DevelopmentWorkflow(Protocol):
 
     @abstractmethod
     def records(self, development_id: str) -> list[Record]: ...
+
+
+@dataclass
+class StoriesReviewed:
+    backlog_id: str
+    context: str
+    new_stories: list[UserStory]
+    refined_stories: list[UserStory]
+
+
+StoryStep = WaitingForAnswer | StoriesReviewed
+
+
+class StoryWorkflow(Protocol):
+    """Talks with the human and the Product Owner until every story of the run is reviewed.
+
+    It never saves anything: the caller saves what the run returns.
+    """
+
+    @abstractmethod
+    def generate(self, run_id: str, backlog: Backlog) -> StoryStep:
+        """Write the stories of an empty backlog."""
+        ...
+
+    @abstractmethod
+    def add(self, run_id: str, backlog: Backlog, request: str) -> StoryStep:
+        """Write one new story for the backlog, as the human asked."""
+        ...
+
+    @abstractmethod
+    def refine(self, run_id: str, backlog: Backlog, story: UserStory) -> StoryStep:
+        """Refine a story of the backlog, already reopened with the human's feedback."""
+        ...
+
+    @abstractmethod
+    def answer(self, run_id: str, reply: str) -> StoryStep: ...
