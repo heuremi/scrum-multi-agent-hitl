@@ -68,6 +68,11 @@ def story_id(number: int) -> str:
     return f"US-{number}"
 
 
+def next_story_number(stories: list[UserStory]) -> int:
+    """The number of the next new story: stories are never deleted, so it follows the last one."""
+    return len(stories) + 1
+
+
 def new_story(number: int, draft: StoryDraft) -> UserStory:
     return {
         "id": story_id(number),

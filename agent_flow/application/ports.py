@@ -149,7 +149,6 @@ class DevelopmentWorkflow(Protocol):
 
 @dataclass
 class StoriesReviewed:
-    backlog_id: str
     context: str
     new_stories: list[UserStory]
     refined_stories: list[UserStory]
@@ -184,5 +183,5 @@ class StoryWorkflow(Protocol):
 
     @abstractmethod
     def retry(self, run_id: str) -> StoryStep:
-        """Repeat the step that was cut, or return the question the run is waiting for."""
+        """Repeat the step that was cut; a run that already ended returns its result again."""
         ...

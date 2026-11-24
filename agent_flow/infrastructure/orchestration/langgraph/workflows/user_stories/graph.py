@@ -1,6 +1,7 @@
 from langgraph.graph import END, START, StateGraph
 
 from agent_flow.application.ports import ProductOwner
+from agent_flow.domain.story_run import Flow
 from agent_flow.infrastructure.orchestration.langgraph.workflows.user_stories.nodes import (
     answer_question,
     ask_human,
@@ -16,13 +17,9 @@ from agent_flow.infrastructure.orchestration.langgraph.workflows.user_stories.ro
     review_route,
 )
 from agent_flow.infrastructure.orchestration.langgraph.workflows.user_stories.state import (
-    ADD,
-    GENERATE,
-    REFINE,
     AddState,
     GenerateState,
     ReviewState,
-    StoriesState,
     UserStoriesState,
 )
 
@@ -76,7 +73,7 @@ def build_add_graph(product_owner: ProductOwner, max_refinements: int, checkpoin
 
 def build_refine_graph(product_owner: ProductOwner, max_refinements: int, checkpointer=None):
     """The story comes reopened with the human's feedback, so the review refines it first."""
-    builder = StateGraph(StoriesState)
+    builder = StateGraph(ReviewState)
 
     builder.add_node("review_stories", build_review_graph(product_owner, max_refinements))
 
@@ -90,12 +87,12 @@ def build_user_stories_graph(product_owner: ProductOwner, max_refinements: int, 
     """Only routes each run to its flow, so one graph (and one thread_id) holds every run."""
     builder = StateGraph(UserStoriesState)
 
-    builder.add_node(GENERATE, build_generate_graph(product_owner, max_refinements))
-    builder.add_node(ADD, build_add_graph(product_owner, max_refinements))
-    builder.add_node(REFINE, build_refine_graph(product_owner, max_refinements))
+    builder.add_node(Flow.GENERATE, build_generate_graph(product_owner, max_refinements))
+    builder.add_node(Flow.ADD, build_add_graph(product_owner, max_refinements))
+    builder.add_node(Flow.REFINE, build_refine_graph(product_owner, max_refinements))
 
-    builder.add_conditional_edges(START, flow_route, [GENERATE, ADD, REFINE])
-    for flow in [GENERATE, ADD, REFINE]:
+    builder.add_conditional_edges(START, flow_route, list(Flow))
+    for flow in Flow:
         builder.add_edge(flow, END)
 
     return builder.compile(checkpointer=checkpointer)

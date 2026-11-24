@@ -1,8 +1,9 @@
 import pytest
 
-from agent_flow.application.use_cases.user_stories import StoriesSaved, StoryRunFailed, UserStories
+from agent_flow.application.use_cases.user_stories import UserStories
 from agent_flow.domain.backlog import Backlog
 from agent_flow.domain.story import new_story
+from agent_flow.domain.story_run import RunStatus
 from agent_flow.infrastructure.backlog_repository.memory import MemoryBacklogRepository
 from agent_flow.infrastructure.orchestration.langgraph.workflows.user_stories.__main__ import (
     converse,
@@ -32,7 +33,8 @@ def test_parse_args_reads_each_flow():
     assert parse_args(["generate", "--context", "c.md", "--instruction", "Write"]).flow == "generate"
     assert parse_args(["add", "--backlog", "b1", "--request", "log out"]).request == "log out"
     assert parse_args(["refine", "--backlog", "b1", "--story", "US-1", "--feedback", "SSO"]).story == "US-1"
-    assert parse_args(["show", "--backlog", "b1"]).backlog == "b1"
+    for command in ["resume", "abandon", "show"]:
+        assert parse_args([command, "--backlog", "b1"]).backlog == "b1"
 
 
 def test_parse_args_needs_a_flow():
@@ -41,7 +43,7 @@ def test_parse_args_needs_a_flow():
 
 
 def test_start_runs_the_chosen_flow(tmp_path):
-    stories, workflow = service(waiting(), waiting(), waiting())
+    stories, workflow = service(reviewed(), reviewed(), reviewed())
     context = tmp_path / "context.md"
     context.write_text("A course platform", encoding="utf-8")
 
@@ -53,33 +55,22 @@ def test_start_runs_the_chosen_flow(tmp_path):
     assert workflow.calls[0][2].context == "A course platform"
 
 
-def test_converse_passes_each_reply_until_the_stories_are_saved(capsys):
+def test_start_resumes_the_run_of_the_backlog():
+    stories, workflow = service(RuntimeError("API down"), reviewed())
+    with pytest.raises(Exception):
+        stories.add("b1", "log out")
+
+    start(stories, parse_args(["resume", "--backlog", "b1"]))
+
+    assert workflow.calls[1][0] == "retry"
+
+
+def test_converse_passes_each_reply_until_the_run_finishes(capsys):
     stories, workflow = service(waiting("First?"), waiting("Second?"), reviewed())
     replies = iter(["one", "two"])
 
     run = converse(stories, stories.add("b1", "log out"), ask=lambda _: next(replies))
 
-    assert isinstance(run.step, StoriesSaved)
+    assert run.status == RunStatus.FINISHED
     assert [call[2] for call in workflow.calls[1:]] == ["one", "two"]
     assert "First?" in capsys.readouterr().out
-
-
-def test_resume_retries_the_run():
-    stories, workflow = service(waiting())
-
-    start(stories, parse_args(["resume", "--run", "run-1"]))
-
-    assert workflow.calls == [("retry", "run-1")]
-
-
-def test_stopping_at_a_question_tells_which_run_to_resume():
-    stories, _ = service(waiting("First?"))
-    run = stories.add("b1", "log out")
-
-    def stop(_):
-        raise KeyboardInterrupt
-
-    with pytest.raises(StoryRunFailed) as stopped:
-        converse(stories, run, ask=stop)
-
-    assert stopped.value.run_id == run.id

@@ -43,7 +43,6 @@ def test_generate_ends_with_every_story_reviewed():
 
     assert "Story 1 of 2" in questions[0]
     assert [s["status"] for s in result["in_review"]] == [APPROVED, REJECTED]
-    assert result["backlog_id"] == "b1"
 
 
 def test_generate_asks_its_questions_before_writing():

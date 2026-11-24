@@ -40,7 +40,6 @@ def test_generate_runs_until_every_story_is_reviewed():
 
     step = stories.answer("run-1", "aprobar")
     assert isinstance(step, StoriesReviewed)
-    assert step.backlog_id == "b1"
     assert "Students" in step.context
     assert [s["status"] for s in step.new_stories] == [APPROVED]
     assert step.refined_stories == []
@@ -96,14 +95,14 @@ def test_the_three_flows_together_with_the_use_case():
     backlogs = MemoryBacklogRepository()
     stories = UserStories(backlogs, workflow(product_owner), tracker)
 
-    run = stories.generate("Write the stories", "A course platform")
-    backlog_id = stories.answer(run.id, "aprobar").step.backlog_id
+    backlog_id = stories.generate("Write the stories", "A course platform").backlog_id
+    stories.answer(backlog_id, "aprobar")
 
-    run = stories.add(backlog_id, "log out")
-    assert stories.answer(run.id, "aprobar").step.summary == "US-2: saved as FAKE-2"
+    stories.add(backlog_id, "log out")
+    assert stories.answer(backlog_id, "aprobar").summary == "US-2: saved as FAKE-2"
 
-    run = stories.refine(backlog_id, "US-1", "Add SSO")
-    assert stories.answer(run.id, "aprobar").step.summary == "US-1: updated FAKE-1"
+    stories.refine(backlog_id, "US-1", "Add SSO")
+    assert stories.answer(backlog_id, "aprobar").summary == "US-1: updated FAKE-1"
 
     saved = backlogs.get(backlog_id)
     assert [(s["id"], s["i_want"], s["tracker_key"]) for s in saved.stories] == [
@@ -155,9 +154,10 @@ def test_retry_of_a_waiting_run_shows_the_same_question():
     assert stories.retry("run-1") == first
 
 
-def test_retry_fails_when_the_run_ended():
-    stories = workflow(FakeProductOwner(stories=[]))
+def test_retry_of_an_ended_run_returns_its_result_again():
+    """The graph ended but the stories were not saved (the database failed): retry gives them back."""
+    stories = workflow(FakeProductOwner(stories=[DRAFT]))
     stories.generate("run-1", backlog())
+    ended = stories.answer("run-1", "aprobar")
 
-    with pytest.raises(RuntimeError):
-        stories.retry("run-1")
+    assert stories.retry("run-1") == ended

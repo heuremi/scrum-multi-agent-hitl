@@ -1,6 +1,7 @@
 from dataclasses import dataclass, field
 
-from agent_flow.domain.story import APPROVED, UserStory, story_id
+from agent_flow.domain.story import APPROVED, UserStory, next_story_number, story_id
+from agent_flow.domain.story_run import Flow, StoryRun
 
 
 class StoryNotFound(Exception):
@@ -13,14 +14,38 @@ class BacklogNotFound(Exception):
         super().__init__(f"There is no backlog {backlog_id}")
 
 
+class RunInProgress(Exception):
+    def __init__(self, backlog_id: str):
+        super().__init__(f"The backlog {backlog_id} already has an open run")
+
+
+class NoRun(Exception):
+    def __init__(self, backlog_id: str):
+        super().__init__(f"The backlog {backlog_id} has no run")
+
+
 @dataclass
 class Backlog:
-    """The user stories written for one instruction and its context."""
+    """The user stories written for one instruction and its context, and the runs that wrote them."""
 
     id: str
     instruction: str
     context: str
     stories: list[UserStory] = field(default_factory=list)
+    runs: list[StoryRun] = field(default_factory=list)
+
+    def start_run(self, run_id: str, flow: Flow) -> StoryRun:
+        """One open run at a time: it must finish or be abandoned before the next one starts."""
+        if self.runs and self.current_run().is_open():
+            raise RunInProgress(self.id)
+        run = StoryRun(run_id, self.id, flow)
+        self.runs.append(run)
+        return run
+
+    def current_run(self) -> StoryRun:
+        if not self.runs:
+            raise NoRun(self.id)
+        return self.runs[-1]
 
     def story(self, story_id: str) -> UserStory:
         for story in self.stories:
@@ -32,16 +57,9 @@ class Backlog:
         """The approved stories that are not in the story tracker yet."""
         return [story for story in self.stories if story["status"] == APPROVED and not story["tracker_key"]]
 
-    def next_number(self) -> int:
-        """The number of the next new story (US-<number>)."""
-        return len(self.stories) + 1
-
     def add(self, story: UserStory) -> UserStory:
-        """Add a new story as the last one and return it with its final id.
-
-        The id changes if another story took its number meanwhile (two people adding at once).
-        """
-        story = {**story, "id": story_id(self.next_number())}
+        """Add a new story as the last one and return it with the id the backlog gives it."""
+        story = {**story, "id": story_id(next_story_number(self.stories))}
         self.stories.append(story)
         return story
 

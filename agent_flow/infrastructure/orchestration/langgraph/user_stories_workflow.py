@@ -3,9 +3,9 @@ from langgraph.types import Command
 from agent_flow.application.ports import StoriesReviewed, StoryStep, StoryWorkflow, WaitingForAnswer
 from agent_flow.domain.backlog import Backlog
 from agent_flow.domain.story import UserStory
+from agent_flow.domain.story_run import Flow
 from agent_flow.infrastructure.orchestration.langgraph.interrupts import pending_interrupt
 from agent_flow.infrastructure.orchestration.langgraph.workflows.user_stories import (
-    REFINE,
     initial_add_state,
     initial_generate_state,
     initial_refine_state,
@@ -36,9 +36,7 @@ class LangGraphStoryWorkflow(StoryWorkflow):
 
     def retry(self, run_id: str) -> StoryStep:
         snapshot = self._snapshot(run_id)
-        if not snapshot.next:
-            raise RuntimeError(f"Run {run_id!r} has nothing to continue: it ended or it never started")
-        if pending_interrupt(snapshot) is None:
+        if snapshot.next and pending_interrupt(snapshot) is None:
             self.graph.invoke(None, self._config(run_id))
         return self._result(run_id)
 
@@ -51,9 +49,9 @@ class LangGraphStoryWorkflow(StoryWorkflow):
         if not snapshot.next:
             values = snapshot.values
             reviewed = values["in_review"]
-            if values["flow"] == REFINE:
-                return StoriesReviewed(values["backlog_id"], values["context"], [], reviewed)
-            return StoriesReviewed(values["backlog_id"], values["context"], reviewed, [])
+            if values["flow"] == Flow.REFINE:
+                return StoriesReviewed(values["context"], [], reviewed)
+            return StoriesReviewed(values["context"], reviewed, [])
         interrupt = pending_interrupt(snapshot)
         if interrupt is None:
             raise RuntimeError(f"Run {run_id!r} stopped without a question")

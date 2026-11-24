@@ -18,17 +18,18 @@ Clean Architecture: las dependencias apuntan hacia adentro (`interfaces` e `infr
 main.py                            # punto de entrada: python main.py cli|api
 agent_flow/
 ├── config.py                      # lee .env; solo lo importan los puntos de entrada
-├── domain/                        # entidades y reglas puras (Task y Development), tipos de registros; sin frameworks
+├── domain/                        # entidades y reglas puras (Task y Development, Backlog y StoryRun, historias), tipos de registros; sin frameworks
 ├── application/
-│   ├── ports.py                   # interfaces (Protocol): TaskRepository, DevelopmentWorkflow, Developer, ProductOwner, ChatModel, StoryTracker, Workdir
-│   └── use_cases/                 # desarrollo de tareas (TaskDevelopment), clasificar la respuesta del humano
+│   ├── ports.py                   # interfaces (Protocol): TaskRepository, DevelopmentWorkflow, BacklogRepository, StoryWorkflow, Developer, ProductOwner, ChatModel, StoryTracker, Workdir
+│   └── use_cases/                 # desarrollo de tareas (TaskDevelopment), historias de usuario (UserStories), clasificar la respuesta del humano
 ├── infrastructure/                # implementaciones: <rol>/<tecnología>
-│   ├── orchestration/langgraph/   # ceremonias, workflows (subgrafos), desarrollo y checkpointer: único lugar con LangGraph
+│   ├── orchestration/langgraph/   # ceremonias, workflows (subgrafos), adaptadores de desarrollo e historias, checkpointer: único lugar con LangGraph
 │   ├── agents/                    # roles del equipo Scrum que cumple la IA
 │   │   ├── developer/opencode/    # OpenCodeDeveloper
 │   │   └── product_owner/langchain/ # LangChainProductOwner: agente con tools de solo lectura, schemas y prompts (INVEST/ISO)
 │   ├── chat_model/openrouter.py   # build_openrouter_model (ChatOpenAI) y OpenRouterChatModel
 │   ├── story_tracker/mock_jira.py # MockJiraStoryTracker
+│   ├── backlog_repository/        # backlogs de historias y sus ejecuciones: memory.py y postgres.py
 │   ├── task_repository/           # desarrollos de cada tarea: memory.py y postgres.py
 │   ├── workdir/git.py             # GitWorkdir: la carpeta de trabajo
 │   └── platform/                  # código técnico compartido (git, procesos, id de la máquina)
@@ -183,10 +184,11 @@ python -m agent_flow.infrastructure.orchestration.langgraph.workflows.user_stori
 python -m agent_flow.infrastructure.orchestration.langgraph.workflows.user_stories add --backlog <id> --request "<historia que falta>"
 python -m agent_flow.infrastructure.orchestration.langgraph.workflows.user_stories refine --backlog <id> --story US-2 --feedback "<qué cambiar>"
 python -m agent_flow.infrastructure.orchestration.langgraph.workflows.user_stories show --backlog <id>
-python -m agent_flow.infrastructure.orchestration.langgraph.workflows.user_stories resume --run <id>
+python -m agent_flow.infrastructure.orchestration.langgraph.workflows.user_stories resume --backlog <id>
+python -m agent_flow.infrastructure.orchestration.langgraph.workflows.user_stories abandon --backlog <id>
 ```
 
-`generate` muestra el id del backlog al terminar. Para usar `add`, `refine`, `show` o `resume` en otra ejecución hace falta `CHECKPOINT_BACKEND=postgres`: en memoria todo se pierde al cerrar el programa. Si una ejecución se corta (falla el modelo o se cierra con Ctrl+C), la CLI muestra el id para seguirla con `resume`, sin perder lo ya revisado. Una versión refinada solo reemplaza a la anterior si se aprueba; si se rechaza o queda en `needs_human_validation`, queda la anterior y el tracker no cambia. Si el tracker falla al guardar, la historia aprobada queda en el backlog y se envía la próxima vez que se guarde ese backlog.
+Cada comando muestra el id del backlog al empezar. Un backlog tiene una ejecución abierta a la vez (solo una persona del grupo edita las historias): hay que terminarla o cerrarla con `abandon` antes de empezar otra. Para usar los comandos en otra ejecución del programa hace falta `CHECKPOINT_BACKEND=postgres`: en memoria todo se pierde al cerrarlo. Si una ejecución se corta (falla el modelo o se cierra con Ctrl+C), se sigue con `resume` sin perder lo ya revisado. Una versión refinada solo reemplaza a la anterior si se aprueba; si se rechaza o queda en `needs_human_validation`, queda la anterior y el tracker no cambia. Si el tracker falla al crear una historia aprobada, queda en el backlog y se envía la próxima vez que se guarde ese backlog; si falla al actualizar una que ya estaba en el tracker, hay que actualizarla a mano.
 
 El Product Owner es `LangChainProductOwner`, un agente de LangChain (`create_agent`). No recibe el contexto en el mensaje: lo lee con tools de solo lectura (`list_sections`, `read_section`, `list_approved_stories`). Responde llenando un schema de pydantic (`response_format`), y si la respuesta no pasa la validación, el error vuelve al modelo para que la corrija. Cada llamada empieza sin memoria y no guarda nada en el checkpointer del flujo. `create_agent` corre sobre LangGraph por dentro, pero el agente no importa `langgraph`: para el flujo es una caja negra detrás del puerto `ProductOwner`. Si la API del modelo falla, el error llega al flujo tal cual. El modelo (`PO_MODEL` en `config.py`) tiene que soportar tool calling.
 

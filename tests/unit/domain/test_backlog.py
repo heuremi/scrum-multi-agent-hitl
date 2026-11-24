@@ -39,9 +39,8 @@ def test_untracked_keeps_the_approved_stories_without_tracker_key():
     assert [s["id"] for s in stories.untracked()] == ["US-1"]
 
 
-def test_next_number_follows_the_stories():
-    assert backlog().next_number() == 1
-    assert backlog(story(1), story(2)).next_number() == 3
+def test_add_numbers_the_first_story_as_one():
+    assert backlog().add(story(7))["id"] == "US-1"
 
 
 def test_add_appends_the_story():

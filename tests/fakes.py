@@ -1,5 +1,3 @@
-from dataclasses import replace
-
 from agent_flow.application.ports import (
     ChatModel,
     Developer,
@@ -162,37 +160,28 @@ class FakeDevelopmentWorkflow(DevelopmentWorkflow):
 
 
 class FakeStoryWorkflow(StoryWorkflow):
-    """Returns the scripted steps in order; a scripted exception is raised instead.
-
-    A StoriesReviewed without backlog_id gets the one of the run.
-    """
+    """Returns the scripted steps in order; a scripted exception is raised instead."""
 
     def __init__(self, steps=()):
         self.steps = list(steps)
         self.calls = []
-        self.backlog_id = ""
 
     def _next(self):
         step = self.steps.pop(0)
         if isinstance(step, Exception):
             raise step
-        if isinstance(step, StoriesReviewed) and not step.backlog_id:
-            step = replace(step, backlog_id=self.backlog_id)
         return step
 
     def generate(self, run_id, backlog):
         self.calls.append(("generate", run_id, backlog))
-        self.backlog_id = backlog.id
         return self._next()
 
     def add(self, run_id, backlog, request):
         self.calls.append(("add", run_id, backlog, request))
-        self.backlog_id = backlog.id
         return self._next()
 
     def refine(self, run_id, backlog, story):
         self.calls.append(("refine", run_id, backlog, story))
-        self.backlog_id = backlog.id
         return self._next()
 
     def answer(self, run_id, reply):
@@ -205,7 +194,7 @@ class FakeStoryWorkflow(StoryWorkflow):
 
 
 def reviewed(new=(), refined=(), context="Context"):
-    return StoriesReviewed("", context, list(new), list(refined))
+    return StoriesReviewed(context, list(new), list(refined))
 
 
 def waiting(question="Question?"):

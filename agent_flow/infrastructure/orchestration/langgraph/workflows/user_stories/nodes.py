@@ -8,6 +8,7 @@ from agent_flow.domain.story import (
     is_client_question,
     is_unknown_answer,
     new_story,
+    next_story_number,
     review_decision,
     update_story,
 )
@@ -100,6 +101,6 @@ def make_add_story(product_owner: ProductOwner):
     def add_story(state: AddState):
         approved = approved_context(state["existing_stories"], state["in_review"])
         draft = product_owner.add_story(state["instruction"], state["context"], approved, state["request"])
-        return {"in_review": [new_story(len(state["existing_stories"]) + 1, draft)]}
+        return {"in_review": [new_story(next_story_number(state["existing_stories"]), draft)]}
 
     return add_story
