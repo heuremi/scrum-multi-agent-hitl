@@ -1,6 +1,7 @@
 from agent_flow.infrastructure.agents.developer.opencode.developer import OpenCodeDeveloper
 from agent_flow.infrastructure.agents.product_owner.langchain.product_owner import LangChainProductOwner
 from agent_flow.infrastructure.backlog_repository.memory import MemoryBacklogRepository
+from agent_flow.infrastructure.backlog_repository.postgres import PostgresBacklogRepository
 from agent_flow.infrastructure.chat_model.openrouter import OpenRouterChatModel, build_openrouter_model
 from agent_flow.infrastructure.orchestration.langgraph.development_workflow import LangGraphDevelopmentWorkflow
 from agent_flow.infrastructure.orchestration.langgraph.user_stories_workflow import LangGraphStoryWorkflow
@@ -22,3 +23,4 @@ def test_real_implementations_have_every_port_method():
     MemoryTaskRepository()
     PostgresTaskRepository("postgresql://unused")
     MemoryBacklogRepository()
+    PostgresBacklogRepository("postgresql://unused")

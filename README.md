@@ -176,11 +176,16 @@ Cada vez que se desarrolla una tarea de Jira se crea un *desarrollo*: corre el g
 
 Reglas: una tarea no tiene dos desarrollos abiertos; si el último terminó mal o se abandonó se puede iniciar otro; uno terminado en `completed` cierra la tarea; cada máquina tiene un desarrollo abierto a la vez y solo esa máquina puede continuarlo, porque ahí están la carpeta de trabajo y la sesión de OpenCode. La máquina se identifica con un id que se genera la primera vez en `~/.agent_flow/machine_id`; si se borra ese archivo, los desarrollos abiertos de esa máquina ya no se pueden continuar.
 
-El flujo de historias de usuario (Product Owner) se prueba por separado:
+Las historias de usuario (Product Owner) se prueban por separado. Hay tres flujos: generar las historias de un backlog nuevo (el humano revisa todas), y después, en cualquier momento, agregar una historia o refinar una. Las historias se guardan en un backlog (tabla `backlogs`), y las aprobadas también en el tracker (la mock de Jira):
 
 ```powershell
-python -m agent_flow.infrastructure.orchestration.langgraph.workflows.user_stories --context <archivo> --instruction "<pedido>"
+python -m agent_flow.infrastructure.orchestration.langgraph.workflows.user_stories generate --context <archivo> --instruction "<pedido>"
+python -m agent_flow.infrastructure.orchestration.langgraph.workflows.user_stories add --backlog <id> --request "<historia que falta>"
+python -m agent_flow.infrastructure.orchestration.langgraph.workflows.user_stories refine --backlog <id> --story US-2 --feedback "<qué cambiar>"
+python -m agent_flow.infrastructure.orchestration.langgraph.workflows.user_stories show --backlog <id>
 ```
+
+`generate` muestra el id del backlog al terminar. Para usar `add`, `refine` o `show` en otra ejecución hace falta `CHECKPOINT_BACKEND=postgres`: en memoria el backlog se pierde al cerrar el programa. Si se rechaza una versión refinada, queda la anterior y el tracker no cambia.
 
 El Product Owner es `LangChainProductOwner`, un agente de LangChain (`create_agent`). No recibe el contexto en el mensaje: lo lee con tools de solo lectura (`list_sections`, `read_section`, `list_approved_stories`). Responde llenando un schema de pydantic (`response_format`), y si la respuesta no pasa la validación, el error vuelve al modelo para que la corrija. Cada llamada empieza sin memoria y no guarda nada en el checkpointer del flujo. `create_agent` corre sobre LangGraph por dentro, pero el agente no importa `langgraph`: para el flujo es una caja negra detrás del puerto `ProductOwner`. Si la API del modelo falla, el error llega al flujo tal cual. El modelo (`PO_MODEL` en `config.py`) tiene que soportar tool calling.
 
