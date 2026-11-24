@@ -1,11 +1,9 @@
 import argparse
 import sys
 import threading
-from contextlib import nullcontext
 
 import psycopg
 import uvicorn
-from langgraph.checkpoint.memory import InMemorySaver
 
 from agent_flow.config import (
     CHECKPOINT_BACKEND,
@@ -23,7 +21,7 @@ from agent_flow.application.use_cases.task_development import TaskDevelopment
 from agent_flow.infrastructure.agents.developer.opencode.developer import OpenCodeDeveloper
 from agent_flow.infrastructure.chat_model.openrouter import OpenRouterChatModel
 from agent_flow.infrastructure.orchestration.langgraph.ceremonies.implementation import build_implementation_graph
-from agent_flow.infrastructure.orchestration.langgraph.checkpointer import open_postgres_checkpointer
+from agent_flow.infrastructure.orchestration.langgraph.checkpointer import open_checkpointer
 from agent_flow.infrastructure.orchestration.langgraph.development_workflow import LangGraphDevelopmentWorkflow
 from agent_flow.infrastructure.orchestration.langgraph.workflows.development import build_development_graph
 from agent_flow.infrastructure.orchestration.langgraph.workflows.repo_preparation import build_repo_preparation_graph
@@ -36,14 +34,6 @@ from agent_flow.interfaces.api.app import create_app
 
 API_HOST = "127.0.0.1"
 API_PORT = 8000
-
-
-def open_checkpointer():
-    if CHECKPOINT_BACKEND == "memory":
-        return nullcontext(InMemorySaver())
-    if CHECKPOINT_BACKEND == "postgres":
-        return open_postgres_checkpointer(POSTGRES_URI)
-    raise ValueError(f"Unknown checkpoint backend: {CHECKPOINT_BACKEND!r}")
 
 
 def build_graph(checkpointer, workdir):
@@ -103,7 +93,7 @@ def main(argv=None):
     check_config(workdir)
 
     try:
-        with open_checkpointer() as checkpointer:
+        with open_checkpointer(CHECKPOINT_BACKEND, POSTGRES_URI) as checkpointer:
             graph = build_graph(checkpointer, workdir)
             if args.mode == "api":
                 uvicorn.run(create_app(task_development=build_task_development(graph, run_in_thread)), host=API_HOST, port=API_PORT)

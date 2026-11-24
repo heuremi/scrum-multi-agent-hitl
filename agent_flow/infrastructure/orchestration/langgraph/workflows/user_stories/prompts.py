@@ -2,8 +2,6 @@ from agent_flow.domain.story import format_story, numbered
 
 REVIEW_OPTIONS = 'Reply "aprobar" to approve it, "rechazar" to reject it, or write your feedback to refine it.'
 
-MISSING_STORY_MESSAGE = 'All stories are reviewed. Is a story missing? Describe it, or reply "no" to finish.'
-
 
 def questions_message(questions):
     return (

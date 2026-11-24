@@ -1,7 +1,10 @@
 from agent_flow.infrastructure.agents.developer.opencode.developer import OpenCodeDeveloper
 from agent_flow.infrastructure.agents.product_owner.langchain.product_owner import LangChainProductOwner
+from agent_flow.infrastructure.backlog_repository.memory import MemoryBacklogRepository
+from agent_flow.infrastructure.backlog_repository.postgres import PostgresBacklogRepository
 from agent_flow.infrastructure.chat_model.openrouter import OpenRouterChatModel, build_openrouter_model
 from agent_flow.infrastructure.orchestration.langgraph.development_workflow import LangGraphDevelopmentWorkflow
+from agent_flow.infrastructure.orchestration.langgraph.user_stories_workflow import LangGraphStoryWorkflow
 from agent_flow.infrastructure.story_tracker.mock_jira import MockJiraStoryTracker
 from agent_flow.infrastructure.task_repository.memory import MemoryTaskRepository
 from agent_flow.infrastructure.task_repository.postgres import PostgresTaskRepository
@@ -16,5 +19,8 @@ def test_real_implementations_have_every_port_method():
     MockJiraStoryTracker("stories.json")
     GitWorkdir("workdir")
     LangGraphDevelopmentWorkflow(graph=None)
+    LangGraphStoryWorkflow(graph=None)
     MemoryTaskRepository()
     PostgresTaskRepository("postgresql://unused")
+    MemoryBacklogRepository()
+    PostgresBacklogRepository("postgresql://unused")
