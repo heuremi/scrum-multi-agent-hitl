@@ -1,4 +1,5 @@
 import json
+from datetime import date
 
 import pytest
 from langgraph.checkpoint.memory import InMemorySaver
@@ -44,20 +45,28 @@ def product_owner(goals=(GOAL,), candidates=(CANDIDATES,)):
 def run(product_owner, developer, replies, max_iterations=3, capacity=5):
     classifier = FakeChatModel(default="CHANGES")
     graph = build_planning_graph(product_owner, developer, classifier, max_iterations, checkpointer=InMemorySaver())
-    return run_with_replies(graph, initial_planning_state(BACKLOG, capacity), replies)
+    state = initial_planning_state(BACKLOG, capacity, "Sprint 1", "2026-11-24", "2026-12-08")
+    return run_with_replies(graph, state, replies)
 
 
 def steps(records):
     return [(record["kind"], record.get("step") or record.get("stage") or record.get("action")) for record in records]
 
 
-def test_an_approved_planning_ends_with_the_sprint_plan():
+def test_an_approved_planning_is_published_by_the_developer_without_another_review():
     developer = FakeDeveloper(estimates=[SELECTION], breakdowns=[tasks("Form", "API"), tasks("Button")])
 
     result, questions = run(product_owner(), developer, APPROVE_ALL)
 
+    assert len(questions) == 5  # nobody reviews the publication
     assert result["outcome"] == COMPLETED
-    assert result["summary"] == "The sprint plan was approved (stories: 2, tasks: 3)."
+    assert result["summary"] == (
+        "The sprint plan was approved and the Developer published it as sprint 42 (stories: 2, tasks: 3). "
+        "Check it in the story tracker.\n\nNotes from the Developer:\nPublished."
+    )
+    assert result["publication"] == {"sprint_id": "42", "stories": {"SCRUM-1": ["TASK-1", "TASK-2"], "SCRUM-2": ["TASK-3"]}}
+    assert developer.calls[-1][:4] == ("publish_sprint", "Sprint 1", date(2026, 11, 24), date(2026, 12, 8))
+    assert developer.published_plan == sprint_plan(result)
     plan = sprint_plan(result)
     assert plan["goal"] == "Users can log in and out."
     assert [(story["key"], story["story_points"], [task["summary"] for task in story["tasks"]]) for story in plan["stories"]] == [
@@ -122,6 +131,8 @@ def test_every_proposal_and_review_is_recorded():
         ("agent_run", "break_down"),
         ("agent_proposal", "tasks"),
         ("human_review", "tasks"),
+        ("agent_run", "publish"),
+        ("agent_proposal", "publish"),
     ]
     records = result["records"]
     assert records[0]["proposal"] == {"goal": GOAL}
@@ -135,7 +146,7 @@ def test_the_developer_keeps_one_session_for_the_whole_planning():
 
     run(product_owner(), developer, APPROVE_ALL)
 
-    assert [call[-1] for call in developer.calls] == [None, "developer-session", "developer-session"]
+    assert [call[-1] for call in developer.calls] == [None, "developer-session", "developer-session", "developer-session"]
 
 
 def test_feedback_on_the_goal_asks_the_product_owner_for_another_goal():
@@ -216,6 +227,34 @@ def test_tasks_the_human_keeps_rejecting_end_the_planning():
 
     assert result["outcome"] == PLANNING_LIMIT_REACHED
     assert result["summary"] == "The tasks of SCRUM-1 were not approved after 2 tries."
+
+
+def test_a_publication_without_json_goes_back_to_the_developer():
+    developer = FakeDeveloper(
+        estimates=[SELECTION], breakdowns=[tasks("Form"), tasks("Button")], publications=["I created the sprint."]
+    )
+
+    result, _ = run(product_owner(), developer, APPROVE_ALL)
+
+    publish_calls = [call for call in developer.calls if call[0] == "publish_sprint"]
+    assert len(publish_calls) == 2
+    assert publish_calls[0][4] == ""
+    assert "no valid JSON block" in publish_calls[1][4]
+    assert result["outcome"] == COMPLETED
+
+
+def test_the_planning_ends_when_the_developer_cannot_publish():
+    developer = FakeDeveloper(
+        estimates=[SELECTION], breakdowns=[tasks("Form"), tasks("Button")], publications=["Jira failed.", "Jira failed."]
+    )
+
+    result, _ = run(product_owner(), developer, APPROVE_ALL, max_iterations=2)
+
+    assert result["outcome"] == PLANNING_LIMIT_REACHED
+    assert result["summary"] == (
+        "The Developer could not publish the sprint after 2 tries. "
+        "Check the story tracker: part of the sprint may be published."
+    )
 
 
 def test_a_failed_developer_run_stops_the_step():

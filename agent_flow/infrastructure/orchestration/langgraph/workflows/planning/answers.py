@@ -4,6 +4,7 @@ import json
 import re
 
 from agent_flow.domain.sprint_plan import Selection, TaskDraft
+from agent_flow.infrastructure.orchestration.langgraph.workflows.planning.state import Publication
 
 FENCED_BLOCK = re.compile(r"```(?:json)?\s*(.*?)```", re.DOTALL | re.IGNORECASE)  # ```json, ```JSON or ```
 
@@ -12,6 +13,10 @@ SELECTION_SHAPE = 'The JSON block must have "story_points" (story key -> number)
 TASKS_SHAPE = (
     'The JSON block must have "tasks": a list where each task has "summary" (text), "description" (text), '
     '"acceptance_criteria" (list of texts) and "hours" (number).'
+)
+PUBLICATION_SHAPE = (
+    'The JSON block must have "sprint_id" (the id of the sprint you created) and "stories" '
+    "(story key -> list of the keys of the tasks you created)."
 )
 
 
@@ -53,6 +58,28 @@ def read_tasks(text: str) -> tuple[list[TaskDraft] | None, str, list[str]]:
         for task in tasks
     ]
     return drafts, notes, []
+
+
+def read_publication(text: str) -> tuple[Publication | None, str, list[str]]:
+    """What the Developer published, the notes written before it, and what is wrong with the block."""
+    notes, data = split_answer(text)
+    if data is None:
+        return None, notes, [NO_JSON]
+    sprint_id, stories = data.get("sprint_id"), data.get("stories")
+    if not (
+        (isinstance(sprint_id, str) and sprint_id.strip() or is_number(sprint_id))
+        and isinstance(stories, dict)
+        and all(
+            isinstance(key, str) and isinstance(tasks, list) and all(isinstance(task, str) for task in tasks)
+            for key, tasks in stories.items()
+        )
+    ):
+        return None, notes, [PUBLICATION_SHAPE]
+    publication: Publication = {
+        "sprint_id": str(sprint_id).strip(),
+        "stories": {key.strip(): [task.strip() for task in tasks] for key, tasks in stories.items()},
+    }
+    return publication, notes, []
 
 
 def split_answer(text: str) -> tuple[str, dict | None]:

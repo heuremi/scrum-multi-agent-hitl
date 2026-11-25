@@ -9,7 +9,7 @@ from agent_flow.domain.development import Development
 from agent_flow.domain.planning import Planning
 from agent_flow.domain.records import Record
 from agent_flow.domain.sprint import Sprint
-from agent_flow.domain.sprint_plan import BacklogItem, SprintPlan, TaskDraft
+from agent_flow.domain.sprint_plan import BacklogItem, SprintPlan
 from agent_flow.domain.story import StoryDraft, UserStory
 from agent_flow.domain.task import Task
 
@@ -40,22 +40,6 @@ class StoryTracker(Protocol):
 
     @abstractmethod
     def update_story(self, key: str, summary: str, description: str) -> None: ...
-
-    @abstractmethod
-    def create_sprint(self, name: str, goal: str, start: date, end: date) -> str:
-        """Create the sprint without starting it, and return its id."""
-        ...
-
-    @abstractmethod
-    def move_to_sprint(self, sprint_id: str, story_keys: list[str]) -> None: ...
-
-    @abstractmethod
-    def set_story_points(self, story_key: str, points: float) -> None: ...
-
-    @abstractmethod
-    def create_task(self, story_key: str, task: TaskDraft) -> str:
-        """Create the task under its story and return the task's issue key."""
-        ...
 
 
 class BacklogRepository(Protocol):
@@ -95,6 +79,19 @@ class Developer(Protocol):
         self, story: BacklogItem, story_points: float, feedback: str = "", session: str | None = None
     ) -> AgentResult:
         """Break the story into tasks; the output ends with {"tasks": [TaskDraft, ...]} as JSON."""
+        ...
+
+    @abstractmethod
+    def publish_sprint(
+        self,
+        plan: SprintPlan,
+        sprint_name: str,
+        sprint_start: date,
+        sprint_end: date,
+        feedback: str = "",
+        session: str | None = None,
+    ) -> AgentResult:
+        """Publish the approved plan in the story tracker; the output ends with the sprint id and the task keys as JSON."""
         ...
 
 
@@ -226,11 +223,27 @@ class SprintRepository(Protocol):
     def open_planning_on(self, machine: str) -> Planning | None: ...
 
 
+@dataclass
+class PublishedSprint:
+    """What the Developer published in the story tracker at the end of a completed planning."""
+
+    sprint_id: str
+    sprint_backlog: dict[str, list[str]]  # story key -> keys of its tasks
+
+
 class PlanningWorkflow(Protocol):
     """Runs the steps of a sprint planning; each call returns when the step ends."""
 
     @abstractmethod
-    def start(self, planning_id: str, backlog: list[BacklogItem], capacity: int) -> StepResult: ...
+    def start(
+        self,
+        planning_id: str,
+        backlog: list[BacklogItem],
+        capacity: int,
+        sprint_name: str,
+        sprint_start: date,
+        sprint_end: date,
+    ) -> StepResult: ...
 
     @abstractmethod
     def answer(self, planning_id: str, answer: str) -> StepResult: ...
@@ -244,8 +257,8 @@ class PlanningWorkflow(Protocol):
     def records(self, planning_id: str) -> list[Record]: ...
 
     @abstractmethod
-    def sprint_plan(self, planning_id: str) -> SprintPlan:
-        """The plan approved in a planning that finished as completed."""
+    def publication(self, planning_id: str) -> PublishedSprint:
+        """What the Developer published in a planning that finished as completed."""
         ...
 
 

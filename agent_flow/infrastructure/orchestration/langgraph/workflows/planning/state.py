@@ -1,10 +1,22 @@
+from typing import TypedDict
+
 from agent_flow.domain.sprint_plan import BacklogItem, Selection, SprintPlan, TaskDraft
 from agent_flow.infrastructure.orchestration.langgraph.records import Recorded
+
+
+class Publication(TypedDict):
+    """What the Developer says it published: the sprint's id and, for each story, the keys of its tasks."""
+
+    sprint_id: str
+    stories: dict[str, list[str]]
 
 
 class PlanningState(Recorded):
     capacity: int
     backlog: list[BacklogItem]
+    sprint_name: str
+    sprint_start: str  # ISO date
+    sprint_end: str  # ISO date
     developer_session: str | None
     problems: list[str]  # what the rules found in the last proposal
 
@@ -32,14 +44,23 @@ class PlanningState(Recorded):
     tasks_approved: bool
     approved_tasks: dict[str, list[TaskDraft]]  # story key -> its approved tasks
 
+    publication: Publication | None
+    publish_notes: str
+    publish_iterations: int
+
     outcome: str
     summary: str
 
 
-def initial_planning_state(backlog: list[BacklogItem], capacity: int) -> PlanningState:
+def initial_planning_state(
+    backlog: list[BacklogItem], capacity: int, sprint_name: str, sprint_start: str, sprint_end: str
+) -> PlanningState:
     return {
         "capacity": capacity,
         "backlog": backlog,
+        "sprint_name": sprint_name,
+        "sprint_start": sprint_start,
+        "sprint_end": sprint_end,
         "developer_session": None,
         "problems": [],
         "goal": None,
@@ -62,6 +83,9 @@ def initial_planning_state(backlog: list[BacklogItem], capacity: int) -> Plannin
         "task_iterations": 0,
         "tasks_approved": False,
         "approved_tasks": {},
+        "publication": None,
+        "publish_notes": "",
+        "publish_iterations": 0,
         "outcome": "",
         "summary": "",
         "records": [],

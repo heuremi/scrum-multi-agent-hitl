@@ -1,4 +1,4 @@
-from agent_flow.domain.sprint_plan import format_backlog_item
+from agent_flow.domain.sprint_plan import format_backlog_item, format_points, task_description
 
 SCOPE_REMINDER = "If the reply adds to or contradicts the Jira issue's acceptance criteria, do not apply that part and say why, as your instructions say."
 
@@ -15,6 +15,15 @@ def selection_format(keys):
         '```json\n{"story_points": {' + points + '}, "selected": [<keys of the selected stories>]}\n```\n'
         "Write your story points in place of each <points>, and the keys you select, in quotes, in place of"
         " <keys of the selected stories>."
+    )
+
+
+def publication_format(story_keys):
+    stories = ", ".join(f'"{key}": [<keys of its tasks>]' for key in story_keys)
+    return (
+        '```json\n{"sprint_id": <id of the sprint>, "stories": {' + stories + "}}\n```\n"
+        "Write the id Jira gave the sprint in place of <id of the sprint>, and the keys Jira gave the tasks of each story,"
+        " in quotes, in place of <keys of its tasks>."
     )
 
 
@@ -77,3 +86,34 @@ def break_down_message(story, story_points, feedback=""):
         + format_backlog_item({**story, "story_points": story_points})
         + "\n\nEnd with this JSON block:\n" + TASKS_FORMAT
     )
+
+
+def publish_message(plan, sprint_name, sprint_start, sprint_end, jira_site, project_key, feedback=""):
+    answer_format = publication_format([story["key"] for story in plan["stories"]])
+    if feedback != "":
+        return (
+            feedback + "\n\nCheck in Jira what you already published, so you create nothing twice, and finish publishing"
+            " the sprint, as your instructions say. When every step is done, end with the full JSON block:\n" + answer_format
+        )
+
+    stories = "\n\n".join(format_planned_story(story) for story in plan["stories"])
+    return (
+        "The human approved the sprint plan. Publish it in Jira, as your instructions say.\n"
+        "If a previous attempt was cut, part of this plan may already be in Jira: check what exists and create only what is missing.\n"
+        f"Jira site: {jira_site}\nProject: {project_key}\n"
+        f"Sprint: {sprint_name}, from {sprint_start.isoformat()} to {sprint_end.isoformat()}.\n"
+        f"Sprint goal: {plan['goal']}\n\n"
+        "Stories of the sprint, with their story points and tasks:\n\n" + stories + "\n\n"
+        "When every step is done, end with this JSON block:\n" + answer_format
+    )
+
+
+def format_planned_story(story):
+    lines = [f"[{story['key']}] Story points: {format_points(story['story_points'])}"]
+    for number, task in enumerate(story["tasks"], start=1):
+        lines += [
+            "",
+            f"Task {number}: {task['summary']} ({format_points(task['hours'])} hours)",
+            task_description(task),
+        ]
+    return "\n".join(lines)

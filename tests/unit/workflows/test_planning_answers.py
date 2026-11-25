@@ -1,7 +1,9 @@
 from agent_flow.infrastructure.orchestration.langgraph.workflows.planning.answers import (
     NO_JSON,
+    PUBLICATION_SHAPE,
     SELECTION_SHAPE,
     TASKS_SHAPE,
+    read_publication,
     read_selection,
     read_tasks,
 )
@@ -64,3 +66,20 @@ def test_tasks_with_the_wrong_shape_are_a_problem():
     assert read_tasks('```json\n{"tasks": [{"summary": "Form", "acceptance_criteria": []}]}\n```')[2] == [TASKS_SHAPE]
     assert read_tasks('```json\n{"tasks": "Form"}\n```')[2] == [TASKS_SHAPE]
     assert read_tasks("No tasks.")[2] == [NO_JSON]
+
+
+def test_reads_the_publication_and_the_notes_before_it():
+    text = 'I could not set the estimate of SCRUM-11.\n```json\n{"sprint_id": 42, "stories": {"SCRUM-1": [" SCRUM-10 ", "SCRUM-11"]}}\n```'
+
+    assert read_publication(text) == (
+        {"sprint_id": "42", "stories": {"SCRUM-1": ["SCRUM-10", "SCRUM-11"]}},
+        "I could not set the estimate of SCRUM-11.",
+        [],
+    )
+
+
+def test_a_publication_with_the_wrong_shape_is_a_problem():
+    assert read_publication('```json\n{"sprint_id": "", "stories": {}}\n```')[2] == [PUBLICATION_SHAPE]
+    assert read_publication('```json\n{"sprint_id": "42", "stories": {"SCRUM-1": "SCRUM-10"}}\n```')[2] == [PUBLICATION_SHAPE]
+    assert read_publication('```json\n{"sprint_id": true, "stories": {}}\n```')[2] == [PUBLICATION_SHAPE]
+    assert read_publication("I published everything.")[2] == [NO_JSON]

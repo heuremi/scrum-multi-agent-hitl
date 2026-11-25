@@ -58,7 +58,14 @@ API_PORT = 8000
 
 
 def build_developer():
-    return OpenCodeDeveloper(WORKDIR, model=OPENCODE_MODEL, jira_email=JIRA_EMAIL, jira_api_token=JIRA_API_TOKEN)
+    return OpenCodeDeveloper(
+        WORKDIR,
+        model=OPENCODE_MODEL,
+        jira_email=JIRA_EMAIL,
+        jira_api_token=JIRA_API_TOKEN,
+        jira_site=JIRA_SITE,
+        jira_project_key=JIRA_PROJECT_KEY,
+    )
 
 
 def build_classifier():
@@ -134,8 +141,7 @@ def build_sprint_planning(checkpointer):
     )
     workflow = LangGraphPlanningWorkflow(graph)
     product_backlog = JiraMcpProductBacklog(JIRA_SITE, JIRA_EMAIL, JIRA_API_TOKEN, JIRA_PROJECT_KEY, JIRA_STORY_POINTS_FIELD)
-    tracker = MockJiraStoryTracker(PO_MOCK_JIRA_PATH)  # until the agents publish
-    sprint_planning = SprintPlanning(open_sprint_repository(), product_backlog, tracker, workflow, machine_id(), run_now)
+    sprint_planning = SprintPlanning(open_sprint_repository(), product_backlog, workflow, machine_id(), run_now)
     sprint_planning.recover()
     return sprint_planning
 
@@ -156,7 +162,7 @@ def check_config(workdir, mode):
         }
         missing = [name for name, value in jira_settings.items() if not value]
         if missing:
-            sys.exit("The sprint planning reads the backlog from Jira: set " + ", ".join(missing) + " in .env.")
+            sys.exit("The sprint planning reads the backlog from Jira and publishes the sprint there: set " + ", ".join(missing) + " in .env.")
 
 
 def parse_args(argv=None):
