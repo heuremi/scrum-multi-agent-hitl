@@ -25,4 +25,4 @@ def make_review_route(approved_key: str, iterations_key: str, max_iterations: in
 
 
 def more_stories(state: PlanningState):
-    return "break_down" if state["story_index"] < len(state["selection"]["selected"]) else "completed"
+    return "break_down" if state["story_index"] < len(state["selection"]["selected"]) else "publish"

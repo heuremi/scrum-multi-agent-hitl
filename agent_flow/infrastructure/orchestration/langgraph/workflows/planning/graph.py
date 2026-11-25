@@ -9,6 +9,7 @@ from agent_flow.infrastructure.orchestration.langgraph.workflows.planning.nodes 
     make_goal_proposer,
     make_goal_review,
     make_limit_reached,
+    make_publisher,
     make_selection_review,
     make_task_writer,
     make_tasks_review,
@@ -26,7 +27,7 @@ from agent_flow.infrastructure.orchestration.langgraph.workflows.planning.state 
 def build_planning_graph(
     product_owner: ProductOwner, developer: Developer, classifier: ChatModel, max_iterations: int, checkpointer=None
 ):
-    """In each step an agent proposes, the rules check it and the human reviews it."""
+    """In each step an agent proposes, the rules check it and the human reviews it; then the Developer publishes the plan."""
     builder = StateGraph(PlanningState)
 
     builder.add_node("propose_goal", make_goal_proposer(product_owner))
@@ -38,6 +39,7 @@ def build_planning_graph(
     builder.add_node("break_down", make_task_writer(developer))
     builder.add_node("human_tasks_review", make_tasks_review(classifier))
     builder.add_node("next_story", next_story)
+    builder.add_node("publish", make_publisher(developer))
     builder.add_node("completed", completed)
     builder.add_node(LIMIT_NODE, make_limit_reached(max_iterations))
 
@@ -86,7 +88,12 @@ def build_planning_graph(
         make_review_route("tasks_approved", "task_iterations", max_iterations, done="next_story", again="break_down"),
         ["next_story", "break_down", LIMIT_NODE],
     )
-    builder.add_conditional_edges("next_story", more_stories, ["break_down", "completed"])
+    builder.add_conditional_edges("next_story", more_stories, ["break_down", "publish"])
+    builder.add_conditional_edges(
+        "publish",
+        make_proposal_route("publish_iterations", max_iterations, review="completed", again="publish"),
+        ["completed", "publish", LIMIT_NODE],
+    )
     builder.add_edge("completed", END)
     builder.add_edge(LIMIT_NODE, END)
 

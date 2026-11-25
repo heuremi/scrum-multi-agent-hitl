@@ -1,10 +1,12 @@
+from datetime import date
+
 from langgraph.types import Command
 
-from agent_flow.application.ports import Finished, PlanningWorkflow, StepResult, WaitingForAnswer
+from agent_flow.application.ports import Finished, PlanningWorkflow, PublishedSprint, StepResult, WaitingForAnswer
 from agent_flow.domain.records import Record
-from agent_flow.domain.sprint_plan import BacklogItem, SprintPlan
+from agent_flow.domain.sprint_plan import BacklogItem
 from agent_flow.infrastructure.orchestration.langgraph.interrupts import pending_interrupt
-from agent_flow.infrastructure.orchestration.langgraph.workflows.planning import initial_planning_state, sprint_plan
+from agent_flow.infrastructure.orchestration.langgraph.workflows.planning import initial_planning_state
 
 
 class LangGraphPlanningWorkflow(PlanningWorkflow):
@@ -13,8 +15,17 @@ class LangGraphPlanningWorkflow(PlanningWorkflow):
     def __init__(self, graph):
         self.graph = graph
 
-    def start(self, planning_id: str, backlog: list[BacklogItem], capacity: int) -> StepResult:
-        self._invoke(planning_id, initial_planning_state(backlog, capacity))
+    def start(
+        self,
+        planning_id: str,
+        backlog: list[BacklogItem],
+        capacity: int,
+        sprint_name: str,
+        sprint_start: date,
+        sprint_end: date,
+    ) -> StepResult:
+        state = initial_planning_state(backlog, capacity, sprint_name, sprint_start.isoformat(), sprint_end.isoformat())
+        self._invoke(planning_id, state)
         return self._result(planning_id)
 
     def answer(self, planning_id: str, answer: str) -> StepResult:
@@ -31,8 +42,9 @@ class LangGraphPlanningWorkflow(PlanningWorkflow):
     def records(self, planning_id: str) -> list[Record]:
         return self._values(planning_id)["records"]
 
-    def sprint_plan(self, planning_id: str) -> SprintPlan:
-        return sprint_plan(self._values(planning_id))
+    def publication(self, planning_id: str) -> PublishedSprint:
+        publication = self._values(planning_id)["publication"]
+        return PublishedSprint(publication["sprint_id"], publication["stories"])
 
     def _invoke(self, planning_id, graph_input):
         self.graph.invoke(graph_input, self._config(planning_id))

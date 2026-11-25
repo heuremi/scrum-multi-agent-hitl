@@ -1,3 +1,5 @@
+from datetime import date
+
 from agent_flow.application.ports import ChatModel, Developer, ProductOwner
 from agent_flow.domain.agent_run import AgentResult
 from agent_flow.domain.outcomes import COMPLETED, PLANNING_LIMIT_REACHED
@@ -10,6 +12,7 @@ from agent_flow.infrastructure.orchestration.langgraph.workflows.planning.state 
     PlanningState,
     candidate_items,
     current_story,
+    sprint_plan,
 )
 
 PRODUCT_OWNER = "product_owner"
@@ -20,6 +23,7 @@ GOAL = "goal"
 CANDIDATES = "candidates"
 SELECTION = "selection"
 TASKS = "tasks"
+PUBLISH = "publish"
 
 
 class AgentFailed(RuntimeError):
@@ -125,6 +129,37 @@ def make_task_writer(developer: Developer):
     return break_down
 
 
+def make_publisher(developer: Developer):
+    """The Developer publishes the approved plan; the human already approved it, so nobody reviews this step."""
+
+    def publish(state: PlanningState):
+        result, run = run_agent(
+            DEVELOPER,
+            PUBLISH,
+            lambda: developer.publish_sprint(
+                sprint_plan(state),
+                state["sprint_name"],
+                date.fromisoformat(state["sprint_start"]),
+                date.fromisoformat(state["sprint_end"]),
+                publish_feedback(state),
+                state["developer_session"],
+            ),
+        )
+        check_success(result)
+        publication, notes, problems = answers.read_publication(result.output)
+        iteration = state["publish_iterations"] + 1
+        return {
+            "publication": publication,
+            "publish_notes": notes,
+            "publish_iterations": iteration,
+            "problems": problems,
+            "developer_session": result.session,
+            "records": [run, proposal_record(DEVELOPER, PUBLISH, iteration, None, dict(publication or {}), problems, now())],
+        }
+
+    return publish
+
+
 def make_goal_review(classifier: ChatModel):
     return make_human_review(
         prompts.goal_question, approved_key="goal_approved", feedback_key="goal_feedback", classifier=classifier, stage=GOAL
@@ -173,11 +208,15 @@ def next_story(state: PlanningState):
 
 
 def completed(state: PlanningState):
-    tasks = sum(len(story_tasks) for story_tasks in state["approved_tasks"].values())
-    return {
-        "outcome": COMPLETED,
-        "summary": f"The sprint plan was approved (stories: {len(state['approved_tasks'])}, tasks: {tasks}).",
-    }
+    publication = state["publication"]
+    tasks = sum(len(story_tasks) for story_tasks in publication["stories"].values())
+    summary = (
+        f"The sprint plan was approved and the Developer published it as sprint {publication['sprint_id']} "
+        f"(stories: {len(publication['stories'])}, tasks: {tasks}). Check it in the story tracker."
+    )
+    if state["publish_notes"]:
+        summary += "\n\nNotes from the Developer:\n" + state["publish_notes"]
+    return {"outcome": COMPLETED, "summary": summary}
 
 
 def make_limit_reached(max_iterations: int):
@@ -188,8 +227,14 @@ def make_limit_reached(max_iterations: int):
             step = "The candidate stories were"
         elif not state["selection_approved"]:
             step = "The selection of stories was"
-        else:
+        elif state["story_index"] < len(state["selection"]["selected"]):
             step = f"The tasks of {current_story(state)['key']} were"
+        else:
+            summary = (
+                f"The Developer could not publish the sprint after {max_iterations} tries. "
+                "Check the story tracker: part of the sprint may be published."
+            )
+            return {"outcome": PLANNING_LIMIT_REACHED, "summary": summary}
         return {"outcome": PLANNING_LIMIT_REACHED, "summary": f"{step} not approved after {max_iterations} tries."}
 
     return limit_reached
@@ -205,6 +250,13 @@ def feedback(state: PlanningState, iterations_key: str, human_feedback_key: str)
     if state["problems"]:
         parts.append(prompts.problems_feedback(state["problems"]))
     return "\n\n".join(parts)
+
+
+def publish_feedback(state: PlanningState) -> str:
+    """Nobody reviews the publication, so the Developer only hears what is wrong with its last answer."""
+    if state["publish_iterations"] == 0:
+        return ""
+    return prompts.problems_feedback(state["problems"])
 
 
 def check_success(result: AgentResult) -> None:

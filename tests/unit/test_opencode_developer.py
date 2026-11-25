@@ -1,4 +1,5 @@
 import base64
+from datetime import date
 
 from agent_flow.infrastructure.agents.developer.opencode import prompts
 from agent_flow.infrastructure.agents.developer.opencode.developer import jira_mcp_env
@@ -44,3 +45,44 @@ def test_feedback_messages_start_with_the_feedback_and_repeat_the_format():
 
     assert prompts.break_down_message(STORY, 3.0, feedback).startswith(feedback)
     assert prompts.estimate_message("Goal.", [STORY], 20, feedback).endswith(prompts.selection_format(["SCRUM-1"]))
+
+
+PLAN = {
+    "goal": "Users can log in.",
+    "stories": [
+        {
+            "key": "SCRUM-1",
+            "story_points": 3.0,
+            "tasks": [{"summary": "Form", "description": "Build it.", "acceptance_criteria": ["Shows fields"], "hours": 1.5}],
+        }
+    ],
+}
+
+
+def test_the_publish_message_gives_the_site_the_sprint_and_the_approved_plan():
+    message = prompts.publish_message(
+        PLAN, "Sprint 1", date(2026, 11, 24), date(2026, 12, 8), "https://example.atlassian.net", "SCRUM"
+    )
+
+    assert "create only what is missing" in message  # a retry after a cut sends this same message
+    assert "Jira site: https://example.atlassian.net\nProject: SCRUM\n" in message
+    assert "Sprint: Sprint 1, from 2026-11-24 to 2026-12-08.\nSprint goal: Users can log in." in message
+    assert "[SCRUM-1] Story points: 3\n\nTask 1: Form (1.5 hours)\nBuild it.\n\nAcceptance criteria:\n1. Shows fields" in message
+    assert message.endswith(prompts.publication_format(["SCRUM-1"]))
+
+
+def test_the_publication_format_names_the_stories_without_example_values():
+    answer_format = prompts.publication_format(["SCRUM-1", "SCRUM-2"])
+
+    expected = '{"sprint_id": <id of the sprint>, "stories": {"SCRUM-1": [<keys of its tasks>], "SCRUM-2": [<keys of its tasks>]}}'
+    assert expected in answer_format
+
+
+def test_publishing_again_asks_to_check_what_is_already_published():
+    feedback = "Your last answer breaks these rules. Fix them:\n- no JSON"
+
+    message = prompts.publish_message(PLAN, "Sprint 1", date(2026, 11, 24), date(2026, 12, 8), "site", "SCRUM", feedback)
+
+    assert message.startswith(feedback)
+    assert "so you create nothing twice" in message
+    assert message.endswith(prompts.publication_format(["SCRUM-1"]))
