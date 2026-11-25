@@ -23,6 +23,15 @@ class StoryTrackerError(Exception):
     """The story tracker could not do what was asked."""
 
 
+class ProductBacklog(Protocol):
+    """The product backlog as the story tracker has it."""
+
+    @abstractmethod
+    def items(self) -> list[BacklogItem]:
+        """The stories that are not done and not in an open or future sprint, in the backlog's order."""
+        ...
+
+
 class StoryTracker(Protocol):
     @abstractmethod
     def create_story(self, summary: str, description: str) -> str:
@@ -31,11 +40,6 @@ class StoryTracker(Protocol):
 
     @abstractmethod
     def update_story(self, key: str, summary: str, description: str) -> None: ...
-
-    @abstractmethod
-    def backlog(self) -> list[BacklogItem]:
-        """The stories of the product backlog, in its order."""
-        ...
 
     @abstractmethod
     def create_sprint(self, name: str, goal: str, start: date, end: date) -> str:

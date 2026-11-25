@@ -8,7 +8,7 @@ from agent_flow.domain.outcomes import COMPLETED, PLANNING_LIMIT_REACHED
 from agent_flow.domain.planning import NotOwner, WrongStatus
 from agent_flow.domain.sprint import EmptyBacklog, NoPlanning, PartlyPublished, PlanningInProgress
 from agent_flow.infrastructure.sprint_repository.memory import MemorySprintRepository
-from tests.fakes import FakePlanningWorkflow, FakeStoryTracker, finished, waiting
+from tests.fakes import FakePlanningWorkflow, FakeProductBacklog, FakeStoryTracker, finished, waiting
 
 MACHINE = "this-machine"
 TODAY = date(2026, 11, 24)
@@ -36,11 +36,13 @@ def run_now(job):
     job()
 
 
-def build(*results, tracker=None, sprints=None, machine=MACHINE, run_in_background=run_now):
+def build(*results, backlog=BACKLOG, tracker=None, sprints=None, machine=MACHINE, run_in_background=run_now):
     workflow = FakePlanningWorkflow(results, plan=PLAN, records=[{"kind": "agent_proposal"}])
-    tracker = tracker or FakeStoryTracker(BACKLOG)
+    tracker = tracker or FakeStoryTracker()
     sprints = sprints or MemorySprintRepository()
-    service = SprintPlanning(sprints, tracker, workflow, machine, run_in_background, today=lambda: TODAY)
+    service = SprintPlanning(
+        sprints, FakeProductBacklog(backlog), tracker, workflow, machine, run_in_background, today=lambda: TODAY
+    )
     return service, workflow, tracker
 
 
@@ -57,7 +59,7 @@ def test_start_runs_the_first_step_with_the_backlog_and_waits_for_the_answer():
 
 
 def test_an_empty_backlog_starts_nothing():
-    service, workflow, _ = build(tracker=FakeStoryTracker([]))
+    service, workflow, _ = build(backlog=[])
 
     with pytest.raises(EmptyBacklog):
         service.start(capacity=20, weeks=2)
@@ -94,7 +96,7 @@ def test_an_approved_plan_is_published_before_the_planning_finishes():
 
 
 def test_a_failed_publication_stops_the_planning_and_retry_continues_without_duplicates():
-    tracker = FakeStoryTracker(BACKLOG, fail_at=("create_task", 2))
+    tracker = FakeStoryTracker(fail_at=("create_task", 2))
     service, _, _ = build(waiting(), finished(), finished(), tracker=tracker)
     service.start(capacity=20, weeks=2)
 
@@ -112,7 +114,7 @@ def test_a_failed_publication_stops_the_planning_and_retry_continues_without_dup
 
 
 def test_a_partly_published_planning_cannot_be_abandoned_but_can_be_retried():
-    tracker = FakeStoryTracker(BACKLOG, fail_at=("create_task", 2))
+    tracker = FakeStoryTracker(fail_at=("create_task", 2))
     service, _, _ = build(waiting(), finished(), finished(), tracker=tracker)
     service.start(capacity=20, weeks=2)
     service.answer("yes")

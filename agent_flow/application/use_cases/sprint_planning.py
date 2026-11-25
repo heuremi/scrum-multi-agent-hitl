@@ -6,6 +6,7 @@ from uuid import uuid4
 from agent_flow.application.ports import (
     Finished,
     PlanningWorkflow,
+    ProductBacklog,
     SprintRepository,
     StepResult,
     StoryTracker,
@@ -28,6 +29,7 @@ class SprintPlanning:
     def __init__(
         self,
         sprints: SprintRepository,
+        product_backlog: ProductBacklog,
         tracker: StoryTracker,
         workflow: PlanningWorkflow,
         machine: str,
@@ -35,6 +37,7 @@ class SprintPlanning:
         today: Callable[[], date] = date.today,
     ):
         self.sprints = sprints
+        self.product_backlog = product_backlog
         self.tracker = tracker
         self.workflow = workflow
         self.machine = machine
@@ -44,7 +47,7 @@ class SprintPlanning:
     def start(self, capacity: int, weeks: int) -> Planning:
         sprint = sprint_to_plan(self.sprints.current())
         planning = sprint.start_planning(str(uuid4()), self.machine, capacity, weeks)
-        backlog = self.tracker.backlog()
+        backlog = self.product_backlog.items()
         if not backlog:
             raise EmptyBacklog()
         self.sprints.save(sprint)

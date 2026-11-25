@@ -5,7 +5,7 @@ from agent_flow.domain.development import Status
 from agent_flow.domain.outcomes import COMPLETED
 from agent_flow.infrastructure.sprint_repository.memory import MemorySprintRepository
 from agent_flow.interfaces.cli import planning as planning_cli
-from tests.fakes import FakePlanningWorkflow, FakeStoryTracker, finished, waiting
+from tests.fakes import FakePlanningWorkflow, FakeProductBacklog, FakeStoryTracker, finished, waiting
 
 MACHINE = "this-machine"
 BACKLOG = [{"key": "SCRUM-1", "summary": "Log in", "description": "", "story_points": None}]
@@ -25,9 +25,11 @@ def run_now(job):
     job()
 
 
-def build(*results, tracker=None, sprints=None):
+def build(*results, backlog=BACKLOG, sprints=None):
     workflow = FakePlanningWorkflow(results, plan=PLAN, records=[{"kind": "agent_proposal", "at": "now", "step": "goal"}])
-    service = SprintPlanning(sprints or MemorySprintRepository(), tracker or FakeStoryTracker(BACKLOG), workflow, MACHINE, run_now)
+    service = SprintPlanning(
+        sprints or MemorySprintRepository(), FakeProductBacklog(backlog), FakeStoryTracker(), workflow, MACHINE, run_now
+    )
     return service, workflow
 
 
@@ -93,7 +95,7 @@ def test_continuing_warns_that_new_capacity_and_weeks_are_ignored(replies, capsy
 
 
 def test_shows_rule_errors_instead_of_failing(capsys):
-    service, _ = build(tracker=FakeStoryTracker([]))
+    service, _ = build(backlog=[])
 
     planning_cli.run(service, ["--capacity", "20", "--weeks", "2"])
 

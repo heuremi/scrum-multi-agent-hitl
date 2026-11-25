@@ -4,6 +4,7 @@ from agent_flow.application.ports import (
     DevelopmentWorkflow,
     Finished,
     PlanningWorkflow,
+    ProductBacklog,
     ProductOwner,
     StoriesReviewed,
     StoryTracker,
@@ -117,11 +118,18 @@ class FakeProductOwner(ProductOwner):
         return self.candidate_lists.pop(0)
 
 
+class FakeProductBacklog(ProductBacklog):
+    def __init__(self, stories=()):
+        self.stories = list(stories)
+
+    def items(self):
+        return list(self.stories)
+
+
 class FakeStoryTracker(StoryTracker):
     """Keeps everything in lists; fail_at=(method, n) makes the n-th call of that method raise."""
 
-    def __init__(self, backlog=(), fail_at=None):
-        self.items = list(backlog)
+    def __init__(self, fail_at=None):
         self.stories = []  # (summary, description)
         self.updates = []  # (key, summary, description)
         self.sprints = []  # (name, goal, start, end)
@@ -144,10 +152,6 @@ class FakeStoryTracker(StoryTracker):
     def update_story(self, key, summary, description):
         self._count("update_story")
         self.updates.append((key, summary, description))
-
-    def backlog(self):
-        self._count("backlog")
-        return list(self.items)
 
     def create_sprint(self, name, goal, start, end):
         self._count("create_sprint")
