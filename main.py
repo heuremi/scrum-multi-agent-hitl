@@ -11,6 +11,9 @@ from agent_flow.config import (
     DEVELOPMENT_MAX_ITERATIONS,
     JIRA_API_TOKEN,
     JIRA_EMAIL,
+    JIRA_PROJECT_KEY,
+    JIRA_SITE,
+    JIRA_STORY_POINTS_FIELD,
     OPENCODE_MODEL,
     OPENROUTER_API_KEY,
     PLANNING_MAX_ITERATIONS,
@@ -41,6 +44,7 @@ from agent_flow.infrastructure.orchestration.langgraph.workflows.user_stories im
 from agent_flow.infrastructure.platform.machine_id import machine_id
 from agent_flow.infrastructure.sprint_repository.memory import MemorySprintRepository
 from agent_flow.infrastructure.sprint_repository.postgres import PostgresSprintRepository
+from agent_flow.infrastructure.story_tracker.jira_mcp import JiraMcpProductBacklog
 from agent_flow.infrastructure.story_tracker.mock_jira import MockJiraStoryTracker
 from agent_flow.infrastructure.task_repository.memory import MemoryTaskRepository
 from agent_flow.infrastructure.task_repository.postgres import PostgresTaskRepository
@@ -54,7 +58,14 @@ API_PORT = 8000
 
 
 def build_developer():
-    return OpenCodeDeveloper(WORKDIR, model=OPENCODE_MODEL, jira_email=JIRA_EMAIL, jira_api_token=JIRA_API_TOKEN)
+    return OpenCodeDeveloper(
+        WORKDIR,
+        model=OPENCODE_MODEL,
+        jira_email=JIRA_EMAIL,
+        jira_api_token=JIRA_API_TOKEN,
+        jira_site=JIRA_SITE,
+        jira_project_key=JIRA_PROJECT_KEY,
+    )
 
 
 def build_classifier():
@@ -129,18 +140,29 @@ def build_sprint_planning(checkpointer):
         build_product_owner(), build_developer(), build_classifier(), PLANNING_MAX_ITERATIONS, checkpointer=checkpointer
     )
     workflow = LangGraphPlanningWorkflow(graph)
-    sprint_planning = SprintPlanning(open_sprint_repository(), MockJiraStoryTracker(PO_MOCK_JIRA_PATH), workflow, machine_id(), run_now)
+    product_backlog = JiraMcpProductBacklog(JIRA_SITE, JIRA_EMAIL, JIRA_API_TOKEN, JIRA_PROJECT_KEY, JIRA_STORY_POINTS_FIELD)
+    sprint_planning = SprintPlanning(open_sprint_repository(), product_backlog, workflow, machine_id(), run_now)
     sprint_planning.recover()
     return sprint_planning
 
 
-def check_config(workdir):
+def check_config(workdir, mode):
     if not WORKDIR:
         sys.exit("WORKDIR is not set in .env.")
     if not workdir.is_empty() and not workdir.is_repository_root():
         sys.exit(f"WORKDIR ({WORKDIR}) must be an empty folder or a clone of the project's repository.")
     if CHECKPOINT_BACKEND == "postgres" and not POSTGRES_URI:
         sys.exit("POSTGRES_URI is not set in .env.")
+    if mode == "planning":
+        jira_settings = {
+            "JIRA_EMAIL": JIRA_EMAIL,
+            "JIRA_API_TOKEN": JIRA_API_TOKEN,
+            "JIRA_SITE": JIRA_SITE,
+            "JIRA_PROJECT_KEY": JIRA_PROJECT_KEY,
+        }
+        missing = [name for name, value in jira_settings.items() if not value]
+        if missing:
+            sys.exit("The sprint planning reads the backlog from Jira and publishes the sprint there: set " + ", ".join(missing) + " in .env.")
 
 
 def parse_args(argv=None):
@@ -157,7 +179,7 @@ def parse_args(argv=None):
 def main(argv=None):
     args = parse_args(argv)
     workdir = GitWorkdir(WORKDIR)
-    check_config(workdir)
+    check_config(workdir, args.mode)
 
     try:
         with open_checkpointer(CHECKPOINT_BACKEND, POSTGRES_URI) as checkpointer:

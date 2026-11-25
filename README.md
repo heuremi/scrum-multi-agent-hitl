@@ -22,7 +22,7 @@ agent_flow/
 ├── config.py                      # lee .env; solo lo importan los puntos de entrada
 ├── domain/                        # entidades y reglas puras (Task y Development, Backlog y StoryRun, historias, Sprint y Planning), tipos de registros; sin frameworks
 ├── application/
-│   ├── ports.py                   # interfaces (Protocol): TaskRepository, DevelopmentWorkflow, BacklogRepository, StoryWorkflow, SprintRepository, PlanningWorkflow, Developer, ProductOwner, ChatModel, StoryTracker, Workdir
+│   ├── ports.py                   # interfaces (Protocol): TaskRepository, DevelopmentWorkflow, BacklogRepository, StoryWorkflow, SprintRepository, PlanningWorkflow, Developer, ProductOwner, ChatModel, ProductBacklog, StoryTracker, Workdir
 │   └── use_cases/                 # desarrollo de tareas (TaskDevelopment), historias de usuario (UserStories), sprint planning (SprintPlanning), clasificar la respuesta del humano
 ├── infrastructure/                # implementaciones: <rol>/<tecnología>
 │   ├── orchestration/langgraph/   # ceremonias, workflows (subgrafos), adaptadores de desarrollo, historias y planning, checkpointer: único lugar con LangGraph
@@ -30,7 +30,7 @@ agent_flow/
 │   │   ├── developer/opencode/    # OpenCodeDeveloper
 │   │   └── product_owner/langchain/ # LangChainProductOwner: agente con tools de solo lectura, schemas y prompts (INVEST/ISO)
 │   ├── chat_model/openrouter.py   # build_openrouter_model (ChatOpenAI) y OpenRouterChatModel
-│   ├── story_tracker/mock_jira.py # MockJiraStoryTracker
+│   ├── story_tracker/             # JiraMcpProductBacklog (jira_mcp.py) y MockJiraStoryTracker (mock_jira.py)
 │   ├── backlog_repository/        # el backlog de historias y sus ejecuciones: memory.py y postgres.py
 │   ├── sprint_repository/         # sprints y sus plannings: memory.py y postgres.py
 │   ├── task_repository/           # desarrollos de cada tarea: memory.py y postgres.py
@@ -71,15 +71,18 @@ Una sesión por sprint, conducida por una persona en su máquina (el Developer u
 2. PO: historias candidatas que sirven al objetivo             → reglas → humano
 3. Developer: story points de las candidatas + selección       → reglas → humano
 4. Developer: subtareas de cada historia elegida, en horas     → reglas → humano
-5. Publicar en el tracker
+5. Developer: publica el plan aprobado en Jira                → reglas
 ```
 
 - **Reglas** (`domain/sprint_plan.py`): el código las revisa antes de mostrarle la propuesta al humano. La suma de puntos elegidos no supera la capacidad, y cada subtarea dura más de 0 y hasta 8 horas (un día de trabajo) y tiene criterios de aceptación. Si una regla falla, la propuesta vuelve al agente con los problemas. Cada paso tiene `PLANNING_MAX_ITERATIONS` intentos (`config.py`).
 - **Agentes**: el PO es el agente de LangChain (tareas `propose_goal` y `propose_candidates`, sin tools: el backlog va en el mensaje). El objetivo aprobado queda fijo; si al ver las historias resulta que no sirve, se abandona el planning y se empieza otro. El Developer usa el agente `planning` de OpenCode, que lee el código pero no puede editar ni ejecutar nada, y responde con un bloque JSON. Si una historia no tiene story points, los estima el Developer; si ya los tiene, se respetan salvo que el humano pida cambiarlos.
-- **Publicar**: crea el sprint sin iniciarlo, con fechas desde ese día. Mueve las historias elegidas, escribe sus story points y crea las subtareas con su estimación en horas. Cada clave se guarda apenas el tracker la devuelve: si algo falla, la sesión queda detenida y `retry` sigue donde quedó, sin repetir lo que ya quedó guardado. Límite: si el tracker crea algo pero su respuesta no llega (por ejemplo, por un timeout), el reintento lo crea de nuevo.
-- **Tracker**: por ahora, la mock de Jira. El planning lee el backlog de `sandbox/mock_jira.json`, el mismo archivo donde el flujo del PO guarda las historias aprobadas, y deja ahí las historias del sprint y sus subtareas; los sprints van en `sandbox/mock_jira_sprints.json`.
+- **Publicar**: el Developer (agente `planning` de OpenCode) escribe el plan aprobado en Jira por el MCP de Atlassian. Crea el sprint sin iniciarlo, con fechas desde ese día, mueve las historias elegidas, escribe sus story points y crea las subtareas con su estimación en horas. Nadie revisa este paso, porque el humano ya aprobó el plan: el resumen final trae el id del sprint y las notas del Developer, y el humano lo revisa en Jira. El código solo revisa que la respuesta traiga el id del sprint y las claves de las subtareas de cada historia; si no, se la devuelve al Developer, con `PLANNING_MAX_ITERATIONS` intentos. Si un paso no se pudo hacer, el Developer responde sin ese JSON, así que cuenta como un intento fallido. Si el paso se corta, `retry` le pide revisar en Jira lo que ya publicó antes de crear algo, para no duplicarlo. Si el proyecto no tiene activado el registro de tiempo, las horas de cada subtarea quedan al final de su descripción.
+- **Permisos en Jira** (`opencode.json`): solo el agente `planning` puede escribir. Crea y edita issues, y maneja el sprint con la operación `manageJiraSprint`, que el MCP marca como destructiva porque también cierra sprints: por eso `planning` tiene permitido `executeDestructive`, y las instrucciones le prohíben usarlo para otra cosa. Los demás modos del Developer solo leen.
+- **Modelo**: publicar el sprint son varios pasos con tools. Con `nemotron-3.5-lightning-free` falló (copió las historias en vez de moverlas); con `deepseek-v4.1-flash-free` funcionó en menos de 3 minutos (prueba del 2026-11-25).
+- **Backlog**: el planning lo lee del Jira real por el MCP de Atlassian, con código y sin agente: las historias (tipo *Story*) de `JIRA_PROJECT_KEY` que no están terminadas ni en un sprint activo o futuro, en el orden del tablero, con sus story points. Incluye las que quedaron sin terminar en un sprint cerrado y volvieron al backlog.
+- **Historias del PO**: por ahora, el flujo de historias del PO sigue guardando las aprobadas en la mock de Jira (`sandbox/mock_jira.json`), así que no llegan al backlog que lee el planning. Para probar el planning, las historias se crean a mano en Jira.
 - **Qué se guarda**: el tracker tiene los datos del sprint (fechas, objetivo, responsables). La base guarda solo los enlaces: el id del sprint, las claves de las subtareas de cada historia y las sesiones de planning. Cada subtarea es la tarea que después desarrolla la ceremonia de implementación.
-- **Reglas de las sesiones**: hay un planning abierto a la vez. Uno completado cierra el sprint, y el siguiente planning es para el sprint siguiente. Si termina mal o se abandona, se puede empezar otro para el mismo sprint. Una vez que la publicación empezó, el planning ya no se puede abandonar: solo reintentar hasta terminar de publicar.
+- **Reglas de las sesiones**: hay un planning abierto a la vez. Uno completado cierra el sprint, y el siguiente planning es para el sprint siguiente. Si termina mal o se abandona, se puede empezar otro para el mismo sprint. Si la publicación se corta o llega al límite de intentos, parte del sprint puede haber quedado en Jira: hay que revisarlo antes de abandonar el planning o empezar otro.
 
 ## Configuración
 
@@ -103,13 +106,16 @@ GitHub repository: <owner>/<repositorio>
 ### Jira
 
 1. **Activar la autenticación por API token** en [admin.atlassian.com](https://admin.atlassian.com): *Apps → Atlassian MCP server → Authentication → Allow API token authentication*.
-2. **Crear un API token personal con scopes** en [id.atlassian.com](https://id.atlassian.com/manage-profile/security/api-tokens): *Create API token with scopes → Atlassian MCP V2 →* scope `read:jira-work`.
+2. **Crear un API token personal con scopes** en [id.atlassian.com](https://id.atlassian.com/manage-profile/security/api-tokens): *Create API token with scopes → Atlassian MCP V2 →* scopes `read:jira-work` y `write:jira-work`. La escritura la usa el Developer para publicar el sprint.
    - No sirven las *API keys* de admin.atlassian.com, que son para las Admin APIs.
 3. **Completar `.env`:**
    ```
    JIRA_EMAIL=<email de la cuenta dueña del token>
    JIRA_API_TOKEN=<token>
+   JIRA_SITE=https://<tu-sitio>.atlassian.net
+   JIRA_PROJECT_KEY=<key del proyecto, por ejemplo SCRUM>
    ```
+   `JIRA_SITE` y `JIRA_PROJECT_KEY` las usa el sprint planning para leer el backlog. Los story points se leen del campo `customfield_10016` ("Story point estimate", el habitual en un proyecto *team-managed*); si en tu sitio el campo tiene otro id, agrega `JIRA_STORY_POINTS_FIELD=<id>`. Si el id no corresponde, las historias aparecen sin estimar y el planning sigue igual.
 4. **Agregar el sitio** al `AGENTS.md` del repositorio del proyecto (ver arriba).
 
 ### GitHub

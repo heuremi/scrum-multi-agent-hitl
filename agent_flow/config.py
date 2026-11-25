@@ -9,8 +9,11 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 
 JIRA_EMAIL = os.getenv("JIRA_EMAIL")
 JIRA_API_TOKEN = os.getenv("JIRA_API_TOKEN")
+JIRA_SITE = os.getenv("JIRA_SITE", "")  # https://<site>.atlassian.net
+JIRA_PROJECT_KEY = os.getenv("JIRA_PROJECT_KEY", "")
+JIRA_STORY_POINTS_FIELD = os.getenv("JIRA_STORY_POINTS_FIELD", "customfield_10016")  # "Story point estimate"
 
-OPENCODE_MODEL = "opencode/nemotron-3.5-lightning-free"
+OPENCODE_MODEL = "opencode/deepseek-v4.1-flash-free"
 CLASSIFIER_MODEL = "nvidia/nemotron-3-ultra-550b-a55b:free"
 PO_MODEL = "nvidia/nemotron-3-ultra-550b-a55b:free"
 

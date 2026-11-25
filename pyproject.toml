@@ -28,6 +28,7 @@ forbidden_modules = [
     "pydantic",
     "psycopg",
     "dotenv",
+    "mcp",
 ]
 
 [[tool.importlinter.contracts]]

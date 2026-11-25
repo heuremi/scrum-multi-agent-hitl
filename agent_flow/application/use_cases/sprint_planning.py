@@ -6,9 +6,10 @@ from uuid import uuid4
 from agent_flow.application.ports import (
     Finished,
     PlanningWorkflow,
+    ProductBacklog,
+    PublishedSprint,
     SprintRepository,
     StepResult,
-    StoryTracker,
     WaitingForAnswer,
 )
 from agent_flow.domain.development import Status
@@ -23,19 +24,19 @@ Job = Callable[[], None]
 
 
 class SprintPlanning:
-    """Plan sprints: one open planning at a time; the approved plan is published to the story tracker."""
+    """Plan sprints: one open planning at a time; the Developer publishes the approved plan to the story tracker."""
 
     def __init__(
         self,
         sprints: SprintRepository,
-        tracker: StoryTracker,
+        product_backlog: ProductBacklog,
         workflow: PlanningWorkflow,
         machine: str,
         run_in_background: Callable[[Job], None],
         today: Callable[[], date] = date.today,
     ):
         self.sprints = sprints
-        self.tracker = tracker
+        self.product_backlog = product_backlog
         self.workflow = workflow
         self.machine = machine
         self.run_in_background = run_in_background
@@ -44,11 +45,13 @@ class SprintPlanning:
     def start(self, capacity: int, weeks: int) -> Planning:
         sprint = sprint_to_plan(self.sprints.current())
         planning = sprint.start_planning(str(uuid4()), self.machine, capacity, weeks)
-        backlog = self.tracker.backlog()
+        backlog = self.product_backlog.items()
         if not backlog:
             raise EmptyBacklog()
         self.sprints.save(sprint)
-        self._run_step(lambda: self.workflow.start(planning.id, backlog, capacity))
+        name = f"Sprint {sprint.number}"
+        start, end = sprint_dates(self.today(), weeks)
+        self._run_step(lambda: self.workflow.start(planning.id, backlog, capacity, name, start, end))
         return planning
 
     def answer(self, answer: str) -> Planning:
@@ -111,10 +114,11 @@ class SprintPlanning:
         self.run_in_background(lambda: self._save_step_result(step))
 
     def _save_step_result(self, step: Callable[[], StepResult]) -> None:
+        published = None
         try:
             result = step()
             if isinstance(result, Finished) and result.outcome == COMPLETED:
-                result = Finished(result.outcome, result.summary + "\n\n" + self._publish())
+                published = self.workflow.publication(self.current().id)
         except Exception:
             logger.exception("The step of the sprint planning failed")
             result = None
@@ -127,23 +131,12 @@ class SprintPlanning:
                 planning.finish(outcome, summary)
             case None:
                 planning.stop()
+        if published is not None:
+            self._keep_publication(sprint, published)
         self.sprints.save(sprint)
 
-    def _publish(self) -> str:
-        """Publish the approved plan, skipping what an earlier try already saved as published."""
-        sprint, planning = self._current()
-        plan = self.workflow.sprint_plan(planning.id)
-        if sprint.tracker_id is None:
-            start, end = sprint_dates(self.today(), planning.weeks)
-            sprint.tracker_id = self.tracker.create_sprint(f"Sprint {sprint.number}", plan["goal"], start, end)
-            self.sprints.save(sprint)
-
-        self.tracker.move_to_sprint(sprint.tracker_id, [story["key"] for story in plan["stories"]])
-        for story in plan["stories"]:
-            self.tracker.set_story_points(story["key"], story["story_points"])
-            for task in story["tasks"][len(sprint.tasks_of(story["key"])) :]:
-                sprint.add_task(story["key"], self.tracker.create_task(story["key"], task))
-                self.sprints.save(sprint)
-
-        tasks = sum(len(story["tasks"]) for story in plan["stories"])
-        return f"Published as sprint {sprint.tracker_id} (stories: {len(plan['stories'])}, tasks: {tasks})."
+    @staticmethod
+    def _keep_publication(sprint: Sprint, published: PublishedSprint) -> None:
+        """Link the sprint to what the Developer published, so its tasks can be developed."""
+        sprint.tracker_id = published.sprint_id
+        sprint.sprint_backlog = published.sprint_backlog

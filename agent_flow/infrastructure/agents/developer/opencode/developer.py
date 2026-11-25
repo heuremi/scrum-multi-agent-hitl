@@ -13,6 +13,7 @@ PLAN_TIMEOUT = 600
 CODE_TIMEOUT = 600
 COMMIT_TIMEOUT = 300
 PLANNING_TIMEOUT = 600
+PUBLISH_TIMEOUT = 900
 
 
 def jira_mcp_env(email, api_token):
@@ -23,9 +24,12 @@ def jira_mcp_env(email, api_token):
 
 
 class OpenCodeDeveloper(Developer):
-    def __init__(self, workdir, model, jira_email=None, jira_api_token=None):
+    def __init__(self, workdir, model, jira_email=None, jira_api_token=None, jira_site=None, jira_project_key=None):
         env = jira_mcp_env(jira_email, jira_api_token)
         self.runner = OpenCodeRunner(model=model, workdir=workdir, config=CONFIG, extra_env=env)
+        # The planning's working directory may be empty, without the project's AGENTS.md, so the site comes from here.
+        self.jira_site = jira_site
+        self.jira_project_key = jira_project_key
 
     def prepare_repo(self, task, feedback="", session=None):
         message = prompts.prepare_repo_message(task, feedback, first_turn=session is None)
@@ -53,3 +57,9 @@ class OpenCodeDeveloper(Developer):
     def break_down(self, story, story_points, feedback="", session=None):
         message = prompts.break_down_message(story, story_points, feedback)
         return self.runner.run("planning", message, PLANNING_TIMEOUT, session)
+
+    def publish_sprint(self, plan, sprint_name, sprint_start, sprint_end, feedback="", session=None):
+        message = prompts.publish_message(
+            plan, sprint_name, sprint_start, sprint_end, self.jira_site, self.jira_project_key, feedback
+        )
+        return self.runner.run("planning", message, PUBLISH_TIMEOUT, session)

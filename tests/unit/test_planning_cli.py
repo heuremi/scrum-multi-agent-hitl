@@ -1,33 +1,26 @@
 import pytest
 
+from agent_flow.application.ports import PublishedSprint
 from agent_flow.application.use_cases.sprint_planning import SprintPlanning
 from agent_flow.domain.development import Status
 from agent_flow.domain.outcomes import COMPLETED
 from agent_flow.infrastructure.sprint_repository.memory import MemorySprintRepository
 from agent_flow.interfaces.cli import planning as planning_cli
-from tests.fakes import FakePlanningWorkflow, FakeStoryTracker, finished, waiting
+from tests.fakes import FakePlanningWorkflow, FakeProductBacklog, finished, waiting
 
 MACHINE = "this-machine"
 BACKLOG = [{"key": "SCRUM-1", "summary": "Log in", "description": "", "story_points": None}]
-PLAN = {
-    "goal": "Users can log in.",
-    "stories": [
-        {
-            "key": "SCRUM-1",
-            "story_points": 3,
-            "tasks": [{"summary": "Form", "description": "", "acceptance_criteria": ["Shows fields"], "hours": 4}],
-        }
-    ],
-}
+PUBLISHED = PublishedSprint("sprint-1", {"SCRUM-1": ["TASK-1"]})
 
 
 def run_now(job):
     job()
 
 
-def build(*results, tracker=None, sprints=None):
-    workflow = FakePlanningWorkflow(results, plan=PLAN, records=[{"kind": "agent_proposal", "at": "now", "step": "goal"}])
-    service = SprintPlanning(sprints or MemorySprintRepository(), tracker or FakeStoryTracker(BACKLOG), workflow, MACHINE, run_now)
+def build(*results, backlog=BACKLOG, sprints=None):
+    records = [{"kind": "agent_proposal", "at": "now", "step": "goal"}]
+    workflow = FakePlanningWorkflow(results, published=PUBLISHED, records=records)
+    service = SprintPlanning(sprints or MemorySprintRepository(), FakeProductBacklog(backlog), workflow, MACHINE, run_now)
     return service, workflow
 
 
@@ -40,7 +33,9 @@ def replies(monkeypatch):
 
 
 def test_plans_a_sprint_until_it_is_published(replies, capsys):
-    service, workflow = build(waiting("Is the goal OK?"), waiting("Are the tasks OK?"), finished(COMPLETED, "Approved."))
+    service, workflow = build(
+        waiting("Is the goal OK?"), waiting("Are the tasks OK?"), finished(COMPLETED, "Published as sprint sprint-1.")
+    )
     replies.extend(["yes", "yes"])
 
     planning_cli.run(service, ["--capacity", "20", "--weeks", "2"])
@@ -48,7 +43,7 @@ def test_plans_a_sprint_until_it_is_published(replies, capsys):
     out = capsys.readouterr().out
     assert "Is the goal OK?" in out and "Are the tasks OK?" in out
     assert "Outcome: completed" in out
-    assert "Published as sprint sprint-1 (stories: 1, tasks: 1)." in out
+    assert "Published as sprint sprint-1." in out
     assert "SCRUM-1: TASK-1" in out
     assert workflow.calls[0][3] == 20
 
@@ -93,7 +88,7 @@ def test_continuing_warns_that_new_capacity_and_weeks_are_ignored(replies, capsy
 
 
 def test_shows_rule_errors_instead_of_failing(capsys):
-    service, _ = build(tracker=FakeStoryTracker([]))
+    service, _ = build(backlog=[])
 
     planning_cli.run(service, ["--capacity", "20", "--weeks", "2"])
 

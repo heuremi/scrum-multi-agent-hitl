@@ -30,10 +30,10 @@
     { "action": "jira_editJiraIssue", "resource": "*", "effect": "deny" },
     { "action": "jira_transitionJiraIssue", "resource": "*", "effect": "deny" },
     { "action": "jira_addOrEditJiraIssueComment", "resource": "*", "effect": "deny" },
+    { "action": "jira_executeWrite", "resource": "*", "effect": "deny" },
     { "action": "jira_createConfluenceContent", "resource": "*", "effect": "deny" },
     { "action": "jira_updateConfluenceContent", "resource": "*", "effect": "deny" },
     { "action": "jira_addGraphContext", "resource": "*", "effect": "deny" },
-    { "action": "jira_executeWrite", "resource": "*", "effect": "deny" },
     { "action": "jira_executeDestructive", "resource": "*", "effect": "deny" },
     { "action": "shell", "resource": "git *", "effect": "deny" },
     { "action": "shell", "resource": "git status *", "effect": "allow" },
@@ -70,7 +70,7 @@
       ]
     },
     "planning": {
-      "description": "Estimates stories and breaks them into tasks by reading the code, without changing or running anything",
+      "description": "Estimates stories, breaks them into tasks by reading the code and publishes the approved sprint in Jira, without changing files or running anything",
       "mode": "primary",
       "permissions": [
         { "action": "edit", "resource": "*", "effect": "deny" },
@@ -79,7 +79,11 @@
         { "action": "webfetch", "resource": "*", "effect": "deny" },
         { "action": "question", "resource": "*", "effect": "deny" },
         { "action": "subagent", "resource": "*", "effect": "deny" },
-        { "action": "shell", "resource": "*", "effect": "deny" }
+        { "action": "shell", "resource": "*", "effect": "deny" },
+        { "action": "jira_createJiraIssue", "resource": "*", "effect": "allow" },
+        { "action": "jira_editJiraIssue", "resource": "*", "effect": "allow" },
+        { "action": "jira_executeWrite", "resource": "*", "effect": "allow" },
+        { "action": "jira_executeDestructive", "resource": "*", "effect": "allow" }
       ]
     },
     "build": {
