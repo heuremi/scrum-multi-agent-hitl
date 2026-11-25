@@ -1,14 +1,24 @@
 import pytest
 from fastapi.testclient import TestClient
 
+from agent_flow.application.use_cases.sprint_planning import SprintPlanning
 from agent_flow.application.use_cases.task_development import TaskDevelopment
 from agent_flow.application.use_cases.user_stories import UserStories
 from agent_flow.domain.backlog import Backlog
 from agent_flow.domain.story import APPROVED, new_story
 from agent_flow.infrastructure.backlog_repository.memory import MemoryBacklogRepository
+from agent_flow.infrastructure.sprint_repository.memory import MemorySprintRepository
 from agent_flow.infrastructure.task_repository.memory import MemoryTaskRepository
 from agent_flow.interfaces.api.app import create_app
-from tests.fakes import FakeDevelopmentWorkflow, FakeStoryTracker, FakeStoryWorkflow, reviewed, waiting
+from tests.fakes import (
+    FakeDevelopmentWorkflow,
+    FakePlanningWorkflow,
+    FakeProductBacklog,
+    FakeStoryTracker,
+    FakeStoryWorkflow,
+    reviewed,
+    waiting,
+)
 
 MACHINE = "this-machine"
 GENERATE = {"instruction": "Write the stories", "context": "A course platform"}
@@ -34,7 +44,10 @@ def build_client(*steps, backlogs=None, machine=MACHINE, run_in_background=run_n
     workflow = FakeStoryWorkflow(steps)
     user_stories = UserStories(backlogs or MemoryBacklogRepository(), workflow, FakeStoryTracker(), machine, run_in_background)
     task_development = TaskDevelopment(MemoryTaskRepository(), FakeDevelopmentWorkflow(), machine, run_now)
-    return TestClient(create_app(task_development=task_development, user_stories=user_stories))
+    sprint_planning = SprintPlanning(MemorySprintRepository(), FakeProductBacklog(), FakePlanningWorkflow(), machine, run_now)
+    return TestClient(
+        create_app(task_development=task_development, user_stories=user_stories, sprint_planning=sprint_planning)
+    )
 
 
 def test_generate_answers_202_and_the_step_runs_in_the_background():

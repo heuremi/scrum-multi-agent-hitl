@@ -1,8 +1,19 @@
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
+from agent_flow.application.ports import StoryTrackerError
 from agent_flow.domain.backlog import BacklogExists, NoBacklog, NoRun, RunInProgress, StoryNotFound
 from agent_flow.domain.development import MachineBusy, NotOwner, WrongStatus
+from agent_flow.domain.planning import NotOwner as NotPlanningOwner
+from agent_flow.domain.planning import WrongStatus as WrongPlanningStatus
+from agent_flow.domain.sprint import (
+    EmptyBacklog,
+    NoPlanning,
+    NotPositive,
+    PartlyPublished,
+    PlanningInProgress,
+    SprintAlreadyPlanned,
+)
 from agent_flow.domain.story_run import NotRunOwner, StoriesAlreadySaved, WrongRunStatus
 from agent_flow.domain.task import InvalidIssueKeyError, NoDevelopment, TaskAlreadyDone, TaskInProgress
 
@@ -22,6 +33,15 @@ STATUS_CODES = {
     RunInProgress: 409,
     WrongRunStatus: 409,
     StoriesAlreadySaved: 409,
+    NoPlanning: 404,
+    NotPlanningOwner: 403,
+    NotPositive: 422,
+    SprintAlreadyPlanned: 409,
+    PlanningInProgress: 409,
+    PartlyPublished: 409,
+    EmptyBacklog: 409,
+    WrongPlanningStatus: 409,
+    StoryTrackerError: 502,
 }
 
 

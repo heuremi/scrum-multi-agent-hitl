@@ -2,6 +2,7 @@ from typing import Annotated
 
 from fastapi import Depends, Request
 
+from agent_flow.application.use_cases.sprint_planning import SprintPlanning
 from agent_flow.application.use_cases.task_development import TaskDevelopment
 from agent_flow.application.use_cases.user_stories import UserStories
 
@@ -18,3 +19,10 @@ def get_user_stories(request: Request) -> UserStories:
 
 
 UserStoriesDep = Annotated[UserStories, Depends(get_user_stories)]
+
+
+def get_sprint_planning(request: Request) -> SprintPlanning:
+    return request.app.state.sprint_planning
+
+
+SprintPlanningDep = Annotated[SprintPlanning, Depends(get_sprint_planning)]
