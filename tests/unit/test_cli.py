@@ -5,7 +5,7 @@ from agent_flow.domain.development import Development, Status
 from agent_flow.domain.outcomes import COMPLETED
 from agent_flow.domain.task import Task
 from agent_flow.infrastructure.task_repository.memory import MemoryTaskRepository
-from agent_flow.interfaces import cli
+from agent_flow.interfaces.cli import development as cli
 from tests.fakes import FakeDevelopmentWorkflow, finished, waiting
 
 MACHINE = "this-machine"

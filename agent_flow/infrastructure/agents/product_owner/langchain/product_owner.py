@@ -13,7 +13,13 @@ from langchain_core.language_models import BaseChatModel
 from agent_flow.application.ports import ProductOwner
 from agent_flow.infrastructure.agents.product_owner.langchain import prompts
 from agent_flow.infrastructure.agents.product_owner.langchain.context import PoContext
-from agent_flow.infrastructure.agents.product_owner.langchain.schemas import Analysis, DraftAnswer, Generation
+from agent_flow.infrastructure.agents.product_owner.langchain.schemas import (
+    Analysis,
+    CandidatesAnswer,
+    DraftAnswer,
+    Generation,
+    SprintGoalAnswer,
+)
 from agent_flow.infrastructure.agents.product_owner.langchain.tools import (
     list_approved_stories,
     list_sections,
@@ -28,6 +34,8 @@ TASKS = {
     "generate": (prompts.GENERATE_SYSTEM, CONTEXT_TOOLS, Generation),
     "refine": (prompts.REFINE_SYSTEM, ALL_TOOLS, DraftAnswer),
     "add_story": (prompts.ADD_STORY_SYSTEM, ALL_TOOLS, DraftAnswer),
+    "propose_goal": (prompts.PROPOSE_GOAL_SYSTEM, [], SprintGoalAnswer),
+    "propose_candidates": (prompts.PROPOSE_CANDIDATES_SYSTEM, [], CandidatesAnswer),
 }
 
 MAX_MODEL_CALLS = 10
@@ -59,6 +67,14 @@ class LangChainProductOwner(ProductOwner):
     def add_story(self, instruction, context, approved, request):
         message = prompts.add_story_message(instruction, request)
         return self._ask("add_story", message, PoContext(context, approved)).model_dump()
+
+    def propose_goal(self, backlog, capacity, previous, feedback):
+        message = prompts.propose_goal_message(backlog, capacity, previous, feedback)
+        return self._ask("propose_goal", message, PoContext("")).goal
+
+    def propose_candidates(self, backlog, goal, capacity, previous, feedback):
+        message = prompts.propose_candidates_message(backlog, goal, capacity, previous, feedback)
+        return self._ask("propose_candidates", message, PoContext("")).candidates
 
     def _build_agent(self, model, system_prompt, tools, schema):
         return create_agent(

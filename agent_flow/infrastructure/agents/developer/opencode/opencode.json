@@ -69,6 +69,19 @@
         { "action": "shell", "resource": "git branch* --force*", "effect": "deny" }
       ]
     },
+    "planning": {
+      "description": "Estimates stories and breaks them into tasks by reading the code, without changing or running anything",
+      "mode": "primary",
+      "permissions": [
+        { "action": "edit", "resource": "*", "effect": "deny" },
+        { "action": "external_directory", "resource": "*", "effect": "deny" },
+        { "action": "websearch", "resource": "*", "effect": "deny" },
+        { "action": "webfetch", "resource": "*", "effect": "deny" },
+        { "action": "question", "resource": "*", "effect": "deny" },
+        { "action": "subagent", "resource": "*", "effect": "deny" },
+        { "action": "shell", "resource": "*", "effect": "deny" }
+      ]
+    },
     "build": {
       "permissions": [
         { "action": "shell", "resource": "git add *", "effect": "allow" },
