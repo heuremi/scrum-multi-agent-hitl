@@ -10,36 +10,40 @@ START → prepare_repo ──repo listo y confirmado──→ development → EN
                      └─no se logró──→ END
 ```
 
+Antes de desarrollar, la ceremonia de **sprint planning** arma el sprint: el Product Owner propone el objetivo y después las historias que lo sirven, y el Developer las estima, elige las que caben y las descompone en subtareas medibles (ver [Sprint planning](#sprint-planning)).
+
 ## Estructura
 
 Clean Architecture: las dependencias apuntan hacia adentro (`interfaces` e `infrastructure` → `application` → `domain`). `main.py` es el único que crea las piezas concretas y lee la configuración.
 
 ```
-main.py                            # punto de entrada: python main.py cli|api
+main.py                            # punto de entrada: python main.py cli|api|planning
 agent_flow/
 ├── config.py                      # lee .env; solo lo importan los puntos de entrada
-├── domain/                        # entidades y reglas puras (Task y Development, Backlog y StoryRun, historias), tipos de registros; sin frameworks
+├── domain/                        # entidades y reglas puras (Task y Development, Backlog y StoryRun, historias, Sprint y Planning), tipos de registros; sin frameworks
 ├── application/
-│   ├── ports.py                   # interfaces (Protocol): TaskRepository, DevelopmentWorkflow, BacklogRepository, StoryWorkflow, Developer, ProductOwner, ChatModel, StoryTracker, Workdir
-│   └── use_cases/                 # desarrollo de tareas (TaskDevelopment), historias de usuario (UserStories), clasificar la respuesta del humano
+│   ├── ports.py                   # interfaces (Protocol): TaskRepository, DevelopmentWorkflow, BacklogRepository, StoryWorkflow, SprintRepository, PlanningWorkflow, Developer, ProductOwner, ChatModel, StoryTracker, Workdir
+│   └── use_cases/                 # desarrollo de tareas (TaskDevelopment), historias de usuario (UserStories), sprint planning (SprintPlanning), clasificar la respuesta del humano
 ├── infrastructure/                # implementaciones: <rol>/<tecnología>
-│   ├── orchestration/langgraph/   # ceremonias, workflows (subgrafos), adaptadores de desarrollo e historias, checkpointer: único lugar con LangGraph
+│   ├── orchestration/langgraph/   # ceremonias, workflows (subgrafos), adaptadores de desarrollo, historias y planning, checkpointer: único lugar con LangGraph
 │   ├── agents/                    # roles del equipo Scrum que cumple la IA
 │   │   ├── developer/opencode/    # OpenCodeDeveloper
 │   │   └── product_owner/langchain/ # LangChainProductOwner: agente con tools de solo lectura, schemas y prompts (INVEST/ISO)
 │   ├── chat_model/openrouter.py   # build_openrouter_model (ChatOpenAI) y OpenRouterChatModel
 │   ├── story_tracker/mock_jira.py # MockJiraStoryTracker
 │   ├── backlog_repository/        # backlogs de historias y sus ejecuciones: memory.py y postgres.py
+│   ├── sprint_repository/         # sprints y sus plannings: memory.py y postgres.py
 │   ├── task_repository/           # desarrollos de cada tarea: memory.py y postgres.py
 │   ├── workdir/git.py             # GitWorkdir: la carpeta de trabajo
 │   └── platform/                  # código técnico compartido (git, procesos, id de la máquina)
 └── interfaces/
-    ├── cli.py
+    ├── cli.py                     # desarrollo de tareas
+    ├── planning_cli.py            # sprint planning
     └── api/                       # FastAPI: desarrollo de tareas (/api/tasks); /api/project responde 501
 tests/                             # unit/ (dominio y workflows con fakes) e integration/ (API)
 ```
 
-- **Ceremonia** (`orchestration/langgraph/ceremonies/`): grafo principal de una sesión. Hoy existe la de implementación, que une los workflows `repo_preparation` y `development`.
+- **Ceremonia** (`orchestration/langgraph/ceremonies/`): grafo principal de una sesión. La de implementación une los workflows `repo_preparation` y `development`; el sprint planning es un solo grafo (`workflows/planning/`).
 - **Workflow**: subgrafo con su propio estado. Sus nodos reciben las dependencias desde afuera y sus rutas aplican reglas del dominio. No conoce a los otros workflows.
 - **Puerto**: lo que la aplicación necesita del exterior. Cambiar OpenCode, el LLM o Jira es agregar otra implementación y cambiar una línea de `main.py`.
 
@@ -51,12 +55,32 @@ El workflow de Development guarda en la sesión una lista `records` con lo que p
 
 - **`agent_run`**: cada ejecución del Developer (`plan`, `code`, `commit`) con su hora de inicio, duración, modelo, si terminó bien y los tokens que informa OpenCode: entrada, salida, razonamiento y leídos de caché. OpenCode cuenta aparte los leídos de caché, así que `input_tokens` no los incluye.
 - **`human_review`**: cada revisión humana del plan o del código, con la hora de la respuesta, si se aprobó y el feedback.
+- **`agent_proposal`** (sprint planning): cada propuesta de un agente en cada ronda: el objetivo o las candidatas del PO, los puntos y la selección del Developer, o las subtareas de una historia. Incluye los problemas que encontraron las reglas. Comparar la primera propuesta con la aprobada muestra cuánto corrigió el humano.
 
 Cuando el workflow termina, sus registros pasan a `ImplementationState["records"]` marcados con `workflow`. Con Postgres quedan guardados junto a la sesión.
 
-Para ver los registros del último desarrollo terminado de una tarea: `python main.py cli --metrics <key>`. Con `CHECKPOINT_BACKEND=memory` los desarrollos se pierden al cerrar el programa, así que los anteriores solo se pueden consultar con Postgres.
+Para ver los registros del último desarrollo terminado de una tarea: `python main.py cli --metrics <key>`; los del último planning terminado de un sprint: `python main.py planning --metrics [SPRINT]` (sin número, el sprint actual). Con `CHECKPOINT_BACKEND=memory` los desarrollos se pierden al cerrar el programa, así que los anteriores solo se pueden consultar con Postgres.
 
 Para registrar algo nuevo, su tipo se define en `agent_flow/domain/records.py` y el nodo donde ocurre lo devuelve en `records`. Los campos nuevos de un registro existente van como opcionales (`NotRequired`), para que los registros antiguos sigan siendo válidos.
+
+## Sprint planning
+
+Una sesión por sprint, conducida por una persona en su máquina (el Developer usa la carpeta de trabajo de esa máquina). Sigue el orden de la Scrum Guide:
+
+```
+1. PO: objetivo del sprint                                     → reglas → humano
+2. PO: historias candidatas que sirven al objetivo             → reglas → humano
+3. Developer: story points de las candidatas + selección       → reglas → humano
+4. Developer: subtareas de cada historia elegida, en horas     → reglas → humano
+5. Publicar en el tracker
+```
+
+- **Reglas** (`domain/sprint_plan.py`): el código las revisa antes de mostrarle la propuesta al humano. La suma de puntos elegidos no supera la capacidad, y cada subtarea dura más de 0 y hasta 8 horas (un día de trabajo) y tiene criterios de aceptación. Si una regla falla, la propuesta vuelve al agente con los problemas. Cada paso tiene `PLANNING_MAX_ITERATIONS` intentos (`config.py`).
+- **Agentes**: el PO es el agente de LangChain (tareas `propose_goal` y `propose_candidates`, sin tools: el backlog va en el mensaje). El objetivo aprobado queda fijo; si al ver las historias resulta que no sirve, se abandona el planning y se empieza otro. El Developer usa el agente `planning` de OpenCode, que lee el código pero no puede editar ni ejecutar nada, y responde con un bloque JSON. Si una historia no tiene story points, los estima el Developer; si ya los tiene, se respetan salvo que el humano pida cambiarlos.
+- **Publicar**: crea el sprint sin iniciarlo, con fechas desde ese día. Mueve las historias elegidas, escribe sus story points y crea las subtareas con su estimación en horas. Cada clave se guarda apenas el tracker la devuelve: si algo falla, la sesión queda detenida y `retry` sigue donde quedó, sin repetir lo que ya quedó guardado. Límite: si el tracker crea algo pero su respuesta no llega (por ejemplo, por un timeout), el reintento lo crea de nuevo.
+- **Tracker**: por ahora, la mock de Jira. El planning lee el backlog de `sandbox/mock_jira.json`, el mismo archivo donde el flujo del PO guarda las historias aprobadas, y deja ahí las historias del sprint y sus subtareas; los sprints van en `sandbox/mock_jira_sprints.json`.
+- **Qué se guarda**: el tracker tiene los datos del sprint (fechas, objetivo, responsables). La base guarda solo los enlaces: el id del sprint, las claves de las subtareas de cada historia y las sesiones de planning. Cada subtarea es la tarea que después desarrolla la ceremonia de implementación.
+- **Reglas de las sesiones**: hay un planning abierto a la vez. Uno completado cierra el sprint, y el siguiente planning es para el sprint siguiente. Si termina mal o se abandona, se puede empezar otro para el mismo sprint. Una vez que la publicación empezó, el planning ya no se puede abandonar: solo reintentar hasta terminar de publicar.
 
 ## Configuración
 
@@ -137,7 +161,7 @@ Por defecto las sesiones se guardan en memoria y se pierden al cerrar el program
    POSTGRES_URI=postgresql://agent_flow:agent_flow@127.0.0.1:5432/agent_flow
    ```
 
-Las tablas se crean solas al iniciar el programa. Los datos quedan en un volumen de Docker: `docker compose down` los mantiene y `docker compose down -v` los borra.
+Las tablas se crean solas al iniciar el programa. El sprint planning usa tres: `sprints` (número e id en el tracker), `sprint_tasks` (cada subtarea con su historia y su sprint, para unirla con `developments` por la clave) y `plannings` (las sesiones). Los datos quedan en un volumen de Docker: `docker compose down` los mantiene y `docker compose down -v` los borra.
 
 Una sesión solo se puede retomar en la misma máquina, porque la sesión de OpenCode y la carpeta de trabajo son locales.
 
@@ -158,6 +182,9 @@ python main.py cli <key>             # empieza la tarea, o la sigue si tiene un 
 python main.py cli --metrics <key>   # ver los registros del último desarrollo terminado
 python main.py cli --abandon <key>   # cerrar el desarrollo abierto sin terminarlo
 python main.py api                   # API en http://127.0.0.1:8000 (documentación en /docs)
+python main.py planning --capacity 20 --weeks 2   # empieza el sprint planning, o sigue el abierto en esta máquina
+python main.py planning --metrics [SPRINT]   # ver los registros del último planning terminado del sprint (por defecto, el actual)
+python main.py planning --abandon   # cerrar el planning abierto sin terminarlo
 ```
 
 

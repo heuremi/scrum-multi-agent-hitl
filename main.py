@@ -13,32 +13,50 @@ from agent_flow.config import (
     JIRA_EMAIL,
     OPENCODE_MODEL,
     OPENROUTER_API_KEY,
+    PLANNING_MAX_ITERATIONS,
+    PO_MOCK_JIRA_PATH,
+    PO_MODEL,
     POSTGRES_URI,
     REPO_PREPARATION_MAX_ITERATIONS,
     WORKDIR,
 )
+from agent_flow.application.use_cases.sprint_planning import SprintPlanning
 from agent_flow.application.use_cases.task_development import TaskDevelopment
 from agent_flow.infrastructure.agents.developer.opencode.developer import OpenCodeDeveloper
-from agent_flow.infrastructure.chat_model.openrouter import OpenRouterChatModel
+from agent_flow.infrastructure.agents.product_owner.langchain.product_owner import LangChainProductOwner
+from agent_flow.infrastructure.chat_model.openrouter import OpenRouterChatModel, build_openrouter_model
 from agent_flow.infrastructure.orchestration.langgraph.ceremonies.implementation import build_implementation_graph
 from agent_flow.infrastructure.orchestration.langgraph.checkpointer import open_checkpointer
 from agent_flow.infrastructure.orchestration.langgraph.development_workflow import LangGraphDevelopmentWorkflow
+from agent_flow.infrastructure.orchestration.langgraph.planning_workflow import LangGraphPlanningWorkflow
 from agent_flow.infrastructure.orchestration.langgraph.workflows.development import build_development_graph
+from agent_flow.infrastructure.orchestration.langgraph.workflows.planning import build_planning_graph
 from agent_flow.infrastructure.orchestration.langgraph.workflows.repo_preparation import build_repo_preparation_graph
 from agent_flow.infrastructure.platform.machine_id import machine_id
+from agent_flow.infrastructure.sprint_repository.memory import MemorySprintRepository
+from agent_flow.infrastructure.sprint_repository.postgres import PostgresSprintRepository
+from agent_flow.infrastructure.story_tracker.mock_jira import MockJiraStoryTracker
 from agent_flow.infrastructure.task_repository.memory import MemoryTaskRepository
 from agent_flow.infrastructure.task_repository.postgres import PostgresTaskRepository
 from agent_flow.infrastructure.workdir.git import GitWorkdir
-from agent_flow.interfaces import cli
+from agent_flow.interfaces import cli, planning_cli
 from agent_flow.interfaces.api.app import create_app
 
 API_HOST = "127.0.0.1"
 API_PORT = 8000
 
 
+def build_developer():
+    return OpenCodeDeveloper(WORKDIR, model=OPENCODE_MODEL, jira_email=JIRA_EMAIL, jira_api_token=JIRA_API_TOKEN)
+
+
+def build_classifier():
+    return OpenRouterChatModel(CLASSIFIER_MODEL, api_key=OPENROUTER_API_KEY)
+
+
 def build_graph(checkpointer, workdir):
-    developer = OpenCodeDeveloper(WORKDIR, model=OPENCODE_MODEL, jira_email=JIRA_EMAIL, jira_api_token=JIRA_API_TOKEN)
-    classifier = OpenRouterChatModel(CLASSIFIER_MODEL, api_key=OPENROUTER_API_KEY)
+    developer = build_developer()
+    classifier = build_classifier()
     return build_implementation_graph(
         repo_preparation_graph=build_repo_preparation_graph(
             developer, classifier, workdir, REPO_PREPARATION_MAX_ITERATIONS
@@ -56,6 +74,14 @@ def open_task_repository():
     return MemoryTaskRepository()
 
 
+def open_sprint_repository():
+    if CHECKPOINT_BACKEND == "postgres":
+        sprints = PostgresSprintRepository(POSTGRES_URI)
+        sprints.setup()
+        return sprints
+    return MemorySprintRepository()
+
+
 def run_in_thread(job):
     """Daemon thread: closing the program cuts the step, and the next start marks it as stopped."""
     threading.Thread(target=job, daemon=True).start()
@@ -71,6 +97,17 @@ def build_task_development(graph, run_in_background):
     return task_development
 
 
+def build_sprint_planning(checkpointer):
+    product_owner = LangChainProductOwner(build_openrouter_model(PO_MODEL, api_key=OPENROUTER_API_KEY))
+    graph = build_planning_graph(
+        product_owner, build_developer(), build_classifier(), PLANNING_MAX_ITERATIONS, checkpointer=checkpointer
+    )
+    workflow = LangGraphPlanningWorkflow(graph)
+    sprint_planning = SprintPlanning(open_sprint_repository(), MockJiraStoryTracker(PO_MOCK_JIRA_PATH), workflow, machine_id(), run_now)
+    sprint_planning.recover()
+    return sprint_planning
+
+
 def check_config(workdir):
     if not WORKDIR:
         sys.exit("WORKDIR is not set in .env.")
@@ -82,7 +119,11 @@ def check_config(workdir):
 
 def parse_args(argv=None):
     parser = argparse.ArgumentParser(description="Scrum multi-agent.")
-    parser.add_argument("mode", choices=["cli", "api"], help="cli: run in the terminal; api: start the HTTP server")
+    parser.add_argument(
+        "mode",
+        choices=["cli", "api", "planning"],
+        help="cli: develop a task in the terminal; api: start the HTTP server; planning: plan the next sprint in the terminal",
+    )
     parser.add_argument("options", nargs=argparse.REMAINDER, help="options of the chosen mode (see: main.py cli --help)")
     return parser.parse_args(argv)
 
@@ -94,6 +135,9 @@ def main(argv=None):
 
     try:
         with open_checkpointer(CHECKPOINT_BACKEND, POSTGRES_URI) as checkpointer:
+            if args.mode == "planning":
+                planning_cli.run(build_sprint_planning(checkpointer), args.options)
+                return
             graph = build_graph(checkpointer, workdir)
             if args.mode == "api":
                 uvicorn.run(create_app(task_development=build_task_development(graph, run_in_thread)), host=API_HOST, port=API_PORT)

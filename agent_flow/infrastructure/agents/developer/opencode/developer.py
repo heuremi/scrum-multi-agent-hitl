@@ -12,6 +12,7 @@ PREPARE_REPO_TIMEOUT = 300
 PLAN_TIMEOUT = 600
 CODE_TIMEOUT = 600
 COMMIT_TIMEOUT = 300
+PLANNING_TIMEOUT = 600
 
 
 def jira_mcp_env(email, api_token):
@@ -44,3 +45,11 @@ class OpenCodeDeveloper(Developer):
             return AgentResult(success=False, output=output, session=session, model=self.runner.model)
         message = prompts.commit_message()
         return self.runner.run("build", message, COMMIT_TIMEOUT, session)
+
+    def estimate(self, goal, candidates, capacity, feedback="", session=None):
+        message = prompts.estimate_message(goal, candidates, capacity, feedback)
+        return self.runner.run("planning", message, PLANNING_TIMEOUT, session)
+
+    def break_down(self, story, story_points, feedback="", session=None):
+        message = prompts.break_down_message(story, story_points, feedback)
+        return self.runner.run("planning", message, PLANNING_TIMEOUT, session)

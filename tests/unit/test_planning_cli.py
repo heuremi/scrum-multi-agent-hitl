@@ -1,0 +1,117 @@
+import pytest
+
+from agent_flow.application.use_cases.sprint_planning import SprintPlanning
+from agent_flow.domain.development import Status
+from agent_flow.domain.outcomes import COMPLETED
+from agent_flow.infrastructure.sprint_repository.memory import MemorySprintRepository
+from agent_flow.interfaces import planning_cli
+from tests.fakes import FakePlanningWorkflow, FakeStoryTracker, finished, waiting
+
+MACHINE = "this-machine"
+BACKLOG = [{"key": "SCRUM-1", "summary": "Log in", "description": "", "story_points": None}]
+PLAN = {
+    "goal": "Users can log in.",
+    "stories": [
+        {
+            "key": "SCRUM-1",
+            "story_points": 3,
+            "tasks": [{"summary": "Form", "description": "", "acceptance_criteria": ["Shows fields"], "hours": 4}],
+        }
+    ],
+}
+
+
+def run_now(job):
+    job()
+
+
+def build(*results, tracker=None, sprints=None):
+    workflow = FakePlanningWorkflow(results, plan=PLAN, records=[{"kind": "agent_proposal", "at": "now", "step": "goal"}])
+    service = SprintPlanning(sprints or MemorySprintRepository(), tracker or FakeStoryTracker(BACKLOG), workflow, MACHINE, run_now)
+    return service, workflow
+
+
+@pytest.fixture
+def replies(monkeypatch):
+    """What the human types, in order."""
+    typed = []
+    monkeypatch.setattr("builtins.input", lambda prompt="": typed.pop(0))
+    return typed
+
+
+def test_plans_a_sprint_until_it_is_published(replies, capsys):
+    service, workflow = build(waiting("Is the goal OK?"), waiting("Are the tasks OK?"), finished(COMPLETED, "Approved."))
+    replies.extend(["yes", "yes"])
+
+    planning_cli.run(service, ["--capacity", "20", "--weeks", "2"])
+
+    out = capsys.readouterr().out
+    assert "Is the goal OK?" in out and "Are the tasks OK?" in out
+    assert "Outcome: completed" in out
+    assert "Published as sprint sprint-1 (stories: 1, tasks: 1)." in out
+    assert "SCRUM-1: TASK-1" in out
+    assert workflow.calls[0][3] == 20
+
+
+def test_starting_needs_the_capacity_and_the_weeks(capsys):
+    service, workflow = build()
+
+    planning_cli.run(service, ["--capacity", "20"])
+
+    assert "give --capacity and --weeks" in capsys.readouterr().out
+    assert workflow.calls == []
+
+
+def test_continues_the_open_planning_of_this_machine(replies, capsys):
+    sprints = MemorySprintRepository()
+    first, _ = build(waiting("Is the goal OK?"), sprints=sprints)
+    first.start(capacity=20, weeks=2)
+    service, workflow = build(finished(COMPLETED, "Approved."), sprints=sprints)
+    replies.append("yes")
+
+    planning_cli.run(service, [])
+
+    out = capsys.readouterr().out
+    assert "Continuing the planning of sprint 1" in out
+    assert workflow.calls[0][0] == "answer"
+
+
+def test_shows_rule_errors_instead_of_failing(capsys):
+    service, _ = build(tracker=FakeStoryTracker([]))
+
+    planning_cli.run(service, ["--capacity", "20", "--weeks", "2"])
+
+    assert "The product backlog has no stories to plan" in capsys.readouterr().out
+
+
+def test_abandons_the_open_planning(capsys):
+    service, _ = build(waiting())
+    service.start(capacity=20, weeks=2)
+
+    planning_cli.run(service, ["--abandon"])
+
+    assert "The planning of sprint 1 was abandoned." in capsys.readouterr().out
+    assert service.current().status == Status.ABANDONED
+
+
+def test_shows_the_records_of_an_earlier_sprint(capsys):
+    service, _ = build(finished(COMPLETED, "Approved."), waiting())
+    service.start(capacity=20, weeks=2)
+    service.start(capacity=20, weeks=2)
+
+    planning_cli.run(service, ["--metrics", "1"])
+
+    out = capsys.readouterr().out
+    assert "Sprint: 1" in out
+    assert "1. agent_proposal · now" in out
+
+
+def test_shows_the_records_of_a_finished_planning(capsys):
+    service, _ = build(finished(COMPLETED, "Approved."))
+    service.start(capacity=20, weeks=2)
+
+    planning_cli.run(service, ["--metrics"])
+
+    out = capsys.readouterr().out
+    assert "Sprint: 1" in out
+    assert "1. agent_proposal · now" in out

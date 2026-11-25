@@ -3,9 +3,11 @@ from agent_flow.application.ports import (
     Developer,
     DevelopmentWorkflow,
     Finished,
+    PlanningWorkflow,
     ProductOwner,
     StoriesReviewed,
     StoryTracker,
+    StoryTrackerError,
     StoryWorkflow,
     WaitingForAnswer,
     Workdir,
@@ -14,9 +16,13 @@ from agent_flow.domain.agent_run import AgentResult
 
 
 class FakeDeveloper(Developer):
-    def __init__(self, fail_once=None):
+    """estimates and breakdowns are the scripted outputs of estimate and break_down, used in order."""
+
+    def __init__(self, fail_once=None, estimates=(), breakdowns=()):
         self.calls = []
         self.fail_once = fail_once  # name of a method that raises the first time it is called
+        self.estimates = list(estimates)
+        self.breakdowns = list(breakdowns)
 
     def _result(self, output):
         return AgentResult(success=True, output=output, session="developer-session", model="fake-model")
@@ -43,6 +49,18 @@ class FakeDeveloper(Developer):
         self.calls.append(("commit",))
         return self._result("Committed.")
 
+    def estimate(self, goal, candidates, capacity, feedback="", session=None):
+        self.calls.append(("estimate", goal, [item["key"] for item in candidates], capacity, feedback, session))
+        return self._scripted(self.estimates.pop(0))
+
+    def break_down(self, story, story_points, feedback="", session=None):
+        self.calls.append(("break_down", story["key"], story_points, feedback, session))
+        return self._scripted(self.breakdowns.pop(0))
+
+    def _scripted(self, output):
+        """An AgentResult is returned as it is; a string is a successful output."""
+        return output if isinstance(output, AgentResult) else self._result(output)
+
 
 class FakeChatModel(ChatModel):
     """Returns the scripted answers in order, then the default answer."""
@@ -62,13 +80,15 @@ class FakeChatModel(ChatModel):
 
 
 class FakeProductOwner(ProductOwner):
-    """Returns the scripted questions and drafts; refined and added drafts are used in order."""
+    """Returns the scripted answers; refined and added drafts, goals and candidate lists are used in order."""
 
-    def __init__(self, questions=(), stories=(), refined=(), added=()):
+    def __init__(self, questions=(), stories=(), refined=(), added=(), goals=(), candidates=()):
         self.questions = list(questions)
         self.stories = list(stories)
         self.refined = list(refined)
         self.added = list(added)
+        self.goals = list(goals)
+        self.candidate_lists = list(candidates)
         self.calls = []
 
     def analyze_context(self, instruction, context):
@@ -88,18 +108,64 @@ class FakeProductOwner(ProductOwner):
         self.calls.append(("add_story", request))
         return self.added.pop(0)
 
+    def propose_goal(self, backlog, capacity, previous, feedback):
+        self.calls.append(("propose_goal", capacity, previous, feedback))
+        return self.goals.pop(0)
+
+    def propose_candidates(self, backlog, goal, capacity, previous, feedback):
+        self.calls.append(("propose_candidates", goal, previous, feedback))
+        return self.candidate_lists.pop(0)
+
 
 class FakeStoryTracker(StoryTracker):
-    def __init__(self):
-        self.stories = []
-        self.updates = []
+    """Keeps everything in lists; fail_at=(method, n) makes the n-th call of that method raise."""
+
+    def __init__(self, backlog=(), fail_at=None):
+        self.items = list(backlog)
+        self.stories = []  # (summary, description)
+        self.updates = []  # (key, summary, description)
+        self.sprints = []  # (name, goal, start, end)
+        self.moved = []  # (sprint id, story keys)
+        self.points = {}  # story key -> points
+        self.tasks = []  # (story key, task summary)
+        self.fail_at = fail_at
+        self.counts = {}
+
+    def _count(self, method):
+        self.counts[method] = self.counts.get(method, 0) + 1
+        if self.fail_at == (method, self.counts[method]):
+            raise StoryTrackerError(f"{method} failed")
 
     def create_story(self, summary, description):
+        self._count("create_story")
         self.stories.append((summary, description))
         return f"FAKE-{len(self.stories)}"
 
     def update_story(self, key, summary, description):
+        self._count("update_story")
         self.updates.append((key, summary, description))
+
+    def backlog(self):
+        self._count("backlog")
+        return list(self.items)
+
+    def create_sprint(self, name, goal, start, end):
+        self._count("create_sprint")
+        self.sprints.append((name, goal, start, end))
+        return f"sprint-{len(self.sprints)}"
+
+    def move_to_sprint(self, sprint_id, story_keys):
+        self._count("move_to_sprint")
+        self.moved.append((sprint_id, list(story_keys)))
+
+    def set_story_points(self, story_key, points):
+        self._count("set_story_points")
+        self.points[story_key] = points
+
+    def create_task(self, story_key, task):
+        self._count("create_task")
+        self.tasks.append((story_key, task["summary"]))
+        return f"TASK-{len(self.tasks)}"
 
 
 class FakeWorkdir(Workdir):
@@ -157,6 +223,42 @@ class FakeDevelopmentWorkflow(DevelopmentWorkflow):
     def records(self, development_id):
         self.calls.append(("records", development_id))
         return self.recorded
+
+
+class FakePlanningWorkflow(PlanningWorkflow):
+    """Returns the scripted step results in order; a scripted exception is raised instead."""
+
+    def __init__(self, results=(), plan=None, records=()):
+        self.results = list(results)
+        self.plan = plan
+        self.recorded = list(records)
+        self.calls = []
+
+    def _next(self):
+        result = self.results.pop(0)
+        if isinstance(result, Exception):
+            raise result
+        return result
+
+    def start(self, planning_id, backlog, capacity):
+        self.calls.append(("start", planning_id, [item["key"] for item in backlog], capacity))
+        return self._next()
+
+    def answer(self, planning_id, answer):
+        self.calls.append(("answer", planning_id, answer))
+        return self._next()
+
+    def retry(self, planning_id):
+        self.calls.append(("retry", planning_id))
+        return self._next()
+
+    def records(self, planning_id):
+        self.calls.append(("records", planning_id))
+        return self.recorded
+
+    def sprint_plan(self, planning_id):
+        self.calls.append(("sprint_plan", planning_id))
+        return self.plan
 
 
 class FakeStoryWorkflow(StoryWorkflow):

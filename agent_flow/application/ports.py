@@ -1,11 +1,15 @@
 from abc import abstractmethod
 from dataclasses import dataclass
+from datetime import date
 from typing import Protocol
 
 from agent_flow.domain.agent_run import AgentResult
 from agent_flow.domain.backlog import Backlog
 from agent_flow.domain.development import Development
+from agent_flow.domain.planning import Planning
 from agent_flow.domain.records import Record
+from agent_flow.domain.sprint import Sprint
+from agent_flow.domain.sprint_plan import BacklogItem, SprintPlan, TaskDraft
 from agent_flow.domain.story import StoryDraft, UserStory
 from agent_flow.domain.task import Task
 
@@ -13,6 +17,10 @@ from agent_flow.domain.task import Task
 class ChatModel(Protocol):
     @abstractmethod
     def ask(self, system: str, user: str) -> str: ...
+
+
+class StoryTrackerError(Exception):
+    """The story tracker could not do what was asked."""
 
 
 class StoryTracker(Protocol):
@@ -23,6 +31,27 @@ class StoryTracker(Protocol):
 
     @abstractmethod
     def update_story(self, key: str, summary: str, description: str) -> None: ...
+
+    @abstractmethod
+    def backlog(self) -> list[BacklogItem]:
+        """The stories of the product backlog, in its order."""
+        ...
+
+    @abstractmethod
+    def create_sprint(self, name: str, goal: str, start: date, end: date) -> str:
+        """Create the sprint without starting it, and return its id."""
+        ...
+
+    @abstractmethod
+    def move_to_sprint(self, sprint_id: str, story_keys: list[str]) -> None: ...
+
+    @abstractmethod
+    def set_story_points(self, story_key: str, points: float) -> None: ...
+
+    @abstractmethod
+    def create_task(self, story_key: str, task: TaskDraft) -> str:
+        """Create the task under its story and return the task's issue key."""
+        ...
 
 
 class BacklogRepository(Protocol):
@@ -48,6 +77,20 @@ class Developer(Protocol):
     @abstractmethod
     def commit(self, session: str | None = None) -> AgentResult: ...
 
+    @abstractmethod
+    def estimate(
+        self, goal: str, candidates: list[BacklogItem], capacity: int, feedback: str = "", session: str | None = None
+    ) -> AgentResult:
+        """Give story points to the candidates and select the ones that fit; the output ends with a Selection as JSON."""
+        ...
+
+    @abstractmethod
+    def break_down(
+        self, story: BacklogItem, story_points: float, feedback: str = "", session: str | None = None
+    ) -> AgentResult:
+        """Break the story into tasks; the output ends with {"tasks": [TaskDraft, ...]} as JSON."""
+        ...
+
 
 class ProductOwner(Protocol):
     @abstractmethod
@@ -71,6 +114,18 @@ class ProductOwner(Protocol):
 
     @abstractmethod
     def add_story(self, instruction: str, context: str, approved: list[UserStory], request: str) -> StoryDraft: ...
+
+    @abstractmethod
+    def propose_goal(self, backlog: list[BacklogItem], capacity: int, previous: str | None, feedback: str) -> str:
+        """The sprint goal; previous and feedback are set when it proposes again."""
+        ...
+
+    @abstractmethod
+    def propose_candidates(
+        self, backlog: list[BacklogItem], goal: str, capacity: int, previous: list[str] | None, feedback: str
+    ) -> list[str]:
+        """The keys of the backlog stories that serve the approved goal."""
+        ...
 
 
 class Workdir(Protocol):
@@ -125,7 +180,7 @@ class Finished:
     summary: str
 
 
-# How a step of a development ends.
+# How a step of a development or a planning ends.
 StepResult = WaitingForAnswer | Finished
 
 
@@ -145,6 +200,47 @@ class DevelopmentWorkflow(Protocol):
 
     @abstractmethod
     def records(self, development_id: str) -> list[Record]: ...
+
+
+class SprintRepository(Protocol):
+    @abstractmethod
+    def current(self) -> Sprint | None:
+        """The sprint with the highest number, or None before the first planning."""
+        ...
+
+    @abstractmethod
+    def get(self, number: int) -> Sprint | None: ...
+
+    @abstractmethod
+    def save(self, sprint: Sprint) -> None:
+        """Raise PlanningInProgress or SprintAlreadyPlanned if another planning got there first."""
+        ...
+
+    @abstractmethod
+    def open_planning_on(self, machine: str) -> Planning | None: ...
+
+
+class PlanningWorkflow(Protocol):
+    """Runs the steps of a sprint planning; each call returns when the step ends."""
+
+    @abstractmethod
+    def start(self, planning_id: str, backlog: list[BacklogItem], capacity: int) -> StepResult: ...
+
+    @abstractmethod
+    def answer(self, planning_id: str, answer: str) -> StepResult: ...
+
+    @abstractmethod
+    def retry(self, planning_id: str) -> StepResult:
+        """Repeat the step that was cut."""
+        ...
+
+    @abstractmethod
+    def records(self, planning_id: str) -> list[Record]: ...
+
+    @abstractmethod
+    def sprint_plan(self, planning_id: str) -> SprintPlan:
+        """The plan approved in a planning that finished as completed."""
+        ...
 
 
 @dataclass
