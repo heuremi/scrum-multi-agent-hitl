@@ -249,11 +249,11 @@ El Product Owner es `LangChainProductOwner`, un agente de LangChain (`create_age
 | `POST /api/sprint/planning` | Empieza el planning del sprint actual, o del siguiente si ya está planificado: `{"capacity": 20, "weeks": 2}` (202) |
 | `GET /api/sprint/planning` | Estado, pregunta pendiente y resultado del planning actual |
 | `POST /api/sprint/planning/answer` | Responde la pregunta: `{"answer": "..."}` (202) |
-| `POST /api/sprint/planning/retry` | Repite el paso que se cortó, o termina de publicar (202) |
+| `POST /api/sprint/planning/retry` | Repite el paso que se cortó (202) |
 | `POST /api/sprint/planning/abandon` | Cierra el planning sin terminarlo |
 | `GET /api/sprint/planning/records?sprint=N` | Registros del último planning terminado del sprint (sin `sprint`, el actual) |
 
-Siguen las reglas de las sesiones de [Sprint planning](#sprint-planning): un planning abierto a la vez, y solo la máquina que lo empezó puede responderlo, repetirlo o cerrarlo (`mine`). Cada paso corre en segundo plano: se consulta con `GET /api/sprint/planning` hasta que deje de estar `running`. Después de aprobar las subtareas, el planning sigue `running` mientras publica en el tracker. Si el tracker falla a mitad, queda `stopped`, ya no se puede cerrar (409) y `retry` termina de publicar. Si falla al empezar, cuando se lee el backlog, la respuesta es 502.
+Siguen las reglas de las sesiones de [Sprint planning](#sprint-planning): un planning abierto a la vez, y solo la máquina que lo empezó puede responderlo, repetirlo o cerrarlo (`mine`). Cada paso corre en segundo plano: se consulta con `GET /api/sprint/planning` hasta que deje de estar `running`. Después de aprobar las subtareas, el planning sigue `running` mientras el Developer publica el sprint en Jira; recién cuando termina como `completed`, `GET /api/sprint` muestra el id del sprint y las subtareas de cada historia. Si Jira falla al empezar, cuando se lee el backlog, la respuesta es 502. Pasa lo mismo si faltan las variables de Jira en `.env`: la API arranca igual, para que las demás rutas funcionen.
 
 ### Tests y reglas de capas
 

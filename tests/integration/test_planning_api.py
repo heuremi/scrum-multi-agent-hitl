@@ -1,9 +1,11 @@
 import pytest
 from fastapi.testclient import TestClient
 
+from agent_flow.application.ports import ProductBacklog, PublishedSprint, StoryTrackerError
 from agent_flow.application.use_cases.sprint_planning import SprintPlanning
 from agent_flow.application.use_cases.task_development import TaskDevelopment
 from agent_flow.application.use_cases.user_stories import UserStories
+from agent_flow.domain.outcomes import PLANNING_LIMIT_REACHED
 from agent_flow.infrastructure.backlog_repository.memory import MemoryBacklogRepository
 from agent_flow.infrastructure.sprint_repository.memory import MemorySprintRepository
 from agent_flow.infrastructure.task_repository.memory import MemoryTaskRepository
@@ -11,6 +13,7 @@ from agent_flow.interfaces.api.app import create_app
 from tests.fakes import (
     FakeDevelopmentWorkflow,
     FakePlanningWorkflow,
+    FakeProductBacklog,
     FakeStoryTracker,
     FakeStoryWorkflow,
     finished,
@@ -24,30 +27,22 @@ BACKLOG = [
     {"key": "SCRUM-2", "summary": "Log out", "description": "", "story_points": None},
 ]
 
-
-def task(summary):
-    return {"summary": summary, "description": "Do it.", "acceptance_criteria": ["It works."], "hours": 4}
+PUBLISHED = PublishedSprint(sprint_id="42", sprint_backlog={"SCRUM-1": ["TASK-1", "TASK-2"], "SCRUM-2": ["TASK-3"]})
 
 
-PLAN = {
-    "goal": "Users can log in.",
-    "stories": [
-        {"key": "SCRUM-1", "story_points": 3, "tasks": [task("Form"), task("API")]},
-        {"key": "SCRUM-2", "story_points": 2, "tasks": [task("Button")]},
-    ],
-}
-PUBLISHED = {"SCRUM-1": ["TASK-1", "TASK-2"], "SCRUM-2": ["TASK-3"]}
+class UnreachableJira(ProductBacklog):
+    def items(self):
+        raise StoryTrackerError("Could not reach Jira through the MCP server")
 
 
 def run_now(job):
     job()
 
 
-def build_client(*results, sprints=None, tracker=None, machine=MACHINE, run_in_background=run_now):
-    workflow = FakePlanningWorkflow(results, plan=PLAN, records=[{"kind": "agent_proposal"}])
-    sprint_planning = SprintPlanning(
-        sprints or MemorySprintRepository(), tracker or FakeStoryTracker(BACKLOG), workflow, machine, run_in_background
-    )
+def build_client(*results, sprints=None, backlog=None, machine=MACHINE, run_in_background=run_now):
+    workflow = FakePlanningWorkflow(results, published=PUBLISHED, records=[{"kind": "agent_proposal"}])
+    backlog = FakeProductBacklog(BACKLOG) if backlog is None else backlog
+    sprint_planning = SprintPlanning(sprints or MemorySprintRepository(), backlog, workflow, machine, run_in_background)
     task_development = TaskDevelopment(MemoryTaskRepository(), FakeDevelopmentWorkflow(), machine, run_now)
     user_stories = UserStories(MemoryBacklogRepository(), FakeStoryWorkflow(), FakeStoryTracker(), machine, run_now)
     return TestClient(
@@ -66,30 +61,38 @@ def test_start_answers_202_and_the_step_runs_in_the_background():
     assert (planning["status"], planning["question"]) == ("waiting", "Is the goal OK?")
 
 
-def test_answer_until_the_plan_is_published():
-    client = build_client(waiting(), finished("completed", "Plan approved."))
+def test_answer_until_the_developer_publishes_the_sprint():
+    client = build_client(waiting(), finished("completed", "Published as sprint 42."))
     client.post("/api/sprint/planning", json=START)
 
     assert client.post("/api/sprint/planning/answer", json={"answer": "aprobar"}).status_code == 202
 
     sprint = client.get("/api/sprint").json()
-    assert sprint["planning"]["status"] == "finished"
-    assert sprint["planning"]["summary"].endswith("Published as sprint sprint-1 (stories: 2, tasks: 3).")
-    assert (sprint["number"], sprint["tracker_id"], sprint["sprint_backlog"]) == (1, "sprint-1", PUBLISHED)
+    assert (sprint["planning"]["status"], sprint["planning"]["outcome"]) == ("finished", "completed")
+    assert (sprint["number"], sprint["tracker_id"], sprint["sprint_backlog"]) == (1, "42", PUBLISHED.sprint_backlog)
 
 
-def test_a_publish_cut_halfway_can_only_be_retried():
-    tracker = FakeStoryTracker(BACKLOG, fail_at=("create_task", 2))
-    client = build_client(waiting(), finished(), finished(), tracker=tracker)
+def test_a_failed_step_stops_and_retry_goes_on():
+    client = build_client(RuntimeError("OpenCode crashed"), waiting())
     client.post("/api/sprint/planning", json=START)
-    client.post("/api/sprint/planning/answer", json={"answer": "aprobar"})
     assert client.get("/api/sprint/planning").json()["status"] == "stopped"
 
-    assert client.post("/api/sprint/planning/abandon").status_code == 409  # PartlyPublished
-
     assert client.post("/api/sprint/planning/retry").status_code == 202
+    assert client.get("/api/sprint/planning").json()["status"] == "waiting"
+
+
+def test_a_planning_that_could_not_publish_leaves_the_sprint_unlinked():
+    client = build_client(finished(PLANNING_LIMIT_REACHED, "Check Jira."), waiting())
+    client.post("/api/sprint/planning", json=START)
+
     sprint = client.get("/api/sprint").json()
-    assert (sprint["planning"]["status"], sprint["sprint_backlog"]) == ("finished", PUBLISHED)
+    assert (sprint["planning"]["outcome"], sprint["tracker_id"], sprint["sprint_backlog"]) == (
+        PLANNING_LIMIT_REACHED,
+        None,
+        {},
+    )
+    again = client.post("/api/sprint/planning", json=START)
+    assert (again.status_code, again.json()["sprint_number"]) == (202, 1)
 
 
 def test_abandon_frees_the_sprint_for_another_planning():
@@ -165,14 +168,14 @@ def test_start_rejects_bad_numbers(body):
 
 
 @pytest.mark.parametrize(
-    "tracker, status_code",
+    "backlog, status_code",
     [
-        (FakeStoryTracker([]), 409),  # EmptyBacklog
-        (FakeStoryTracker(BACKLOG, fail_at=("backlog", 1)), 502),  # the tracker fails before the background
+        (FakeProductBacklog([]), 409),  # EmptyBacklog
+        (UnreachableJira(), 502),  # Jira fails while the backlog is read, before the background
     ],
 )
-def test_start_errors_of_the_tracker(tracker, status_code):
-    response = build_client(waiting(), tracker=tracker).post("/api/sprint/planning", json=START)
+def test_start_errors_of_the_product_backlog(backlog, status_code):
+    response = build_client(waiting(), backlog=backlog).post("/api/sprint/planning", json=START)
 
     assert response.status_code == status_code
     assert "detail" in response.json()

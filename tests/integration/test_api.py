@@ -11,6 +11,7 @@ from agent_flow.interfaces.api.app import create_app
 from tests.fakes import (
     FakeDevelopmentWorkflow,
     FakePlanningWorkflow,
+    FakeProductBacklog,
     FakeStoryTracker,
     FakeStoryWorkflow,
     finished,
@@ -29,7 +30,7 @@ def build_client(*results, tasks=None):
     workflow = FakeDevelopmentWorkflow(results, records=[{"kind": "agent_run"}])
     service = TaskDevelopment(tasks or MemoryTaskRepository(), workflow, MACHINE, run_now)
     user_stories = UserStories(MemoryBacklogRepository(), FakeStoryWorkflow(), FakeStoryTracker(), MACHINE, run_now)
-    sprint_planning = SprintPlanning(MemorySprintRepository(), FakeStoryTracker(), FakePlanningWorkflow(), MACHINE, run_now)
+    sprint_planning = SprintPlanning(MemorySprintRepository(), FakeProductBacklog(), FakePlanningWorkflow(), MACHINE, run_now)
     return TestClient(create_app(task_development=service, user_stories=user_stories, sprint_planning=sprint_planning))
 
 
