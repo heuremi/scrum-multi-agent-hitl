@@ -1,0 +1,60 @@
+from pydantic import BaseModel
+
+from agent_flow.domain.development import Status
+from agent_flow.domain.planning import Planning
+from agent_flow.domain.sprint import Sprint
+
+
+class PlanningResponse(BaseModel):
+    id: str
+    sprint_number: int
+    capacity: int
+    weeks: int
+    status: Status
+    question: str | None
+    outcome: str | None
+    summary: str | None
+    mine: bool  # started on this machine
+
+    @classmethod
+    def from_planning(cls, planning: Planning, machine: str) -> "PlanningResponse":
+        return cls(
+            id=planning.id,
+            sprint_number=planning.sprint_number,
+            capacity=planning.capacity,
+            weeks=planning.weeks,
+            status=planning.status,
+            question=planning.question,
+            outcome=planning.outcome,
+            summary=planning.summary,
+            mine=planning.machine == machine,
+        )
+
+
+class SprintResponse(BaseModel):
+    """The current sprint with its current planning; a sprint is only saved once a planning starts."""
+
+    number: int
+    tracker_id: str | None
+    sprint_backlog: dict[str, list[str]]
+    planning: PlanningResponse
+
+    @classmethod
+    def from_sprint(cls, sprint: Sprint, machine: str) -> "SprintResponse":
+        return cls(
+            number=sprint.number,
+            tracker_id=sprint.tracker_id,
+            sprint_backlog=sprint.sprint_backlog,
+            planning=PlanningResponse.from_planning(sprint.current_planning(), machine),
+        )
+
+
+class StartPlanningRequest(BaseModel):
+    """Plain ints: the domain checks they are positive (NotPositive), so the rule lives in one place."""
+
+    capacity: int
+    weeks: int
+
+
+class AnswerRequest(BaseModel):
+    answer: str
