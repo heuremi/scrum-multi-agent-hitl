@@ -1,7 +1,9 @@
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
+from agent_flow.domain.backlog import BacklogExists, NoBacklog, NoRun, RunInProgress, StoryNotFound
 from agent_flow.domain.development import MachineBusy, NotOwner, WrongStatus
+from agent_flow.domain.story_run import NotRunOwner, StoriesAlreadySaved, WrongRunStatus
 from agent_flow.domain.task import InvalidIssueKeyError, NoDevelopment, TaskAlreadyDone, TaskInProgress
 
 STATUS_CODES = {
@@ -12,6 +14,14 @@ STATUS_CODES = {
     TaskInProgress: 409,
     MachineBusy: 409,
     WrongStatus: 409,
+    NoBacklog: 404,
+    StoryNotFound: 404,
+    NoRun: 404,
+    NotRunOwner: 403,
+    BacklogExists: 409,
+    RunInProgress: 409,
+    WrongRunStatus: 409,
+    StoriesAlreadySaved: 409,
 }
 
 

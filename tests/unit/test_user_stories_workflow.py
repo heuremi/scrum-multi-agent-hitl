@@ -93,18 +93,20 @@ def test_the_three_flows_together_with_the_use_case():
     )
     tracker = FakeStoryTracker()
     backlogs = MemoryBacklogRepository()
-    stories = UserStories(backlogs, workflow(product_owner), tracker)
+    stories = UserStories(backlogs, workflow(product_owner), tracker, "this-machine", lambda job: job())
 
-    backlog_id = stories.generate("Write the stories", "A course platform").backlog_id
-    stories.answer(backlog_id, "aprobar")
+    stories.generate("Write the stories", "A course platform")
+    stories.answer("aprobar")
 
-    stories.add(backlog_id, "log out")
-    assert stories.answer(backlog_id, "aprobar").summary == "US-2: saved as FAKE-2"
+    stories.add("log out")
+    stories.answer("aprobar")
+    assert stories.current_run().summary == "US-2: saved as FAKE-2"
 
-    stories.refine(backlog_id, "US-1", "Add SSO")
-    assert stories.answer(backlog_id, "aprobar").summary == "US-1: updated FAKE-1"
+    stories.refine("US-1", "Add SSO")
+    stories.answer("aprobar")
+    assert stories.current_run().summary == "US-1: updated FAKE-1"
 
-    saved = backlogs.get(backlog_id)
+    saved = backlogs.get()
     assert [(s["id"], s["i_want"], s["tracker_key"]) for s in saved.stories] == [
         ("US-1", "to log in with SSO", "FAKE-1"),
         ("US-2", "to log out", "FAKE-2"),

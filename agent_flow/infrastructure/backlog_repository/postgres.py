@@ -5,7 +5,7 @@ from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 
 from agent_flow.application.ports import BacklogRepository
-from agent_flow.domain.backlog import Backlog, BacklogNotFound
+from agent_flow.domain.backlog import Backlog
 from agent_flow.domain.story_run import Flow, RunStatus, StoryRun
 
 SCHEMA = (
@@ -23,7 +23,7 @@ SCHEMA = (
     "ALTER TABLE backlogs ADD COLUMN IF NOT EXISTS runs jsonb NOT NULL DEFAULT '[]'",
 )
 
-SELECT = "SELECT id, instruction, context, stories, runs FROM backlogs WHERE id = %s"
+SELECT = "SELECT id, instruction, context, stories, runs FROM backlogs ORDER BY created_at LIMIT 1"
 
 UPSERT = """
     INSERT INTO backlogs (id, instruction, context, stories, runs)
@@ -38,7 +38,7 @@ UPSERT = """
 
 
 class PostgresBacklogRepository(BacklogRepository):
-    """One row per backlog in the team database; its stories and runs are JSON lists."""
+    """The backlog is the only row of the group's database; its stories and runs are JSON lists."""
 
     def __init__(self, uri: str):
         self.uri = uri
@@ -49,12 +49,10 @@ class PostgresBacklogRepository(BacklogRepository):
             for statement in SCHEMA:
                 connection.execute(statement)
 
-    def get(self, backlog_id):
+    def get(self):
         with self._connect() as connection:
-            row = connection.execute(SELECT, (backlog_id,)).fetchone()
-        if row is None:
-            raise BacklogNotFound(backlog_id)
-        return to_backlog(row)
+            row = connection.execute(SELECT).fetchone()
+        return to_backlog(row) if row else None
 
     def save(self, backlog):
         with self._connect() as connection:

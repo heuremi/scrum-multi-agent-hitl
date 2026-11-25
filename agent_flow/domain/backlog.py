@@ -9,24 +9,32 @@ class StoryNotFound(Exception):
         super().__init__(f"{story_id} is not in the backlog")
 
 
-class BacklogNotFound(Exception):
-    def __init__(self, backlog_id: str):
-        super().__init__(f"There is no backlog {backlog_id}")
+class NoBacklog(Exception):
+    def __init__(self):
+        super().__init__("There is no backlog yet: generate it first")
+
+
+class BacklogExists(Exception):
+    def __init__(self):
+        super().__init__("The backlog already exists: add or refine its stories")
 
 
 class RunInProgress(Exception):
-    def __init__(self, backlog_id: str):
-        super().__init__(f"The backlog {backlog_id} already has an open run")
+    def __init__(self):
+        super().__init__("The backlog already has an open run: finish it or abandon it first")
 
 
 class NoRun(Exception):
-    def __init__(self, backlog_id: str):
-        super().__init__(f"The backlog {backlog_id} has no run")
+    def __init__(self):
+        super().__init__("The backlog has no run")
 
 
 @dataclass
 class Backlog:
-    """The user stories written for one instruction and its context, and the runs that wrote them."""
+    """The user stories written for one instruction and its context, and the runs that wrote them.
+
+    Each group has one backlog, kept in its own database.
+    """
 
     id: str
     instruction: str
@@ -34,17 +42,17 @@ class Backlog:
     stories: list[UserStory] = field(default_factory=list)
     runs: list[StoryRun] = field(default_factory=list)
 
-    def start_run(self, run_id: str, flow: Flow) -> StoryRun:
+    def start_run(self, run_id: str, flow: Flow, machine: str) -> StoryRun:
         """One open run at a time: it must finish or be abandoned before the next one starts."""
         if self.runs and self.current_run().is_open():
-            raise RunInProgress(self.id)
-        run = StoryRun(run_id, self.id, flow)
+            raise RunInProgress()
+        run = StoryRun(run_id, self.id, flow, machine)
         self.runs.append(run)
         return run
 
     def current_run(self) -> StoryRun:
         if not self.runs:
-            raise NoRun(self.id)
+            raise NoRun()
         return self.runs[-1]
 
     def story(self, story_id: str) -> UserStory:

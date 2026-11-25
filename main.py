@@ -14,6 +14,7 @@ from agent_flow.config import (
     OPENCODE_MODEL,
     OPENROUTER_API_KEY,
     PLANNING_MAX_ITERATIONS,
+    PO_MAX_REFINEMENTS,
     PO_MOCK_JIRA_PATH,
     PO_MODEL,
     POSTGRES_URI,
@@ -22,16 +23,21 @@ from agent_flow.config import (
 )
 from agent_flow.application.use_cases.sprint_planning import SprintPlanning
 from agent_flow.application.use_cases.task_development import TaskDevelopment
+from agent_flow.application.use_cases.user_stories import UserStories
 from agent_flow.infrastructure.agents.developer.opencode.developer import OpenCodeDeveloper
 from agent_flow.infrastructure.agents.product_owner.langchain.product_owner import LangChainProductOwner
+from agent_flow.infrastructure.backlog_repository.memory import MemoryBacklogRepository
+from agent_flow.infrastructure.backlog_repository.postgres import PostgresBacklogRepository
 from agent_flow.infrastructure.chat_model.openrouter import OpenRouterChatModel, build_openrouter_model
 from agent_flow.infrastructure.orchestration.langgraph.ceremonies.implementation import build_implementation_graph
 from agent_flow.infrastructure.orchestration.langgraph.checkpointer import open_checkpointer
 from agent_flow.infrastructure.orchestration.langgraph.development_workflow import LangGraphDevelopmentWorkflow
 from agent_flow.infrastructure.orchestration.langgraph.planning_workflow import LangGraphPlanningWorkflow
+from agent_flow.infrastructure.orchestration.langgraph.user_stories_workflow import LangGraphStoryWorkflow
 from agent_flow.infrastructure.orchestration.langgraph.workflows.development import build_development_graph
 from agent_flow.infrastructure.orchestration.langgraph.workflows.planning import build_planning_graph
 from agent_flow.infrastructure.orchestration.langgraph.workflows.repo_preparation import build_repo_preparation_graph
+from agent_flow.infrastructure.orchestration.langgraph.workflows.user_stories import build_user_stories_graph
 from agent_flow.infrastructure.platform.machine_id import machine_id
 from agent_flow.infrastructure.sprint_repository.memory import MemorySprintRepository
 from agent_flow.infrastructure.sprint_repository.postgres import PostgresSprintRepository
@@ -53,6 +59,10 @@ def build_developer():
 
 def build_classifier():
     return OpenRouterChatModel(CLASSIFIER_MODEL, api_key=OPENROUTER_API_KEY)
+
+
+def build_product_owner():
+    return LangChainProductOwner(build_openrouter_model(PO_MODEL, api_key=OPENROUTER_API_KEY))
 
 
 def build_graph(checkpointer, workdir):
@@ -83,6 +93,14 @@ def open_sprint_repository():
     return MemorySprintRepository()
 
 
+def open_backlog_repository():
+    if CHECKPOINT_BACKEND == "postgres":
+        backlogs = PostgresBacklogRepository(POSTGRES_URI)
+        backlogs.setup()
+        return backlogs
+    return MemoryBacklogRepository()
+
+
 def run_in_thread(job):
     """Daemon thread: closing the program cuts the step, and the next start marks it as stopped."""
     threading.Thread(target=job, daemon=True).start()
@@ -98,10 +116,17 @@ def build_task_development(graph, run_in_background):
     return task_development
 
 
+def build_user_stories(checkpointer, run_in_background):
+    graph = build_user_stories_graph(build_product_owner(), PO_MAX_REFINEMENTS, checkpointer=checkpointer)
+    tracker = MockJiraStoryTracker(PO_MOCK_JIRA_PATH)
+    user_stories = UserStories(open_backlog_repository(), LangGraphStoryWorkflow(graph), tracker, machine_id(), run_in_background)
+    user_stories.recover()
+    return user_stories
+
+
 def build_sprint_planning(checkpointer):
-    product_owner = LangChainProductOwner(build_openrouter_model(PO_MODEL, api_key=OPENROUTER_API_KEY))
     graph = build_planning_graph(
-        product_owner, build_developer(), build_classifier(), PLANNING_MAX_ITERATIONS, checkpointer=checkpointer
+        build_product_owner(), build_developer(), build_classifier(), PLANNING_MAX_ITERATIONS, checkpointer=checkpointer
     )
     workflow = LangGraphPlanningWorkflow(graph)
     sprint_planning = SprintPlanning(open_sprint_repository(), MockJiraStoryTracker(PO_MOCK_JIRA_PATH), workflow, machine_id(), run_now)
@@ -141,7 +166,11 @@ def main(argv=None):
                 return
             graph = build_graph(checkpointer, workdir)
             if args.mode == "api":
-                uvicorn.run(create_app(task_development=build_task_development(graph, run_in_thread)), host=API_HOST, port=API_PORT)
+                app = create_app(
+                    task_development=build_task_development(graph, run_in_thread),
+                    user_stories=build_user_stories(checkpointer, run_in_thread),
+                )
+                uvicorn.run(app, host=API_HOST, port=API_PORT)
             else:
                 development_cli.run(build_task_development(graph, run_now), args.options)
     except psycopg.OperationalError as error:

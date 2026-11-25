@@ -31,14 +31,14 @@ agent_flow/
 │   │   └── product_owner/langchain/ # LangChainProductOwner: agente con tools de solo lectura, schemas y prompts (INVEST/ISO)
 │   ├── chat_model/openrouter.py   # build_openrouter_model (ChatOpenAI) y OpenRouterChatModel
 │   ├── story_tracker/mock_jira.py # MockJiraStoryTracker
-│   ├── backlog_repository/        # backlogs de historias y sus ejecuciones: memory.py y postgres.py
+│   ├── backlog_repository/        # el backlog de historias y sus ejecuciones: memory.py y postgres.py
 │   ├── sprint_repository/         # sprints y sus plannings: memory.py y postgres.py
 │   ├── task_repository/           # desarrollos de cada tarea: memory.py y postgres.py
 │   ├── workdir/git.py             # GitWorkdir: la carpeta de trabajo
 │   └── platform/                  # código técnico compartido (git, procesos, id de la máquina)
 └── interfaces/
     ├── cli/                       # terminal: development.py (main.py cli), planning.py (main.py planning) y common.py
-    └── api/                       # FastAPI: desarrollo de tareas (/api/tasks); /api/project responde 501
+    └── api/                       # FastAPI: desarrollo de tareas (/api/tasks), historias del backlog (/api/backlog); /api/project responde 501
 tests/                             # unit/ (dominio y workflows con fakes) e integration/ (API)
 ```
 
@@ -203,18 +203,35 @@ Cada vez que se desarrolla una tarea de Jira se crea un *desarrollo*: corre el g
 
 Reglas: una tarea no tiene dos desarrollos abiertos; si el último terminó mal o se abandonó se puede iniciar otro; uno terminado en `completed` cierra la tarea; cada máquina tiene un desarrollo abierto a la vez y solo esa máquina puede continuarlo, porque ahí están la carpeta de trabajo y la sesión de OpenCode. La máquina se identifica con un id que se genera la primera vez en `~/.agent_flow/machine_id`; si se borra ese archivo, los desarrollos abiertos de esa máquina ya no se pueden continuar.
 
-Las historias de usuario (Product Owner) se prueban por separado. Hay tres flujos: generar las historias de un backlog nuevo (el humano revisa todas), y después, en cualquier momento, agregar una historia o refinar una. Las historias se guardan en un backlog (tabla `backlogs`), y las aprobadas también en el tracker (la mock de Jira):
+### API: historias de usuario
+
+| Método y ruta | Qué hace |
+| --- | --- |
+| `GET /api/backlog` | Historias del backlog y su ejecución actual |
+| `POST /api/backlog` | Genera el backlog, una sola vez: `{"instruction": "...", "context": "..."}` (202) |
+| `POST /api/backlog/stories` | Agrega una historia: `{"request": "..."}` (202) |
+| `POST /api/backlog/stories/{story_id}/refine` | Refina una historia: `{"feedback": "..."}` (202) |
+| `GET /api/backlog/run` | Estado y pregunta pendiente de la ejecución actual |
+| `POST /api/backlog/run/answer` | Responde la pregunta: `{"answer": "..."}` (202) |
+| `POST /api/backlog/run/retry` | Repite el paso que se cortó (202) |
+| `POST /api/backlog/run/abandon` | Cierra la ejecución sin guardar sus historias |
+
+Cada paso de una ejecución (hasta la próxima pregunta o el final) corre en segundo plano, como en los desarrollos: se consulta con `GET /api/backlog/run` hasta que deje de estar `running`. Cuando el humano termina de revisar, la ejecución sigue `running` mientras envía las historias aprobadas al tracker, y recién después queda `finished`. `mine` dice si la ejecución se empezó en esta máquina, la única que puede responderla, repetirla o cerrarla.
+
+En la terminal, las historias de usuario (Product Owner) se prueban por separado. Cada grupo tiene un solo backlog, guardado en su propia base de datos (tabla `backlogs`). Hay tres flujos: generar las historias del backlog, una sola vez (el humano revisa todas), y después, en cualquier momento, agregar una historia o refinar una. Las historias se guardan en el backlog, y las aprobadas también en el tracker (la mock de Jira):
 
 ```powershell
 python -m agent_flow.infrastructure.orchestration.langgraph.workflows.user_stories generate --context <archivo> --instruction "<pedido>"
-python -m agent_flow.infrastructure.orchestration.langgraph.workflows.user_stories add --backlog <id> --request "<historia que falta>"
-python -m agent_flow.infrastructure.orchestration.langgraph.workflows.user_stories refine --backlog <id> --story US-2 --feedback "<qué cambiar>"
-python -m agent_flow.infrastructure.orchestration.langgraph.workflows.user_stories show --backlog <id>
-python -m agent_flow.infrastructure.orchestration.langgraph.workflows.user_stories resume --backlog <id>
-python -m agent_flow.infrastructure.orchestration.langgraph.workflows.user_stories abandon --backlog <id>
+python -m agent_flow.infrastructure.orchestration.langgraph.workflows.user_stories add --request "<historia que falta>"
+python -m agent_flow.infrastructure.orchestration.langgraph.workflows.user_stories refine --story US-2 --feedback "<qué cambiar>"
+python -m agent_flow.infrastructure.orchestration.langgraph.workflows.user_stories show
+python -m agent_flow.infrastructure.orchestration.langgraph.workflows.user_stories resume
+python -m agent_flow.infrastructure.orchestration.langgraph.workflows.user_stories abandon
 ```
 
-Cada comando muestra el id del backlog al empezar. Un backlog tiene una ejecución abierta a la vez (solo una persona del grupo edita las historias): hay que terminarla o cerrarla con `abandon` antes de empezar otra. Para usar los comandos en otra ejecución del programa hace falta `CHECKPOINT_BACKEND=postgres`: en memoria todo se pierde al cerrarlo. Si una ejecución se corta (falla el modelo o se cierra con Ctrl+C), se sigue con `resume` sin perder lo ya revisado. Una versión refinada solo reemplaza a la anterior si se aprueba; si se rechaza o queda en `needs_human_validation`, queda la anterior y el tracker no cambia. Si el tracker falla al crear una historia aprobada, queda en el backlog y se envía la próxima vez que se guarde ese backlog; si falla al actualizar una que ya estaba en el tracker, hay que actualizarla a mano.
+El backlog tiene una ejecución abierta a la vez, y solo la máquina que la empezó puede continuarla: hay que terminarla o cerrarla con `abandon` antes de empezar otra. Para usar los comandos en otra ejecución del programa hace falta `CHECKPOINT_BACKEND=postgres`: en memoria todo se pierde al cerrarlo. Si una ejecución se corta (falla el modelo o se cierra con Ctrl+C), se sigue con `resume` sin perder lo ya revisado; si se cortó mientras enviaba las historias al tracker, ya no se puede cerrar con `abandon`: `resume` termina de enviarlas sin guardarlas dos veces. Una versión refinada solo reemplaza a la anterior si se aprueba; si se rechaza o queda en `needs_human_validation`, queda la anterior y el tracker no cambia. Si el tracker falla, el error queda en el resumen de la ejecución: si fallaba al crear una historia aprobada, queda en el backlog y se envía la próxima vez que se guarde el backlog; si falla al actualizar una que ya estaba en el tracker, hay que actualizarla a mano.
+
+Si la base del grupo ya tenía backlogs guardados con una versión anterior de la CLI del PO (sus ejecuciones no guardan la máquina), la API no puede leerlos: hay que vaciar la tabla una vez con `TRUNCATE backlogs;` y volver a generar el backlog.
 
 El Product Owner es `LangChainProductOwner`, un agente de LangChain (`create_agent`). No recibe el contexto en el mensaje: lo lee con tools de solo lectura (`list_sections`, `read_section`, `list_approved_stories`). Responde llenando un schema de pydantic (`response_format`), y si la respuesta no pasa la validación, el error vuelve al modelo para que la corrija. Cada llamada empieza sin memoria y no guarda nada en el checkpointer del flujo. `create_agent` corre sobre LangGraph por dentro, pero el agente no importa `langgraph`: para el flujo es una caja negra detrás del puerto `ProductOwner`. Si la API del modelo falla, el error llega al flujo tal cual. El modelo (`PO_MODEL` en `config.py`) tiene que soportar tool calling.
 
