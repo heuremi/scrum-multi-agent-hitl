@@ -12,7 +12,7 @@ from agent_flow.domain.sprint import (
     PlanningInProgress,
     SprintAlreadyPlanned,
 )
-from agent_flow.interfaces.cli import confirm, print_record
+from agent_flow.interfaces.cli.common import confirm, print_record
 
 RULE_ERRORS = (
     EmptyBacklog,

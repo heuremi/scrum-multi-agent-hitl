@@ -4,7 +4,7 @@ from agent_flow.application.use_cases.sprint_planning import SprintPlanning
 from agent_flow.domain.development import Status
 from agent_flow.domain.outcomes import COMPLETED
 from agent_flow.infrastructure.sprint_repository.memory import MemorySprintRepository
-from agent_flow.interfaces import planning_cli
+from agent_flow.interfaces.cli import planning as planning_cli
 from tests.fakes import FakePlanningWorkflow, FakeStoryTracker, finished, waiting
 
 MACHINE = "this-machine"

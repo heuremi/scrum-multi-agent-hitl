@@ -37,8 +37,7 @@ agent_flow/
 │   ├── workdir/git.py             # GitWorkdir: la carpeta de trabajo
 │   └── platform/                  # código técnico compartido (git, procesos, id de la máquina)
 └── interfaces/
-    ├── cli.py                     # desarrollo de tareas
-    ├── planning_cli.py            # sprint planning
+    ├── cli/                       # terminal: development.py (main.py cli), planning.py (main.py planning) y common.py
     └── api/                       # FastAPI: desarrollo de tareas (/api/tasks); /api/project responde 501
 tests/                             # unit/ (dominio y workflows con fakes) e integration/ (API)
 ```

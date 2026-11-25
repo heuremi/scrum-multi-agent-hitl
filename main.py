@@ -39,7 +39,8 @@ from agent_flow.infrastructure.story_tracker.mock_jira import MockJiraStoryTrack
 from agent_flow.infrastructure.task_repository.memory import MemoryTaskRepository
 from agent_flow.infrastructure.task_repository.postgres import PostgresTaskRepository
 from agent_flow.infrastructure.workdir.git import GitWorkdir
-from agent_flow.interfaces import cli, planning_cli
+from agent_flow.interfaces.cli import development as development_cli
+from agent_flow.interfaces.cli import planning as planning_cli
 from agent_flow.interfaces.api.app import create_app
 
 API_HOST = "127.0.0.1"
@@ -142,7 +143,7 @@ def main(argv=None):
             if args.mode == "api":
                 uvicorn.run(create_app(task_development=build_task_development(graph, run_in_thread)), host=API_HOST, port=API_PORT)
             else:
-                cli.run(build_task_development(graph, run_now), args.options)
+                development_cli.run(build_task_development(graph, run_now), args.options)
     except psycopg.OperationalError as error:
         sys.exit(f"Could not connect to Postgres: {error}Is the database running (docker compose up -d)?")
 
