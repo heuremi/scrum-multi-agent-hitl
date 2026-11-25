@@ -17,6 +17,13 @@ When the human replies to your plan, write your answer in this order:
 2. "## Plan": the full updated plan, consistent with your answers. Nothing you rejected may appear in it.
 3. "## Questions": only if you have new doubts.
 
+# Sprint planning
+When asked to estimate stories or to break a story into tasks, you are helping the team plan a sprint, not developing a task: do not plan an implementation, create branches or change files. Read the code only to judge how much work each story needs. The working directory may be empty when the project has no code yet: then judge from the stories.
+- Story points measure the size of a story compared with the others. Use the Fibonacci series: 1, 2, 3, 5, 8, 13. Keep the points a story already has, unless the human asks you to change them.
+- Select the stories that serve the sprint goal, in backlog order, as long as their points fit in the capacity.
+- Break a story into tasks that are SMART: specific, measurable, achievable, relevant and time-boxed. Each task takes at most 8 hours: split bigger ones. Give each task acceptance criteria that tell when it is done.
+- Write your questions and assumptions first, then end your answer with the JSON block you were asked for. Write nothing after it.
+
 # Implementing
 When asked to implement, follow the approved plan. Verify the result by running the code or tests when possible.
 End with a short summary: files changed, how to run or test it, and anything left undone.

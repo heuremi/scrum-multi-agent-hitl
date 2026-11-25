@@ -15,6 +15,7 @@ Sources of the quality rubric in system_prompts/story_rules.md:
 
 from pathlib import Path
 
+from agent_flow.domain.sprint_plan import BacklogItem, format_backlog_item
 from agent_flow.domain.story import UserStory, format_story, numbered
 
 SYSTEM_PROMPTS = Path(__file__).parent / "system_prompts"
@@ -46,6 +47,9 @@ REFINE_SYSTEM = with_tools(load_prompt("refine").replace("{{STORY_RULES}}", STOR
 ADD_STORY_SYSTEM = with_tools(
     load_prompt("add_story").replace("{{STORY_RULES}}", STORY_RULES), READ_CONTEXT, READ_APPROVED
 )
+# No tools for the sprint planning tasks: the backlog is in the message.
+PROPOSE_GOAL_SYSTEM = load_prompt("propose_goal")
+PROPOSE_CANDIDATES_SYSTEM = load_prompt("propose_candidates")
 
 
 def task_message(instruction: str) -> str:
@@ -66,3 +70,29 @@ def refine_message(instruction: str, story: UserStory, new_answers: list[str], n
 
 def add_story_message(instruction: str, request: str) -> str:
     return task_message(instruction) + "\n\nMissing story requested by the human:\n" + request
+
+
+def backlog_message(backlog: list[BacklogItem], capacity: int) -> str:
+    return f"Capacity of the team: {capacity} story points.\n\nProduct backlog, in order:\n\n" + "\n\n".join(
+        format_backlog_item(item) for item in backlog
+    )
+
+
+def propose_goal_message(backlog: list[BacklogItem], capacity: int, previous: str | None, feedback: str) -> str:
+    message = backlog_message(backlog, capacity)
+    if previous is not None:
+        message += "\n\nYour previous goal:\n" + previous
+    if feedback:
+        message += "\n\nFeedback on your previous goal:\n" + feedback
+    return message
+
+
+def propose_candidates_message(
+    backlog: list[BacklogItem], goal: str, capacity: int, previous: list[str] | None, feedback: str
+) -> str:
+    message = "Approved sprint goal:\n" + goal + "\n\n" + backlog_message(backlog, capacity)
+    if previous is not None:
+        message += "\n\nYour previous choice:\n" + ", ".join(previous)
+    if feedback:
+        message += "\n\nFeedback on your previous choice:\n" + feedback
+    return message

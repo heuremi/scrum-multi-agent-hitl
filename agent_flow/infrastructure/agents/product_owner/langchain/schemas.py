@@ -45,3 +45,30 @@ class Generation(BaseModel):
     """The user stories written from the context."""
 
     stories: list[DraftAnswer] = Field(description="The user stories, one per user need.")
+
+
+class SprintGoalAnswer(BaseModel):
+    """The sprint goal."""
+
+    goal: str = Field(description="One or two sentences: the single outcome this sprint gives the users.")
+
+    @field_validator("goal")
+    @classmethod
+    def goal_not_blank(cls, value: str) -> str:
+        if value.strip() == "":
+            raise ValueError("must not be empty")
+        return value.strip()
+
+
+class CandidatesAnswer(BaseModel):
+    """The backlog stories that serve the sprint goal."""
+
+    candidates: list[str] = Field(description="Keys of the backlog stories that serve the goal, in backlog order.")
+
+    @field_validator("candidates")
+    @classmethod
+    def has_candidates(cls, value: list[str]) -> list[str]:
+        keys = [key.strip() for key in value if key.strip() != ""]
+        if not keys:
+            raise ValueError("choose at least one story")
+        return keys

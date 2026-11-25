@@ -1,0 +1,147 @@
+from datetime import date
+
+import pytest
+
+from agent_flow.domain.development import Status
+from agent_flow.domain.outcomes import COMPLETED, PLANNING_LIMIT_REACHED
+from agent_flow.domain.planning import NotOwner, WrongStatus
+from agent_flow.domain.sprint import (
+    NoPlanning,
+    NotPositive,
+    PartlyPublished,
+    PlanningInProgress,
+    Sprint,
+    SprintAlreadyPlanned,
+    sprint_dates,
+    sprint_to_plan,
+)
+
+MACHINE = "this-machine"
+
+
+def start(sprint, planning_id="p1"):
+    return sprint.start_planning(planning_id, MACHINE, capacity=20, weeks=2)
+
+
+def planned_sprint(number=1):
+    sprint = Sprint(number)
+    start(sprint).finish(COMPLETED, "Published.")
+    return sprint
+
+
+def test_starting_a_planning_adds_an_open_planning():
+    sprint = Sprint(1)
+
+    planning = start(sprint)
+
+    assert sprint.current_planning() == planning
+    assert planning.is_open()
+    assert (planning.sprint_number, planning.capacity, planning.weeks) == (1, 20, 2)
+
+
+def test_only_one_open_planning_per_sprint():
+    sprint = Sprint(1)
+    start(sprint)
+
+    with pytest.raises(PlanningInProgress):
+        start(sprint, "p2")
+
+
+def test_a_completed_planning_closes_the_sprint():
+    with pytest.raises(SprintAlreadyPlanned):
+        start(planned_sprint(), "p2")
+
+
+@pytest.mark.parametrize("status, outcome", [(Status.FINISHED, PLANNING_LIMIT_REACHED), (Status.ABANDONED, None)])
+def test_a_planning_that_ended_badly_allows_a_new_one(status, outcome):
+    sprint = Sprint(1)
+    first = start(sprint)
+    first.status, first.outcome = status, outcome
+
+    second = start(sprint, "p2")
+
+    assert sprint.current_planning() == second
+    assert not sprint.is_planned()
+
+
+@pytest.mark.parametrize("capacity, weeks", [(0, 2), (20, 0), (-5, 2), (20, 1.5)])
+def test_capacity_and_weeks_must_be_positive_whole_numbers(capacity, weeks):
+    with pytest.raises(NotPositive):
+        Sprint(1).start_planning("p1", MACHINE, capacity, weeks)
+
+
+def test_a_sprint_without_plannings_has_no_current_planning():
+    with pytest.raises(NoPlanning, match="Sprint 1 has no planning"):
+        Sprint(1).current_planning()
+
+
+def test_a_planning_cannot_be_abandoned_once_publishing_started():
+    sprint = Sprint(1)
+    planning = start(sprint)
+    planning.stop()
+    sprint.tracker_id = "42"
+
+    with pytest.raises(PartlyPublished):
+        sprint.abandon_planning(MACHINE)
+
+    assert planning.status == Status.STOPPED
+
+
+def test_a_planning_that_published_nothing_can_be_abandoned():
+    sprint = Sprint(1)
+    start(sprint).stop()
+
+    assert sprint.abandon_planning(MACHINE).status == Status.ABANDONED
+
+
+def test_the_last_finished_planning_skips_later_ones_that_did_not_finish():
+    sprint = Sprint(1)
+    first = start(sprint)
+    first.finish(PLANNING_LIMIT_REACHED, "Not approved.")
+    start(sprint, "p2").status = Status.ABANDONED
+
+    assert sprint.last_finished_planning() == first
+
+
+def test_without_a_finished_planning_the_status_says_why():
+    sprint = Sprint(2)
+    start(sprint)
+
+    with pytest.raises(WrongStatus, match="The planning of sprint 2 is running"):
+        sprint.last_finished_planning()
+
+
+def test_only_the_machine_that_started_the_planning_can_answer():
+    planning = start(Sprint(3))
+    planning.wait_for_answer("Is the goal OK?")
+
+    with pytest.raises(NotOwner, match="The planning of sprint 3 runs on another machine"):
+        planning.answer("other-machine")
+
+
+def test_the_first_planning_is_for_sprint_1():
+    assert sprint_to_plan(None) == Sprint(1)
+
+
+def test_the_next_planning_stays_on_a_sprint_that_is_not_planned():
+    sprint = Sprint(2)
+
+    assert sprint_to_plan(sprint) is sprint
+
+
+def test_the_next_planning_moves_to_the_next_sprint_once_planned():
+    assert sprint_to_plan(planned_sprint(1)) == Sprint(2)
+
+
+def test_tasks_are_added_per_story_in_order():
+    sprint = Sprint(1)
+
+    sprint.add_task("SCRUM-1", "SCRUM-10")
+    sprint.add_task("SCRUM-1", "SCRUM-11")
+
+    assert sprint.tasks_of("SCRUM-1") == ["SCRUM-10", "SCRUM-11"]
+    assert sprint.tasks_of("SCRUM-2") == []
+
+
+def test_a_sprint_lasts_the_given_weeks():
+    assert sprint_dates(date(2026, 11, 24), 2) == (date(2026, 11, 24), date(2026, 12, 8))

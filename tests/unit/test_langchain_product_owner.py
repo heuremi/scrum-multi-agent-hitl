@@ -135,3 +135,54 @@ def test_each_task_prompt_names_exactly_its_tools(task):
 
     for tool in [list_sections, read_section, list_approved_stories]:
         assert (tool.name in system_prompt) == (tool in tools), tool.name
+
+
+BACKLOG = [{"key": "SCRUM-1", "summary": "Book a room", "description": "As a teacher I want to book a room.", "story_points": None}]
+
+
+def test_the_product_owner_proposes_the_sprint_goal_from_the_backlog():
+    model = scripted(call("SprintGoalAnswer", "1", goal="Teachers can book rooms."))
+
+    goal = LangChainProductOwner(model).propose_goal(BACKLOG, 20, None, "")
+
+    assert goal == "Teachers can book rooms."
+    message = model.sent[0][-1].content
+    assert "Capacity of the team: 20 story points." in message
+    assert "[SCRUM-1] Book a room" in message
+    assert "previous goal" not in message
+
+
+def test_the_product_owner_sees_its_previous_goal_and_the_feedback():
+    model = scripted(call("SprintGoalAnswer", "1", goal="Teachers can book."))
+
+    LangChainProductOwner(model).propose_goal(BACKLOG, 20, "Everything.", "The human replied:\nA shorter goal")
+
+    message = model.sent[0][-1].content
+    assert "Your previous goal:\nEverything." in message
+    assert message.endswith("Feedback on your previous goal:\nThe human replied:\nA shorter goal")
+
+
+def test_the_product_owner_chooses_the_stories_for_the_approved_goal():
+    model = scripted(call("CandidatesAnswer", "1", candidates=["SCRUM-1"]))
+
+    owner = LangChainProductOwner(model)
+
+    candidates = owner.propose_candidates(BACKLOG, "Teachers can book rooms.", 20, ["SCRUM-2"], "Add one")
+
+    assert candidates == ["SCRUM-1"]
+    message = model.sent[0][-1].content
+    assert message.startswith("Approved sprint goal:\nTeachers can book rooms.")
+    assert "Your previous choice:\nSCRUM-2" in message
+    assert message.endswith("Feedback on your previous choice:\nAdd one")
+
+
+def test_the_candidates_cannot_be_empty():
+    model = scripted(
+        call("CandidatesAnswer", "1", candidates=[" "]),
+        call("CandidatesAnswer", "2", candidates=["SCRUM-1"]),
+    )
+
+    candidates = LangChainProductOwner(model).propose_candidates(BACKLOG, "Teachers can book.", 20, None, "")
+
+    assert candidates == ["SCRUM-1"]
+    assert "choose at least one story" in tool_results(model)[0]

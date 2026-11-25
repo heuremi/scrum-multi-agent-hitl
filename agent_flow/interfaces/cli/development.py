@@ -9,6 +9,7 @@ from agent_flow.domain.task import (
     TaskInProgress,
     normalize_issue_key,
 )
+from agent_flow.interfaces.cli.common import confirm, print_record
 
 RULE_ERRORS = (InvalidIssueKeyError, TaskAlreadyDone, TaskInProgress, NoDevelopment, MachineBusy, NotOwner, WrongStatus)
 
@@ -28,10 +29,6 @@ def ask_key():
             return normalize_issue_key(input("Jira issue key: "))
         except InvalidIssueKeyError as error:
             print(error)
-
-
-def confirm(question):
-    return input(question).strip().lower() in ("y", "yes")
 
 
 def start_or_continue(task_development: TaskDevelopment, key):
@@ -71,15 +68,6 @@ def print_status(development: Development):
         print(development.summary)
     else:
         print(f"The development of {development.task_key} is {development.status}.")
-
-
-def print_record(number, record):
-    fields = dict(record)
-    print(f"{number}. {fields.pop('kind')} · {fields.pop('at')}")
-    for key, value in fields.items():
-        if isinstance(value, dict):
-            value = ", ".join(f"{name}={item}" for name, item in value.items())
-        print(f"   {key}:", str(value).replace("\n", "\n     "))
 
 
 def show_records(task_development: TaskDevelopment, key):
