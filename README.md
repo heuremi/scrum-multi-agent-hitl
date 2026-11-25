@@ -38,7 +38,7 @@ agent_flow/
 │   └── platform/                  # código técnico compartido (git, procesos, id de la máquina)
 └── interfaces/
     ├── cli/                       # terminal: development.py (main.py cli), planning.py (main.py planning) y common.py
-    └── api/                       # FastAPI: desarrollo de tareas (/api/tasks), historias del backlog (/api/backlog); /api/project responde 501
+    └── api/                       # FastAPI: desarrollo de tareas (/api/tasks), historias del backlog (/api/backlog), sprint planning (/api/sprint); /api/project responde 501
 tests/                             # unit/ (dominio y workflows con fakes) e integration/ (API)
 ```
 
@@ -64,7 +64,7 @@ Para registrar algo nuevo, su tipo se define en `agent_flow/domain/records.py` y
 
 ## Sprint planning
 
-Una sesión por sprint, conducida por una persona en su máquina (el Developer usa la carpeta de trabajo de esa máquina). Sigue el orden de la Scrum Guide:
+Una sesión por sprint, conducida por una persona en su máquina (el Developer usa la carpeta de trabajo de esa máquina), desde la terminal (`main.py planning`) o la API (`/api/sprint`). Sigue el orden de la Scrum Guide:
 
 ```
 1. PO: objetivo del sprint                                     → reglas → humano
@@ -234,6 +234,20 @@ El backlog tiene una ejecución abierta a la vez, y solo la máquina que la empe
 Si la base del grupo ya tenía backlogs guardados con una versión anterior de la CLI del PO (sus ejecuciones no guardan la máquina), la API no puede leerlos: hay que vaciar la tabla una vez con `TRUNCATE backlogs;` y volver a generar el backlog.
 
 El Product Owner es `LangChainProductOwner`, un agente de LangChain (`create_agent`). No recibe el contexto en el mensaje: lo lee con tools de solo lectura (`list_sections`, `read_section`, `list_approved_stories`). Responde llenando un schema de pydantic (`response_format`), y si la respuesta no pasa la validación, el error vuelve al modelo para que la corrija. Cada llamada empieza sin memoria y no guarda nada en el checkpointer del flujo. `create_agent` corre sobre LangGraph por dentro, pero el agente no importa `langgraph`: para el flujo es una caja negra detrás del puerto `ProductOwner`. Si la API del modelo falla, el error llega al flujo tal cual. El modelo (`PO_MODEL` en `config.py`) tiene que soportar tool calling.
+
+### API: sprint planning
+
+| Método y ruta | Qué hace |
+| --- | --- |
+| `GET /api/sprint` | Sprint actual con su planning actual y, una vez publicado, las subtareas de cada historia |
+| `POST /api/sprint/planning` | Empieza el planning del sprint actual, o del siguiente si ya está planificado: `{"capacity": 20, "weeks": 2}` (202) |
+| `GET /api/sprint/planning` | Estado, pregunta pendiente y resultado del planning actual |
+| `POST /api/sprint/planning/answer` | Responde la pregunta: `{"answer": "..."}` (202) |
+| `POST /api/sprint/planning/retry` | Repite el paso que se cortó, o termina de publicar (202) |
+| `POST /api/sprint/planning/abandon` | Cierra el planning sin terminarlo |
+| `GET /api/sprint/planning/records?sprint=N` | Registros del último planning terminado del sprint (sin `sprint`, el actual) |
+
+Siguen las reglas de las sesiones de [Sprint planning](#sprint-planning): un planning abierto a la vez, y solo la máquina que lo empezó puede responderlo, repetirlo o cerrarlo (`mine`). Cada paso corre en segundo plano: se consulta con `GET /api/sprint/planning` hasta que deje de estar `running`. Después de aprobar las subtareas, el planning sigue `running` mientras publica en el tracker. Si el tracker falla a mitad, queda `stopped`, ya no se puede cerrar (409) y `retry` termina de publicar. Si falla al empezar, cuando se lee el backlog, la respuesta es 502.
 
 ### Tests y reglas de capas
 
