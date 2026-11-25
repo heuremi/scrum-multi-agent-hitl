@@ -2,9 +2,11 @@ import pytest
 from fastapi.testclient import TestClient
 
 from agent_flow.application.use_cases.task_development import TaskDevelopment
+from agent_flow.application.use_cases.user_stories import UserStories
+from agent_flow.infrastructure.backlog_repository.memory import MemoryBacklogRepository
 from agent_flow.infrastructure.task_repository.memory import MemoryTaskRepository
 from agent_flow.interfaces.api.app import create_app
-from tests.fakes import FakeDevelopmentWorkflow, finished, waiting
+from tests.fakes import FakeDevelopmentWorkflow, FakeStoryTracker, FakeStoryWorkflow, finished, waiting
 
 MACHINE = "this-machine"
 DEVELOPMENT = "/api/tasks/SCRUM-1/development"
@@ -17,7 +19,8 @@ def run_now(job):
 def build_client(*results, tasks=None):
     workflow = FakeDevelopmentWorkflow(results, records=[{"kind": "agent_run"}])
     service = TaskDevelopment(tasks or MemoryTaskRepository(), workflow, MACHINE, run_now)
-    return TestClient(create_app(task_development=service))
+    user_stories = UserStories(MemoryBacklogRepository(), FakeStoryWorkflow(), FakeStoryTracker(), MACHINE, run_now)
+    return TestClient(create_app(task_development=service, user_stories=user_stories))
 
 
 def test_start_answers_202_and_the_step_runs_in_the_background():

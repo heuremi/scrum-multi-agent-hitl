@@ -1,0 +1,130 @@
+import pytest
+from fastapi.testclient import TestClient
+
+from agent_flow.application.use_cases.task_development import TaskDevelopment
+from agent_flow.application.use_cases.user_stories import UserStories
+from agent_flow.domain.story import APPROVED, new_story
+from agent_flow.infrastructure.backlog_repository.memory import MemoryBacklogRepository
+from agent_flow.infrastructure.task_repository.memory import MemoryTaskRepository
+from agent_flow.interfaces.api.app import create_app
+from tests.fakes import FakeDevelopmentWorkflow, FakeStoryTracker, FakeStoryWorkflow, reviewed, waiting
+
+MACHINE = "this-machine"
+GENERATE = {"instruction": "Write the stories", "context": "A course platform"}
+DRAFT = {
+    "as_a": "student",
+    "i_want": "to log in",
+    "so_that": "I see my courses",
+    "acceptance_criteria": ["Login works"],
+    "source": "context",
+    "open_questions": [],
+}
+
+
+def run_now(job):
+    job()
+
+
+def approved(number):
+    return {**new_story(number, DRAFT), "status": APPROVED}
+
+
+def build_client(*steps, backlogs=None, machine=MACHINE):
+    user_stories = UserStories(backlogs or MemoryBacklogRepository(), FakeStoryWorkflow(steps), FakeStoryTracker(), machine, run_now)
+    task_development = TaskDevelopment(MemoryTaskRepository(), FakeDevelopmentWorkflow(), machine, run_now)
+    return TestClient(create_app(task_development=task_development, user_stories=user_stories))
+
+
+def test_generate_answers_202_and_the_step_runs_in_the_background():
+    client = build_client(waiting("Who uses it?"))
+
+    response = client.post("/api/backlog", json=GENERATE)
+
+    assert response.status_code == 202
+    assert (response.json()["flow"], response.json()["status"], response.json()["mine"]) == ("generate", "running", True)
+    run = client.get("/api/backlog/run").json()
+    assert (run["status"], run["question"]) == ("waiting", "Who uses it?")
+
+
+def test_answer_until_the_stories_are_saved():
+    client = build_client(waiting(), reviewed(new=[approved(1)]))
+    client.post("/api/backlog", json=GENERATE)
+
+    assert client.post("/api/backlog/run/answer", json={"answer": "aprobar"}).status_code == 202
+
+    backlog = client.get("/api/backlog").json()
+    assert backlog["run"]["status"] == "finished"
+    assert backlog["run"]["summary"] == "US-1: saved as FAKE-1"
+    assert [(story["id"], story["status"], story["tracker_key"]) for story in backlog["stories"]] == [
+        ("US-1", APPROVED, "FAKE-1")
+    ]
+    assert "feedback_history" not in backlog["stories"][0]
+
+
+def test_add_and_refine_start_their_flows():
+    client = build_client(reviewed(new=[approved(1)]), reviewed(), reviewed())
+    client.post("/api/backlog", json=GENERATE)
+
+    added = client.post("/api/backlog/stories", json={"request": "Students can log out"})
+    refined = client.post("/api/backlog/stories/US-1/refine", json={"feedback": "Add SSO"})
+
+    assert (added.status_code, added.json()["flow"]) == (202, "add")
+    assert (refined.status_code, refined.json()["flow"]) == (202, "refine")
+
+
+def test_retry_and_abandon():
+    client = build_client(RuntimeError("API down"), waiting())
+    client.post("/api/backlog", json=GENERATE)
+    assert client.get("/api/backlog/run").json()["status"] == "stopped"
+
+    assert client.post("/api/backlog/run/retry").status_code == 202
+    assert client.get("/api/backlog/run").json()["status"] == "waiting"
+
+    response = client.post("/api/backlog/run/abandon")
+    assert (response.status_code, response.json()["status"]) == (200, "abandoned")
+
+
+def test_run_of_another_machine_is_read_only():
+    backlogs = MemoryBacklogRepository()
+    build_client(waiting(), backlogs=backlogs, machine="other-machine").post("/api/backlog", json=GENERATE)
+    client = build_client(backlogs=backlogs)
+
+    assert client.get("/api/backlog/run").json()["mine"] is False
+    assert client.post("/api/backlog/run/answer", json={"answer": "yes"}).status_code == 403
+    assert client.post("/api/backlog/run/abandon").status_code == 403
+
+
+def test_before_generating_there_is_no_backlog():
+    client = build_client()
+
+    assert client.get("/api/backlog").status_code == 404
+    assert client.post("/api/backlog/stories", json={"request": "log out"}).status_code == 404
+
+
+@pytest.mark.parametrize(
+    "method, path, body, status_code",
+    [
+        ("post", "/api/backlog", GENERATE, 409),  # the backlog already exists
+        ("post", "/api/backlog/stories", {"request": "log out"}, 409),  # a run is open
+        ("post", "/api/backlog/stories/US-9/refine", {"feedback": "SSO"}, 404),  # no such story
+        ("post", "/api/backlog/run/retry", None, 202),  # waiting: shows the question again
+        ("post", "/api/backlog/run/answer", {}, 422),  # no answer in the body
+        ("post", "/api/backlog", {"instruction": "Write"}, 422),  # no context
+    ],
+)
+def test_errors(method, path, body, status_code):
+    client = build_client(waiting())
+    client.post("/api/backlog", json=GENERATE)
+
+    response = client.request(method, path, json=body)
+
+    assert response.status_code == status_code
+    if status_code != 202:
+        assert "detail" in response.json()
+
+
+def test_openapi_describes_the_backlog_routes():
+    paths = build_client().get("/openapi.json").json()["paths"]
+
+    assert "/api/backlog/stories/{story_id}/refine" in paths
+    assert "/api/backlog/run/answer" in paths

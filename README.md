@@ -38,7 +38,7 @@ agent_flow/
 │   └── platform/                  # código técnico compartido (git, procesos, id de la máquina)
 └── interfaces/
     ├── cli/                       # terminal: development.py (main.py cli), planning.py (main.py planning) y common.py
-    └── api/                       # FastAPI: desarrollo de tareas (/api/tasks); /api/project responde 501
+    └── api/                       # FastAPI: desarrollo de tareas (/api/tasks), historias del backlog (/api/backlog); /api/project responde 501
 tests/                             # unit/ (dominio y workflows con fakes) e integration/ (API)
 ```
 
@@ -203,7 +203,22 @@ Cada vez que se desarrolla una tarea de Jira se crea un *desarrollo*: corre el g
 
 Reglas: una tarea no tiene dos desarrollos abiertos; si el último terminó mal o se abandonó se puede iniciar otro; uno terminado en `completed` cierra la tarea; cada máquina tiene un desarrollo abierto a la vez y solo esa máquina puede continuarlo, porque ahí están la carpeta de trabajo y la sesión de OpenCode. La máquina se identifica con un id que se genera la primera vez en `~/.agent_flow/machine_id`; si se borra ese archivo, los desarrollos abiertos de esa máquina ya no se pueden continuar.
 
-Las historias de usuario (Product Owner) se prueban por separado. Cada grupo tiene un solo backlog, guardado en su propia base de datos (tabla `backlogs`). Hay tres flujos: generar las historias del backlog, una sola vez (el humano revisa todas), y después, en cualquier momento, agregar una historia o refinar una. Las historias se guardan en el backlog, y las aprobadas también en el tracker (la mock de Jira):
+### API: historias de usuario
+
+| Método y ruta | Qué hace |
+| --- | --- |
+| `GET /api/backlog` | Historias del backlog y su ejecución actual |
+| `POST /api/backlog` | Genera el backlog, una sola vez: `{"instruction": "...", "context": "..."}` (202) |
+| `POST /api/backlog/stories` | Agrega una historia: `{"request": "..."}` (202) |
+| `POST /api/backlog/stories/{story_id}/refine` | Refina una historia: `{"feedback": "..."}` (202) |
+| `GET /api/backlog/run` | Estado y pregunta pendiente de la ejecución actual |
+| `POST /api/backlog/run/answer` | Responde la pregunta: `{"answer": "..."}` (202) |
+| `POST /api/backlog/run/retry` | Repite el paso que se cortó (202) |
+| `POST /api/backlog/run/abandon` | Cierra la ejecución sin guardar sus historias |
+
+Cada paso de una ejecución (hasta la próxima pregunta o el final) corre en segundo plano, como en los desarrollos: se consulta con `GET /api/backlog/run` hasta que deje de estar `running`. `mine` dice si la ejecución se empezó en esta máquina, la única que puede responderla, repetirla o cerrarla.
+
+En la terminal, las historias de usuario (Product Owner) se prueban por separado. Cada grupo tiene un solo backlog, guardado en su propia base de datos (tabla `backlogs`). Hay tres flujos: generar las historias del backlog, una sola vez (el humano revisa todas), y después, en cualquier momento, agregar una historia o refinar una. Las historias se guardan en el backlog, y las aprobadas también en el tracker (la mock de Jira):
 
 ```powershell
 python -m agent_flow.infrastructure.orchestration.langgraph.workflows.user_stories generate --context <archivo> --instruction "<pedido>"
