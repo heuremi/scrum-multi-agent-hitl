@@ -33,8 +33,7 @@ def selection_question(state: PlanningState) -> str:
     in_sprint, in_backlog = [], []
     for item in candidate_items(state):
         points = selection["story_points"][item["key"]]
-        estimated = "" if item["story_points"] == points else " (estimated now)"
-        line = f"- {item['key']} {item['summary']}: {format_points(points)} points{estimated}"
+        line = f"- {item['key']} {item['summary']}: {format_points(points)} points{points_change(item['story_points'], points)}"
         (in_sprint if item["key"] in selection["selected"] else in_backlog).append(line)
     lines = [
         "The Developer gave story points to the candidate stories.",
@@ -45,6 +44,15 @@ def selection_question(state: PlanningState) -> str:
     if in_backlog:
         lines += ["", "Stay in the backlog:", *in_backlog]
     return "\n".join(lines) + notes(state["selection_notes"]) + "\n\n" + REVIEW_QUESTION
+
+
+def points_change(before: float | None, now: float) -> str:
+    """Tells the human when the Developer estimated a story or changed the points it had."""
+    if before is None:
+        return " (estimated now)"
+    if before != now:
+        return f" (was {format_points(before)})"
+    return ""
 
 
 def tasks_question(state: PlanningState) -> str:

@@ -73,7 +73,23 @@ def test_continues_the_open_planning_of_this_machine(replies, capsys):
 
     out = capsys.readouterr().out
     assert "Continuing the planning of sprint 1" in out
+    assert "ignored" not in out
     assert workflow.calls[0][0] == "answer"
+
+
+def test_continuing_warns_that_new_capacity_and_weeks_are_ignored(replies, capsys):
+    sprints = MemorySprintRepository()
+    first, _ = build(waiting("Is the goal OK?"), sprints=sprints)
+    first.start(capacity=20, weeks=2)
+    service, workflow = build(finished(COMPLETED, "Approved."), sprints=sprints)
+    replies.append("yes")
+
+    planning_cli.run(service, ["--capacity", "8", "--weeks", "1"])
+
+    out = capsys.readouterr().out
+    assert "--capacity and --weeks are ignored: this planning started with 20 points and 2 weeks." in out
+    assert "run --abandon first" in out
+    assert "start" not in [call[0] for call in workflow.calls]
 
 
 def test_shows_rule_errors_instead_of_failing(capsys):

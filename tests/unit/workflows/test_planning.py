@@ -93,6 +93,16 @@ def test_the_selection_shows_what_enters_the_sprint_and_what_stays_in_the_backlo
     assert "Stay in the backlog:\n- SCRUM-3 Profile: 5 points (estimated now)" in questions[2]
 
 
+def test_the_selection_shows_when_the_developer_changed_points_a_story_had():
+    estimates = [selection({"SCRUM-1": 3, "SCRUM-2": 5}, ["SCRUM-1"])]
+    developer = FakeDeveloper(estimates=estimates, breakdowns=[tasks("Form")])
+
+    _, questions = run(product_owner(), developer, ["yes", "yes", "yes", "yes"])
+
+    assert "- SCRUM-1 Log in: 3 points (estimated now)" in questions[2]
+    assert "- SCRUM-2 Log out: 5 points (was 2)" in questions[2]
+
+
 def test_every_proposal_and_review_is_recorded():
     developer = FakeDeveloper(estimates=[SELECTION], breakdowns=[tasks("Form"), tasks("Button")])
 

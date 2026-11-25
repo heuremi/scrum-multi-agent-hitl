@@ -53,6 +53,11 @@ def start_or_continue(sprint_planning: SprintPlanning, capacity, weeks) -> bool:
 
     if planning and planning.is_open() and planning.machine == sprint_planning.machine:
         print(f"Continuing the planning of sprint {planning.sprint_number}")
+        if capacity is not None or weeks is not None:
+            print(
+                f"--capacity and --weeks are ignored: this planning started with {planning.capacity} points "
+                f"and {planning.weeks} weeks. To start another one, run --abandon first."
+            )
         return True
     if capacity is None or weeks is None:
         print("To start a planning, give --capacity and --weeks.")

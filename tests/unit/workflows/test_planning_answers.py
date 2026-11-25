@@ -25,6 +25,14 @@ def test_the_last_valid_block_wins():
     assert notes.endswith("I changed my mind.")
 
 
+def test_the_fence_tag_can_be_in_capitals():
+    text = 'Use {id} in the URL.\n```JSON\n{"story_points": {"SCRUM-1": 3}, "selected": ["SCRUM-1"]}\n```'
+
+    selection, notes, problems = read_selection(text)
+
+    assert (selection["selected"], notes, problems) == (["SCRUM-1"], "Use {id} in the URL.", [])
+
+
 def test_reads_json_without_a_fence():
     selection, notes, problems = read_selection('Here it is: {"story_points": {"SCRUM-1": 2}, "selected": ["SCRUM-1"]}')
 

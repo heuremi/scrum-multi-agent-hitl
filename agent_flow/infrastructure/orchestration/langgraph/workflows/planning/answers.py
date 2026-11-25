@@ -5,7 +5,7 @@ import re
 
 from agent_flow.domain.sprint_plan import Selection, TaskDraft
 
-FENCED_BLOCK = re.compile(r"```(?:json)?\s*(.*?)```", re.DOTALL)
+FENCED_BLOCK = re.compile(r"```(?:json)?\s*(.*?)```", re.DOTALL | re.IGNORECASE)  # ```json, ```JSON or ```
 
 NO_JSON = "Your answer has no valid JSON block. End it with the JSON block you were asked for."
 SELECTION_SHAPE = 'The JSON block must have "story_points" (story key -> number) and "selected" (list of story keys).'
