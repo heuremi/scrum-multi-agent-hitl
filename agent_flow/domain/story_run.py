@@ -29,11 +29,18 @@ class NotRunOwner(Exception):
         super().__init__("The run was started on another machine")
 
 
+class StoriesAlreadySaved(Exception):
+    def __init__(self):
+        super().__init__("The stories of the run are already saved: retry it to finish sending them to the tracker")
+
+
 @dataclass
 class StoryRun:
     """One conversation with the human about the stories of a backlog: generate, add or refine.
 
-    Only the machine that started it can answer, retry or abandon it.
+    Only the machine that started it can answer, retry or abandon it. When the human has reviewed
+    the stories, they are saved in the backlog and the run stays running until the tracker has the
+    approved ones: to_track is None until then, and after that holds the ids still to send.
     """
 
     id: str
@@ -43,6 +50,7 @@ class StoryRun:
     status: RunStatus = RunStatus.RUNNING
     question: str | None = None
     summary: str | None = None
+    to_track: list[str] | None = None
 
     def is_open(self) -> bool:
         return self.status in OPEN
@@ -51,10 +59,22 @@ class StoryRun:
         self.status = RunStatus.WAITING
         self.question = question
 
-    def finish(self, summary: str) -> None:
+    def stories_saved(self) -> bool:
+        return self.to_track is not None
+
+    def save_stories(self, to_track: list[str], summary: str) -> None:
+        """The reviewed stories are in the backlog; these ones still have to go to the tracker."""
+        self.to_track = list(to_track)
+        self.summary = summary
+
+    def tracked(self, story_id: str, line: str) -> None:
+        """The tracker is done with this story; the line goes to the summary."""
+        self.to_track.remove(story_id)
+        self.summary = "\n".join(part for part in (self.summary, line) if part)
+
+    def finish(self) -> None:
         self.status = RunStatus.FINISHED
         self.question = None
-        self.summary = summary
 
     def stop(self) -> None:
         self.status = RunStatus.STOPPED
@@ -70,8 +90,11 @@ class StoryRun:
         self.status = RunStatus.RUNNING
 
     def abandon(self, machine: str) -> None:
-        """Not while it runs: the step would save its stories after the run was closed."""
+        """Not while it runs (the step would save its stories after the run was closed),
+        and not once its stories are saved (retry it to finish sending them to the tracker)."""
         self._check(machine, RunStatus.WAITING, RunStatus.STOPPED)
+        if self.stories_saved():
+            raise StoriesAlreadySaved()
         self.status = RunStatus.ABANDONED
         self.question = None
 

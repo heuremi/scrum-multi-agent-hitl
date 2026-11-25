@@ -1,7 +1,7 @@
 import pytest
 
 from agent_flow.domain.backlog import Backlog, NoRun, RunInProgress
-from agent_flow.domain.story_run import Flow, NotRunOwner, RunStatus, StoryRun, WrongRunStatus
+from agent_flow.domain.story_run import Flow, NotRunOwner, RunStatus, StoriesAlreadySaved, StoryRun, WrongRunStatus
 
 MACHINE = "this-machine"
 
@@ -37,10 +37,36 @@ def test_other_runs_cannot_be_retried(status):
         run(status).retry(MACHINE)
 
 
-def test_finish_keeps_the_summary_and_closes_the_run():
-    story_run = run(RunStatus.WAITING)
-    story_run.finish("US-1: saved as MOCK-1")
-    assert (story_run.status, story_run.summary, story_run.is_open()) == (RunStatus.FINISHED, "US-1: saved as MOCK-1", False)
+def test_the_run_keeps_running_until_the_tracker_has_its_saved_stories():
+    story_run = run()
+    story_run.save_stories(["US-1", "US-2"], "US-3: refinement rejected, the previous version stays")
+    assert (story_run.status, story_run.stories_saved()) == (RunStatus.RUNNING, True)
+
+    story_run.tracked("US-1", "US-1: saved as MOCK-1")
+    story_run.tracked("US-2", "US-2: saved as MOCK-2")
+    story_run.finish()
+
+    assert story_run.to_track == []
+    assert story_run.summary.splitlines() == [
+        "US-3: refinement rejected, the previous version stays",
+        "US-1: saved as MOCK-1",
+        "US-2: saved as MOCK-2",
+    ]
+    assert (story_run.status, story_run.is_open()) == (RunStatus.FINISHED, False)
+
+
+def test_the_first_tracked_line_starts_an_empty_summary():
+    story_run = run()
+    story_run.save_stories(["US-1"], "")
+    story_run.tracked("US-1", "US-1: saved as MOCK-1")
+    assert story_run.summary == "US-1: saved as MOCK-1"
+
+
+def test_a_run_whose_stories_are_saved_cannot_be_abandoned():
+    story_run = run(RunStatus.STOPPED)
+    story_run.save_stories(["US-1"], "")
+    with pytest.raises(StoriesAlreadySaved):
+        story_run.abandon(MACHINE)
 
 
 @pytest.mark.parametrize("status", [RunStatus.WAITING, RunStatus.STOPPED])
@@ -69,7 +95,7 @@ def test_a_backlog_starts_one_run_at_a_time():
     with pytest.raises(RunInProgress):
         backlog.start_run("r2", Flow.ADD, MACHINE)
 
-    first.finish("")
+    first.finish()
     second = backlog.start_run("r2", Flow.ADD, MACHINE)
     assert backlog.current_run() is second
     assert (second.backlog_id, second.flow, second.machine) == ("b1", Flow.ADD, MACHINE)

@@ -44,10 +44,12 @@ class StoryResponse(BaseModel):
 
 
 class BacklogResponse(BaseModel):
+    """The backlog with its current run (None if it never had one)."""
+
     instruction: str
     context: str
     stories: list[StoryResponse]
-    run: StoryRunResponse  # the current one
+    run: StoryRunResponse | None
 
     @classmethod
     def from_backlog(cls, backlog: Backlog, machine: str) -> "BacklogResponse":
@@ -55,7 +57,7 @@ class BacklogResponse(BaseModel):
             instruction=backlog.instruction,
             context=backlog.context,
             stories=[StoryResponse.from_story(story) for story in backlog.stories],
-            run=StoryRunResponse.from_run(backlog.current_run(), machine),
+            run=StoryRunResponse.from_run(backlog.current_run(), machine) if backlog.runs else None,
         )
 
 
@@ -70,3 +72,7 @@ class AddStoryRequest(BaseModel):
 
 class RefineStoryRequest(BaseModel):
     feedback: str
+
+
+class AnswerRequest(BaseModel):
+    answer: str

@@ -16,7 +16,7 @@ from agent_flow.config import (
 )
 from agent_flow.domain.backlog import Backlog, BacklogExists, NoBacklog, NoRun, RunInProgress, StoryNotFound
 from agent_flow.domain.story import format_story
-from agent_flow.domain.story_run import NotRunOwner, RunStatus, StoryRun, WrongRunStatus
+from agent_flow.domain.story_run import NotRunOwner, RunStatus, StoriesAlreadySaved, StoryRun, WrongRunStatus
 from agent_flow.infrastructure.agents.product_owner.langchain.product_owner import LangChainProductOwner
 from agent_flow.infrastructure.backlog_repository.memory import MemoryBacklogRepository
 from agent_flow.infrastructure.backlog_repository.postgres import PostgresBacklogRepository
@@ -92,17 +92,27 @@ def start(stories: UserStories, args) -> StoryRun:
         return stories.add(args.request)
     if args.flow == "refine":
         return stories.refine(args.story, args.feedback)
-    return stories.resume()
+    run = stories.current_run()
+    if run.status == RunStatus.WAITING:
+        return run
+    return stories.retry()
 
 
 def converse(stories: UserStories, ask=input) -> StoryRun:
     """Show each question and pass the human's reply until the run ends: finished, or stopped by an error."""
-    run = stories.backlog().current_run()
+    run = stories.current_run()
     while run.status == RunStatus.WAITING:
         print(run.question)
         stories.answer(ask("\nYour reply: "))
-        run = stories.backlog().current_run()
+        run = stories.current_run()
     return run
+
+
+def report(run: StoryRun) -> None:
+    """Print the summary of a finished run, or exit saying how to continue a stopped one."""
+    if run.status == RunStatus.STOPPED:
+        sys.exit(f"The run stopped before it ended (see the error above). Continue it with: resume{memory_hint()}")
+    print(f"\n{run.summary}")
 
 
 def show(backlog: Backlog):
@@ -129,12 +139,10 @@ def main(argv=None):
                 run = converse(stories)
             except (KeyboardInterrupt, EOFError):
                 sys.exit(f"\nStopped. Continue it with: resume{memory_hint()}")
-            if run.status == RunStatus.STOPPED:
-                sys.exit(f"The run stopped before it ended (see the error above). Continue it with: resume{memory_hint()}")
-            print(f"\n{run.summary}")
+            report(run)
     except NoBacklog as error:
         sys.exit(f"{error}.{memory_hint()}")
-    except (BacklogExists, StoryNotFound, NoRun, RunInProgress, WrongRunStatus, NotRunOwner) as error:
+    except (BacklogExists, StoryNotFound, NoRun, RunInProgress, WrongRunStatus, NotRunOwner, StoriesAlreadySaved) as error:
         sys.exit(str(error))
     except psycopg.OperationalError as error:
         sys.exit(f"Could not connect to Postgres: {error}Is the database running (docker compose up -d)?")

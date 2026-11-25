@@ -3,12 +3,12 @@ from fastapi import APIRouter
 from agent_flow.interfaces.api.dependencies import UserStoriesDep
 from agent_flow.interfaces.api.schemas.backlog import (
     AddStoryRequest,
+    AnswerRequest,
     BacklogResponse,
     GenerateRequest,
     RefineStoryRequest,
     StoryRunResponse,
 )
-from agent_flow.interfaces.api.schemas.tasks import AnswerRequest
 
 router = APIRouter(prefix="/backlog", tags=["backlog"])
 
@@ -37,7 +37,7 @@ def refine_story(story_id: str, body: RefineStoryRequest, service: UserStoriesDe
 
 @router.get("/run", response_model=StoryRunResponse)
 def current_run(service: UserStoriesDep):
-    return StoryRunResponse.from_run(service.backlog().current_run(), service.machine)
+    return StoryRunResponse.from_run(service.current_run(), service.machine)
 
 
 @router.post("/run/answer", status_code=202, response_model=StoryRunResponse)
@@ -47,8 +47,8 @@ def answer(body: AnswerRequest, service: UserStoriesDep):
 
 @router.post("/run/retry", status_code=202, response_model=StoryRunResponse)
 def retry(service: UserStoriesDep):
-    """Repeat the step that was cut; a run waiting for an answer is returned as it is."""
-    return StoryRunResponse.from_run(service.resume(), service.machine)
+    """Repeat the step that was cut."""
+    return StoryRunResponse.from_run(service.retry(), service.machine)
 
 
 @router.post("/run/abandon", response_model=StoryRunResponse)

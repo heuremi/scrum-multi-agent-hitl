@@ -23,8 +23,8 @@ class UserStories:
     """Write the user stories of a backlog with the human: generate them, add one or refine one.
 
     The group has one backlog with one open run at a time, so each call acts on the current run.
-    Each step of the run (until a question or the end) runs in the background: the calls return the run
-    as running, and its new status is saved when the step ends.
+    Each step of the run (until a question or the end) runs in the background: the calls that start
+    a step return the run as running, and its new status is saved when the step ends.
     """
 
     def __init__(
@@ -47,37 +47,35 @@ class UserStories:
         backlog = Backlog(str(uuid4()), instruction, context)
         run = backlog.start_run(str(uuid4()), Flow.GENERATE, self.machine)
         self.backlogs.save(backlog)
-        return self._run(run, lambda: self.workflow.generate(run.id, backlog))
+        return self._run_step(run, lambda: self.workflow.generate(run.id, backlog))
 
     def add(self, request: str) -> StoryRun:
         backlog = self.backlog()
         run = backlog.start_run(str(uuid4()), Flow.ADD, self.machine)
         self.backlogs.save(backlog)
-        return self._run(run, lambda: self.workflow.add(run.id, backlog, request))
+        return self._run_step(run, lambda: self.workflow.add(run.id, backlog, request))
 
     def refine(self, story_id: str, feedback: str) -> StoryRun:
         backlog = self.backlog()
         story = reopen(backlog.story(story_id), feedback)
         run = backlog.start_run(str(uuid4()), Flow.REFINE, self.machine)
         self.backlogs.save(backlog)
-        return self._run(run, lambda: self.workflow.refine(run.id, backlog, story))
+        return self._run_step(run, lambda: self.workflow.refine(run.id, backlog, story))
 
     def answer(self, reply: str) -> StoryRun:
         backlog = self.backlog()
         run = backlog.current_run()
         run.answer(self.machine)
         self.backlogs.save(backlog)
-        return self._run(run, lambda: self.workflow.answer(run.id, reply))
+        return self._run_step(run, lambda: self.workflow.answer(run.id, reply))
 
-    def resume(self) -> StoryRun:
-        """Continue the run that was cut. A run waiting for an answer only shows its question again."""
+    def retry(self) -> StoryRun:
+        """Repeat the step that was cut."""
         backlog = self.backlog()
         run = backlog.current_run()
-        if run.status == RunStatus.WAITING:
-            return run
         run.retry(self.machine)
         self.backlogs.save(backlog)
-        return self._run(run, lambda: self.workflow.retry(run.id))
+        return self._run_step(run, lambda: self.workflow.retry(run.id))
 
     def abandon(self) -> StoryRun:
         """Close the open run without saving its stories, so the backlog can start another one."""
@@ -93,6 +91,9 @@ class UserStories:
             raise NoBacklog()
         return backlog
 
+    def current_run(self) -> StoryRun:
+        return self.backlog().current_run()
+
     def recover(self) -> None:
         """Stop the step that was running on this machine when the previous process died."""
         backlog = self.backlogs.get()
@@ -103,7 +104,7 @@ class UserStories:
             run.stop()
             self.backlogs.save(backlog)
 
-    def _run(self, run: StoryRun, workflow_step: Callable[[], StoryStep]) -> StoryRun:
+    def _run_step(self, run: StoryRun, workflow_step: Callable[[], StoryStep]) -> StoryRun:
         self.run_in_background(lambda: self._save_step_result(workflow_step))
         return run
 
@@ -127,12 +128,24 @@ class UserStories:
                 self.backlogs.save(backlog)
 
     def _save(self, backlog: Backlog, run: StoryRun, reviewed: StoriesReviewed) -> None:
-        """Save the reviewed stories and finish the run, then send the approved stories to the tracker.
+        """Save the reviewed stories, send the approved ones to the tracker, and only then finish the run.
 
-        The stories and the finished run are saved together, so a run never finishes without its stories
-        and its stories are never saved twice. The backlog is saved again after each tracker call,
-        so it never loses a tracker key already created. Approved stories that a previous tracker
-        error left out are sent too.
+        The run stays running meanwhile, so nobody starts another run on a backlog that is still being saved.
+        The stories are saved only once: a retry after a cut only sends the stories still to track.
+        The backlog is saved after each tracker call, so it never loses a tracker key already created.
+        """
+        if not run.stories_saved():
+            self._save_stories(backlog, run, reviewed)
+        for story_id in list(run.to_track):
+            run.tracked(story_id, self._track(backlog, story_id))
+            self.backlogs.save(backlog)
+        run.finish()
+        self.backlogs.save(backlog)
+
+    def _save_stories(self, backlog: Backlog, run: StoryRun, reviewed: StoriesReviewed) -> None:
+        """Put the reviewed stories in the backlog and leave in the run the ones to send to the tracker.
+
+        Approved stories that a previous tracker error left out are sent too.
         """
         backlog.context = reviewed.context
         kept, lines = [], []
@@ -143,14 +156,9 @@ class UserStories:
                 kept.append(story["id"])
             else:
                 lines.append(f"{story['id']}: refinement {story['status']}, the previous version stays")
-        run.finish("\n".join(lines))
-        self.backlogs.save(backlog)
-
         left_out = [story["id"] for story in backlog.untracked() if story["id"] not in kept]
-        for story_id in kept + left_out:
-            lines.append(self._track(backlog, story_id))
-            run.finish("\n".join(lines))
-            self.backlogs.save(backlog)
+        run.save_stories(kept + left_out, "\n".join(lines))
+        self.backlogs.save(backlog)
 
     def _track(self, backlog: Backlog, story_id: str) -> str:
         """Create or update the story in the tracker if it is approved. Return a line for the summary.

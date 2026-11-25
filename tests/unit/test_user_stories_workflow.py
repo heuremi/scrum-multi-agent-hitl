@@ -100,11 +100,11 @@ def test_the_three_flows_together_with_the_use_case():
 
     stories.add("log out")
     stories.answer("aprobar")
-    assert stories.backlog().current_run().summary == "US-2: saved as FAKE-2"
+    assert stories.current_run().summary == "US-2: saved as FAKE-2"
 
     stories.refine("US-1", "Add SSO")
     stories.answer("aprobar")
-    assert stories.backlog().current_run().summary == "US-1: updated FAKE-1"
+    assert stories.current_run().summary == "US-1: updated FAKE-1"
 
     saved = backlogs.get()
     assert [(s["id"], s["i_want"], s["tracker_key"]) for s in saved.stories] == [

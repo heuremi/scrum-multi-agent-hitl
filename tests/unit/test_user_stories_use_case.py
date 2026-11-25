@@ -3,7 +3,7 @@ import pytest
 from agent_flow.application.use_cases.user_stories import UserStories
 from agent_flow.domain.backlog import Backlog, BacklogExists, NoBacklog, RunInProgress, StoryNotFound
 from agent_flow.domain.story import APPROVED, NEEDS_HUMAN_VALIDATION, PENDING, REJECTED, new_story
-from agent_flow.domain.story_run import Flow, RunStatus, WrongRunStatus
+from agent_flow.domain.story_run import Flow, RunStatus, StoriesAlreadySaved, WrongRunStatus
 from agent_flow.infrastructure.backlog_repository.memory import MemoryBacklogRepository
 from tests.fakes import FakeStoryTracker, FakeStoryWorkflow, reviewed, waiting
 
@@ -76,9 +76,9 @@ def test_a_call_returns_the_run_while_its_step_runs_in_the_background():
     run = stories.generate("Write the stories", "Context")
 
     assert run.status == RunStatus.RUNNING
-    assert stories.backlog().current_run().status == RunStatus.RUNNING
+    assert stories.current_run().status == RunStatus.RUNNING
     jobs[0]()
-    assert stories.backlog().current_run().status == RunStatus.WAITING
+    assert stories.current_run().status == RunStatus.WAITING
 
 
 def test_generate_saves_every_story_and_only_the_approved_ones_in_the_tracker():
@@ -241,35 +241,34 @@ def test_a_workflow_error_stops_the_run():
     assert current(backlogs).status == RunStatus.STOPPED
 
 
-def test_resume_continues_the_same_run():
+def test_retry_continues_the_same_run():
     stories, workflow, _, backlogs = service(
         RuntimeError("API down"), reviewed(new=[story(1, status=APPROVED)]), backlogs=saved_backlog()
     )
     stories.add("log out")
 
-    run = stories.resume()
+    run = stories.retry()
 
     assert workflow.calls[1] == ("retry", run.id)
     assert current(backlogs).status == RunStatus.FINISHED
     assert [s["id"] for s in backlogs.get().stories] == ["US-1"]
 
 
-def test_resume_of_a_waiting_run_shows_its_question_without_running_anything():
+def test_a_waiting_run_cannot_be_retried():
     stories, workflow, _, _ = service(waiting("Who uses it?"), backlogs=saved_backlog())
     stories.add("log out")
 
-    run = stories.resume()
-
-    assert run.question == "Who uses it?"
+    with pytest.raises(WrongRunStatus):
+        stories.retry()
     assert len(workflow.calls) == 1
 
 
-def test_a_finished_run_cannot_be_resumed_or_answered():
+def test_a_finished_run_cannot_be_retried_or_answered():
     stories, *_ = service(reviewed(), backlogs=saved_backlog())
     stories.add("log out")
 
     with pytest.raises(WrongRunStatus):
-        stories.resume()
+        stories.retry()
     with pytest.raises(WrongRunStatus):
         stories.answer("aprobar")
 
@@ -298,35 +297,71 @@ def test_recover_leaves_the_run_of_another_machine():
 
 
 def test_recover_does_nothing_without_a_backlog():
-    stories, *_ = service()
+    stories, _, _, backlogs = service()
     stories.recover()
+    assert backlogs.get() is None
 
 
-
-def test_recover_stops_the_run_that_was_running_on_this_machine():
+def test_recover_does_nothing_on_a_backlog_without_runs():
     backlogs = saved_backlog()
-    backlog = backlogs.get()
-    backlog.start_run("r1", Flow.ADD, MACHINE)
-    backlogs.save(backlog)
     stories, *_ = service(backlogs=backlogs)
-
     stories.recover()
+    assert backlogs.get().runs == []
 
-    assert current(backlogs).status == RunStatus.STOPPED
+
+class TrackerThatTriesToAdd(FakeStoryTracker):
+    """While it creates a story, someone tries to start another run on the backlog."""
+
+    def __init__(self, stories):
+        super().__init__()
+        self.user_stories = stories
+        self.errors = []
+
+    def create_story(self, summary, description):
+        try:
+            self.user_stories.add("another story")
+        except RunInProgress as error:
+            self.errors.append(error)
+        return super().create_story(summary, description)
 
 
-def test_recover_leaves_the_run_of_another_machine():
+def test_the_run_stays_running_until_the_tracker_has_every_story():
     backlogs = saved_backlog()
-    backlog = backlogs.get()
-    backlog.start_run("r1", Flow.ADD, "other-machine")
-    backlogs.save(backlog)
-    stories, *_ = service(backlogs=backlogs)
+    stories, *_ = service(reviewed(new=[story(1, status=APPROVED), story(2, status=APPROVED)]), backlogs=backlogs)
+    stories.tracker = TrackerThatTriesToAdd(stories)
 
+    stories.add("log out")
+
+    assert len(stories.tracker.errors) == 2
+    assert current(backlogs).status == RunStatus.FINISHED
+    assert current(backlogs).summary.splitlines() == ["US-1: saved as FAKE-1", "US-2: saved as FAKE-2"]
+    assert len(backlogs.get().runs) == 1
+
+
+class ProcessDied(BaseException):
+    """Not an Exception, so nothing catches it: like the program closing in the middle."""
+
+
+class DyingTracker(FakeStoryTracker):
+    def create_story(self, summary, description):
+        raise ProcessDied()
+
+
+def test_a_retry_after_a_cut_while_tracking_sends_the_stories_without_saving_them_twice():
+    backlogs = saved_backlog()
+    new = [story(1, status=APPROVED)]
+    stories, _, tracker, _ = service(reviewed(new=new), reviewed(new=new), backlogs=backlogs)
+    stories.tracker = DyingTracker()
+    with pytest.raises(ProcessDied):
+        stories.add("log out")
+    assert (current(backlogs).status, current(backlogs).to_track) == (RunStatus.RUNNING, ["US-1"])
+
+    stories.tracker = tracker
     stories.recover()
+    with pytest.raises(StoriesAlreadySaved):
+        stories.abandon()
+    stories.retry()
 
-    assert current(backlogs).status == RunStatus.RUNNING
-
-
-def test_recover_does_nothing_without_a_backlog():
-    stories, *_ = service()
-    stories.recover()
+    assert [s["id"] for s in backlogs.get().stories] == ["US-1"]
+    assert backlogs.get().story("US-1")["tracker_key"] == "FAKE-1"
+    assert (current(backlogs).status, current(backlogs).summary) == (RunStatus.FINISHED, "US-1: saved as FAKE-1")

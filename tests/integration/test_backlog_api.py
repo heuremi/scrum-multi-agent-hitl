@@ -3,6 +3,7 @@ from fastapi.testclient import TestClient
 
 from agent_flow.application.use_cases.task_development import TaskDevelopment
 from agent_flow.application.use_cases.user_stories import UserStories
+from agent_flow.domain.backlog import Backlog
 from agent_flow.domain.story import APPROVED, new_story
 from agent_flow.infrastructure.backlog_repository.memory import MemoryBacklogRepository
 from agent_flow.infrastructure.task_repository.memory import MemoryTaskRepository
@@ -29,8 +30,9 @@ def approved(number):
     return {**new_story(number, DRAFT), "status": APPROVED}
 
 
-def build_client(*steps, backlogs=None, machine=MACHINE):
-    user_stories = UserStories(backlogs or MemoryBacklogRepository(), FakeStoryWorkflow(steps), FakeStoryTracker(), machine, run_now)
+def build_client(*steps, backlogs=None, machine=MACHINE, run_in_background=run_now):
+    workflow = FakeStoryWorkflow(steps)
+    user_stories = UserStories(backlogs or MemoryBacklogRepository(), workflow, FakeStoryTracker(), machine, run_in_background)
     task_development = TaskDevelopment(MemoryTaskRepository(), FakeDevelopmentWorkflow(), machine, run_now)
     return TestClient(create_app(task_development=task_development, user_stories=user_stories))
 
@@ -94,6 +96,32 @@ def test_run_of_another_machine_is_read_only():
     assert client.post("/api/backlog/run/abandon").status_code == 403
 
 
+def test_a_stopped_run_of_another_machine_cannot_be_retried():
+    backlogs = MemoryBacklogRepository()
+    build_client(RuntimeError("API down"), backlogs=backlogs, machine="other-machine").post("/api/backlog", json=GENERATE)
+
+    response = build_client(backlogs=backlogs).post("/api/backlog/run/retry")
+
+    assert response.status_code == 403
+
+
+def test_a_running_run_cannot_be_answered_or_abandoned():
+    client = build_client(waiting(), run_in_background=lambda job: None)
+    client.post("/api/backlog", json=GENERATE)
+
+    assert client.post("/api/backlog/run/answer", json={"answer": "yes"}).status_code == 409
+    assert client.post("/api/backlog/run/abandon").status_code == 409
+
+
+def test_a_backlog_without_runs_has_no_current_run():
+    backlogs = MemoryBacklogRepository()
+    backlogs.save(Backlog("b1", "Write the stories", "A course platform"))
+
+    backlog = build_client(backlogs=backlogs).get("/api/backlog")
+
+    assert (backlog.status_code, backlog.json()["run"]) == (200, None)
+
+
 def test_before_generating_there_is_no_backlog():
     client = build_client()
 
@@ -107,7 +135,7 @@ def test_before_generating_there_is_no_backlog():
         ("post", "/api/backlog", GENERATE, 409),  # the backlog already exists
         ("post", "/api/backlog/stories", {"request": "log out"}, 409),  # a run is open
         ("post", "/api/backlog/stories/US-9/refine", {"feedback": "SSO"}, 404),  # no such story
-        ("post", "/api/backlog/run/retry", None, 202),  # waiting: shows the question again
+        ("post", "/api/backlog/run/retry", None, 409),  # waiting, not stopped
         ("post", "/api/backlog/run/answer", {}, 422),  # no answer in the body
         ("post", "/api/backlog", {"instruction": "Write"}, 422),  # no context
     ],
@@ -119,8 +147,7 @@ def test_errors(method, path, body, status_code):
     response = client.request(method, path, json=body)
 
     assert response.status_code == status_code
-    if status_code != 202:
-        assert "detail" in response.json()
+    assert "detail" in response.json()
 
 
 def test_openapi_describes_the_backlog_routes():

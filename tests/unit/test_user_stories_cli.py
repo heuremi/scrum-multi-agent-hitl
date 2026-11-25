@@ -3,11 +3,12 @@ import pytest
 from agent_flow.application.use_cases.user_stories import UserStories
 from agent_flow.domain.backlog import Backlog
 from agent_flow.domain.story import new_story
-from agent_flow.domain.story_run import RunStatus
+from agent_flow.domain.story_run import Flow, RunStatus, StoryRun
 from agent_flow.infrastructure.backlog_repository.memory import MemoryBacklogRepository
 from agent_flow.infrastructure.orchestration.langgraph.workflows.user_stories.__main__ import (
     converse,
     parse_args,
+    report,
     start,
 )
 from tests.fakes import FakeStoryTracker, FakeStoryWorkflow, reviewed, waiting
@@ -70,6 +71,27 @@ def test_start_resumes_the_run_of_the_backlog():
     start(stories, parse_args(["resume"]))
 
     assert workflow.calls[1][0] == "retry"
+
+
+def test_resume_of_a_waiting_run_goes_back_to_its_question():
+    stories, workflow = service(waiting("Who uses it?"))
+    stories.add("log out")
+
+    run = start(stories, parse_args(["resume"]))
+
+    assert run.question == "Who uses it?"
+    assert len(workflow.calls) == 1
+
+
+def test_report_prints_the_summary_of_a_finished_run(capsys):
+    report(StoryRun("r1", "b1", Flow.ADD, "this-machine", status=RunStatus.FINISHED, summary="US-2: saved as FAKE-1"))
+    assert "US-2: saved as FAKE-1" in capsys.readouterr().out
+
+
+def test_report_exits_saying_how_to_continue_a_stopped_run():
+    with pytest.raises(SystemExit) as stopped:
+        report(StoryRun("r1", "b1", Flow.ADD, "this-machine", status=RunStatus.STOPPED))
+    assert "resume" in str(stopped.value)
 
 
 def test_converse_passes_each_reply_until_the_run_finishes(capsys):
