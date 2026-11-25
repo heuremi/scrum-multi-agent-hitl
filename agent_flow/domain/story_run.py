@@ -20,13 +20,13 @@ OPEN = {RunStatus.RUNNING, RunStatus.WAITING, RunStatus.STOPPED}
 
 
 class WrongRunStatus(Exception):
-    def __init__(self, backlog_id: str, status: RunStatus):
-        super().__init__(f"The run of backlog {backlog_id} is {status}")
+    def __init__(self, status: RunStatus):
+        super().__init__(f"The run is {status}")
 
 
 class NotRunOwner(Exception):
-    def __init__(self, backlog_id: str):
-        super().__init__(f"The run of backlog {backlog_id} runs on another machine")
+    def __init__(self):
+        super().__init__("The run was started on another machine")
 
 
 @dataclass
@@ -77,6 +77,6 @@ class StoryRun:
 
     def _check(self, machine: str, *allowed: RunStatus) -> None:
         if machine != self.machine:
-            raise NotRunOwner(self.backlog_id)
+            raise NotRunOwner()
         if self.status not in allowed:
-            raise WrongRunStatus(self.backlog_id, self.status)
+            raise WrongRunStatus(self.status)

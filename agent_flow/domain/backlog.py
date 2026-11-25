@@ -20,13 +20,13 @@ class BacklogExists(Exception):
 
 
 class RunInProgress(Exception):
-    def __init__(self, backlog_id: str):
-        super().__init__(f"The backlog {backlog_id} already has an open run")
+    def __init__(self):
+        super().__init__("The backlog already has an open run: finish it or abandon it first")
 
 
 class NoRun(Exception):
-    def __init__(self, backlog_id: str):
-        super().__init__(f"The backlog {backlog_id} has no run")
+    def __init__(self):
+        super().__init__("The backlog has no run")
 
 
 @dataclass
@@ -45,14 +45,14 @@ class Backlog:
     def start_run(self, run_id: str, flow: Flow, machine: str) -> StoryRun:
         """One open run at a time: it must finish or be abandoned before the next one starts."""
         if self.runs and self.current_run().is_open():
-            raise RunInProgress(self.id)
+            raise RunInProgress()
         run = StoryRun(run_id, self.id, flow, machine)
         self.runs.append(run)
         return run
 
     def current_run(self) -> StoryRun:
         if not self.runs:
-            raise NoRun(self.id)
+            raise NoRun()
         return self.runs[-1]
 
     def story(self, story_id: str) -> UserStory:
