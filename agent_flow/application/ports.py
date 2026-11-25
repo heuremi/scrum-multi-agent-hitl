@@ -26,9 +26,11 @@ class StoryTracker(Protocol):
 
 
 class BacklogRepository(Protocol):
+    """The backlog of the group: there is only one."""
+
     @abstractmethod
-    def get(self, backlog_id: str) -> Backlog:
-        """Raise BacklogNotFound if there is no backlog with this id."""
+    def get(self) -> Backlog | None:
+        """None if the backlog was not generated yet."""
         ...
 
     @abstractmethod

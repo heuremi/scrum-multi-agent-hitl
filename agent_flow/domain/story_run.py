@@ -24,13 +24,22 @@ class WrongRunStatus(Exception):
         super().__init__(f"The run of backlog {backlog_id} is {status}")
 
 
+class NotRunOwner(Exception):
+    def __init__(self, backlog_id: str):
+        super().__init__(f"The run of backlog {backlog_id} runs on another machine")
+
+
 @dataclass
 class StoryRun:
-    """One conversation with the human about the stories of a backlog: generate, add or refine."""
+    """One conversation with the human about the stories of a backlog: generate, add or refine.
+
+    Only the machine that started it can answer, retry or abandon it.
+    """
 
     id: str
     backlog_id: str
     flow: Flow
+    machine: str
     status: RunStatus = RunStatus.RUNNING
     question: str | None = None
     summary: str | None = None
@@ -50,21 +59,24 @@ class StoryRun:
     def stop(self) -> None:
         self.status = RunStatus.STOPPED
 
-    def answer(self) -> None:
-        self._check(RunStatus.WAITING)
+    def answer(self, machine: str) -> None:
+        self._check(machine, RunStatus.WAITING)
         self.status = RunStatus.RUNNING
         self.question = None
 
-    def retry(self) -> None:
-        """Running too: a run whose program died stays running, and only one person edits a backlog."""
-        self._check(RunStatus.STOPPED, RunStatus.RUNNING)
+    def retry(self, machine: str) -> None:
+        """Only a stopped run: a running one is still working (a run whose program died is stopped on the next start)."""
+        self._check(machine, RunStatus.STOPPED)
         self.status = RunStatus.RUNNING
 
-    def abandon(self) -> None:
-        self._check(*OPEN)
+    def abandon(self, machine: str) -> None:
+        """Not while it runs: the step would save its stories after the run was closed."""
+        self._check(machine, RunStatus.WAITING, RunStatus.STOPPED)
         self.status = RunStatus.ABANDONED
         self.question = None
 
-    def _check(self, *allowed: RunStatus) -> None:
+    def _check(self, machine: str, *allowed: RunStatus) -> None:
+        if machine != self.machine:
+            raise NotRunOwner(self.backlog_id)
         if self.status not in allowed:
             raise WrongRunStatus(self.backlog_id, self.status)

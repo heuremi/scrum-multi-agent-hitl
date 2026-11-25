@@ -22,19 +22,20 @@ DRAFT = {
 }
 
 
-def service(*steps):
+def service(*steps, generated=True):
     workflow = FakeStoryWorkflow(steps)
     backlogs = MemoryBacklogRepository()
-    backlogs.save(Backlog("b1", "Write the stories", "Context", [new_story(1, DRAFT)]))
-    return UserStories(backlogs, workflow, FakeStoryTracker()), workflow
+    if generated:
+        backlogs.save(Backlog("b1", "Write the stories", "Context", [new_story(1, DRAFT)]))
+    return UserStories(backlogs, workflow, FakeStoryTracker(), "this-machine", lambda job: job()), workflow
 
 
 def test_parse_args_reads_each_flow():
     assert parse_args(["generate", "--context", "c.md", "--instruction", "Write"]).flow == "generate"
-    assert parse_args(["add", "--backlog", "b1", "--request", "log out"]).request == "log out"
-    assert parse_args(["refine", "--backlog", "b1", "--story", "US-1", "--feedback", "SSO"]).story == "US-1"
+    assert parse_args(["add", "--request", "log out"]).request == "log out"
+    assert parse_args(["refine", "--story", "US-1", "--feedback", "SSO"]).story == "US-1"
     for command in ["resume", "abandon", "show"]:
-        assert parse_args([command, "--backlog", "b1"]).backlog == "b1"
+        assert parse_args([command]).flow == command
 
 
 def test_parse_args_needs_a_flow():
@@ -42,25 +43,31 @@ def test_parse_args_needs_a_flow():
         parse_args([])
 
 
-def test_start_runs_the_chosen_flow(tmp_path):
-    stories, workflow = service(reviewed(), reviewed(), reviewed())
+def test_start_generates_the_backlog(tmp_path):
+    stories, workflow = service(reviewed(), generated=False)
     context = tmp_path / "context.md"
     context.write_text("A course platform", encoding="utf-8")
 
     start(stories, parse_args(["generate", "--context", str(context), "--instruction", "Write"]))
-    start(stories, parse_args(["add", "--backlog", "b1", "--request", "log out"]))
-    start(stories, parse_args(["refine", "--backlog", "b1", "--story", "US-1", "--feedback", "SSO"]))
 
-    assert [call[0] for call in workflow.calls] == ["generate", "add", "refine"]
+    assert workflow.calls[0][0] == "generate"
     assert workflow.calls[0][2].context == "A course platform"
+
+
+def test_start_runs_the_chosen_flow():
+    stories, workflow = service(reviewed(), reviewed())
+
+    start(stories, parse_args(["add", "--request", "log out"]))
+    start(stories, parse_args(["refine", "--story", "US-1", "--feedback", "SSO"]))
+
+    assert [call[0] for call in workflow.calls] == ["add", "refine"]
 
 
 def test_start_resumes_the_run_of_the_backlog():
     stories, workflow = service(RuntimeError("API down"), reviewed())
-    with pytest.raises(Exception):
-        stories.add("b1", "log out")
+    stories.add("log out")
 
-    start(stories, parse_args(["resume", "--backlog", "b1"]))
+    start(stories, parse_args(["resume"]))
 
     assert workflow.calls[1][0] == "retry"
 
@@ -69,7 +76,8 @@ def test_converse_passes_each_reply_until_the_run_finishes(capsys):
     stories, workflow = service(waiting("First?"), waiting("Second?"), reviewed())
     replies = iter(["one", "two"])
 
-    run = converse(stories, stories.add("b1", "log out"), ask=lambda _: next(replies))
+    stories.add("log out")
+    run = converse(stories, ask=lambda _: next(replies))
 
     assert run.status == RunStatus.FINISHED
     assert [call[2] for call in workflow.calls[1:]] == ["one", "two"]

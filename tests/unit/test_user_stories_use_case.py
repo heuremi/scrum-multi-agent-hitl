@@ -1,7 +1,7 @@
 import pytest
 
-from agent_flow.application.use_cases.user_stories import StoryRunFailed, UserStories
-from agent_flow.domain.backlog import Backlog, BacklogNotFound, RunInProgress, StoryNotFound
+from agent_flow.application.use_cases.user_stories import UserStories
+from agent_flow.domain.backlog import Backlog, BacklogExists, NoBacklog, RunInProgress, StoryNotFound
 from agent_flow.domain.story import APPROVED, NEEDS_HUMAN_VALIDATION, PENDING, REJECTED, new_story
 from agent_flow.domain.story_run import Flow, RunStatus, WrongRunStatus
 from agent_flow.infrastructure.backlog_repository.memory import MemoryBacklogRepository
@@ -17,6 +17,9 @@ DRAFT = {
 }
 
 
+MACHINE = "this-machine"
+
+
 def story(number, **changes):
     return {**new_story(number, DRAFT), **changes}
 
@@ -25,7 +28,15 @@ def service(*steps, backlogs=None):
     workflow = FakeStoryWorkflow(steps)
     tracker = FakeStoryTracker()
     backlogs = backlogs or MemoryBacklogRepository()
-    return UserStories(backlogs, workflow, tracker), workflow, tracker, backlogs
+    return UserStories(backlogs, workflow, tracker, MACHINE, run_now), workflow, tracker, backlogs
+
+
+def run_now(job):
+    job()
+
+
+def current(backlogs):
+    return backlogs.get().current_run()
 
 
 def saved_backlog(*stories):
@@ -43,20 +54,31 @@ def test_generate_starts_a_run_on_an_empty_backlog():
     assert backlog.stories == []
     assert run_id == run.id
     assert run.flow == Flow.GENERATE
-    assert backlogs.get(run.backlog_id).instruction == "Write the stories"
+    assert backlogs.get().instruction == "Write the stories"
 
 
 def test_a_question_leaves_the_run_waiting_and_the_answer_goes_to_the_same_run():
     stories, workflow, _, backlogs = service(waiting("Who uses it?"), reviewed())
 
     run = stories.generate("Write the stories", "Context")
-    assert (run.status, run.question) == (RunStatus.WAITING, "Who uses it?")
-    assert backlogs.get(run.backlog_id).current_run().status == RunStatus.WAITING
+    assert (current(backlogs).status, current(backlogs).question) == (RunStatus.WAITING, "Who uses it?")
 
-    answered = stories.answer(run.backlog_id, "Students")
+    stories.answer("Students")
 
     assert workflow.calls[1] == ("answer", run.id, "Students")
-    assert answered.status == RunStatus.FINISHED
+    assert current(backlogs).status == RunStatus.FINISHED
+
+
+def test_a_call_returns_the_run_while_its_step_runs_in_the_background():
+    jobs = []
+    stories = UserStories(MemoryBacklogRepository(), FakeStoryWorkflow([waiting()]), FakeStoryTracker(), MACHINE, jobs.append)
+
+    run = stories.generate("Write the stories", "Context")
+
+    assert run.status == RunStatus.RUNNING
+    assert stories.backlog().current_run().status == RunStatus.RUNNING
+    jobs[0]()
+    assert stories.backlog().current_run().status == RunStatus.WAITING
 
 
 def test_generate_saves_every_story_and_only_the_approved_ones_in_the_tracker():
@@ -64,16 +86,16 @@ def test_generate_saves_every_story_and_only_the_approved_ones_in_the_tracker():
         reviewed(new=[story(1, status=APPROVED), story(2, status=REJECTED)], context="Context + answers")
     )
 
-    run = stories.generate("Write the stories", "Context")
+    stories.generate("Write the stories", "Context")
 
-    backlog = backlogs.get(run.backlog_id)
+    backlog = backlogs.get()
     assert backlog.context == "Context + answers"
     assert [(s["id"], s["status"], s["tracker_key"]) for s in backlog.stories] == [
         ("US-1", APPROVED, "FAKE-1"),
         ("US-2", REJECTED, ""),
     ]
     assert len(tracker.stories) == 1
-    assert run.summary == "US-1: saved as FAKE-1\nUS-2: rejected (tracker not changed)"
+    assert current(backlogs).summary == "US-1: saved as FAKE-1\nUS-2: rejected (tracker not changed)"
     assert backlog.current_run().status == RunStatus.FINISHED
 
 
@@ -82,38 +104,46 @@ def test_add_gives_the_next_id_to_the_new_story():
         reviewed(new=[story(1, status=APPROVED)]), backlogs=saved_backlog(story(1), story(2))
     )
 
-    stories.add("b1", "Students can log out")
+    stories.add("Students can log out")
 
     assert workflow.calls[0][3] == "Students can log out"
-    assert [s["id"] for s in backlogs.get("b1").stories] == ["US-1", "US-2", "US-3"]
+    assert [s["id"] for s in backlogs.get().stories] == ["US-1", "US-2", "US-3"]
 
 
-def test_add_fails_for_an_unknown_backlog():
+def test_add_fails_before_the_backlog_is_generated():
     stories, *_ = service()
-    with pytest.raises(BacklogNotFound):
-        stories.add("b9", "Students can log out")
+    with pytest.raises(NoBacklog):
+        stories.add("Students can log out")
+
+
+def test_the_backlog_is_generated_only_once():
+    stories, workflow, _, _ = service(backlogs=saved_backlog())
+    with pytest.raises(BacklogExists):
+        stories.generate("Write the stories", "Context")
+    assert workflow.calls == []
 
 
 def test_a_backlog_has_one_open_run_at_a_time():
     stories, *_ = service(waiting(), backlogs=saved_backlog(story(1)))
-    stories.add("b1", "log out")
+    stories.add("log out")
 
     with pytest.raises(RunInProgress):
-        stories.refine("b1", "US-1", "Add SSO")
+        stories.refine("US-1", "Add SSO")
 
 
 def test_an_abandoned_run_lets_the_backlog_start_another():
-    stories, *_ = service(waiting(), waiting(), backlogs=saved_backlog(story(1)))
-    stories.add("b1", "log out")
+    stories, _, _, backlogs = service(waiting(), waiting(), backlogs=saved_backlog(story(1)))
+    stories.add("log out")
 
-    assert stories.abandon("b1").status == RunStatus.ABANDONED
-    assert stories.refine("b1", "US-1", "Add SSO").status == RunStatus.WAITING
+    assert stories.abandon().status == RunStatus.ABANDONED
+    stories.refine("US-1", "Add SSO")
+    assert (current(backlogs).flow, current(backlogs).status) == (Flow.REFINE, RunStatus.WAITING)
 
 
 def test_refine_sends_the_story_reopened_with_the_feedback():
     stories, workflow, _, _ = service(waiting(), backlogs=saved_backlog(story(1, status=APPROVED)))
 
-    stories.refine("b1", "US-1", "Add SSO")
+    stories.refine("US-1", "Add SSO")
 
     sent = workflow.calls[0][3]
     assert sent["status"] == PENDING
@@ -124,8 +154,8 @@ def test_refine_of_an_unknown_story_starts_no_run():
     stories, _, _, backlogs = service(backlogs=saved_backlog(story(1)))
 
     with pytest.raises(StoryNotFound):
-        stories.refine("b1", "US-9", "Add SSO")
-    assert backlogs.get("b1").runs == []
+        stories.refine("US-9", "Add SSO")
+    assert backlogs.get().runs == []
 
 
 def test_an_approved_refinement_updates_the_tracked_issue():
@@ -134,12 +164,12 @@ def test_an_approved_refinement_updates_the_tracked_issue():
         backlogs=saved_backlog(story(1, status=APPROVED, tracker_key="MOCK-7")),
     )
 
-    run = stories.refine("b1", "US-1", "Add SSO")
+    stories.refine("US-1", "Add SSO")
 
-    assert backlogs.get("b1").story("US-1")["i_want"] == "to log in with SSO"
+    assert backlogs.get().story("US-1")["i_want"] == "to log in with SSO"
     assert tracker.stories == []
     assert tracker.updates[0][:2] == ("MOCK-7", "to log in with SSO")
-    assert run.summary == "US-1: updated MOCK-7"
+    assert current(backlogs).summary == "US-1: updated MOCK-7"
 
 
 def test_an_approved_refinement_of_an_untracked_story_creates_the_issue():
@@ -147,9 +177,9 @@ def test_an_approved_refinement_of_an_untracked_story_creates_the_issue():
         reviewed(refined=[story(1, status=APPROVED)]), backlogs=saved_backlog(story(1, status=REJECTED))
     )
 
-    stories.refine("b1", "US-1", "Add SSO")
+    stories.refine("US-1", "Add SSO")
 
-    assert backlogs.get("b1").story("US-1")["tracker_key"] == "FAKE-1"
+    assert backlogs.get().story("US-1")["tracker_key"] == "FAKE-1"
     assert tracker.updates == []
 
 
@@ -159,11 +189,11 @@ def test_a_rejected_refinement_keeps_the_previous_version():
         backlogs=saved_backlog(story(1, status=APPROVED, tracker_key="MOCK-7")),
     )
 
-    run = stories.refine("b1", "US-1", "Add SSO")
+    stories.refine("US-1", "Add SSO")
 
-    assert backlogs.get("b1").story("US-1")["i_want"] == "to log in"
+    assert backlogs.get().story("US-1")["i_want"] == "to log in"
     assert tracker.stories == tracker.updates == []
-    assert run.summary == "US-1: refinement rejected, the previous version stays"
+    assert current(backlogs).summary == "US-1: refinement rejected, the previous version stays"
 
 
 def test_a_refinement_that_needs_human_validation_keeps_the_approved_version():
@@ -172,12 +202,12 @@ def test_a_refinement_that_needs_human_validation_keeps_the_approved_version():
         backlogs=saved_backlog(story(1, status=APPROVED, tracker_key="MOCK-7")),
     )
 
-    run = stories.refine("b1", "US-1", "Add SSO")
+    stories.refine("US-1", "Add SSO")
 
-    assert backlogs.get("b1").story("US-1")["status"] == APPROVED
-    assert backlogs.get("b1").story("US-1")["i_want"] == "to log in"
+    assert backlogs.get().story("US-1")["status"] == APPROVED
+    assert backlogs.get().story("US-1")["i_want"] == "to log in"
     assert tracker.stories == tracker.updates == []
-    assert run.summary == "US-1: refinement needs_human_validation, the previous version stays"
+    assert current(backlogs).summary == "US-1: refinement needs_human_validation, the previous version stays"
 
 
 class BrokenTracker(FakeStoryTracker):
@@ -190,48 +220,45 @@ def test_a_tracker_error_keeps_the_review_and_the_next_save_sends_the_story():
     broken, *_ = service(reviewed(new=[story(2, status=APPROVED)]), backlogs=backlogs)
     broken.tracker = BrokenTracker()
 
-    with pytest.raises(OSError):
-        broken.add("b1", "log out")
-    assert backlogs.get("b1").story("US-2")["status"] == APPROVED
-    assert backlogs.get("b1").current_run().status == RunStatus.FINISHED
+    broken.add("log out")
+
+    assert backlogs.get().story("US-2")["status"] == APPROVED
+    assert current(backlogs).status == RunStatus.FINISHED
+    assert current(backlogs).summary == "US-2: the tracker failed (Jira is down)"
 
     stories, _, tracker, _ = service(reviewed(new=[story(3, status=REJECTED)]), backlogs=backlogs)
-    run = stories.add("b1", "log in with SSO")
+    stories.add("log in with SSO")
 
-    assert backlogs.get("b1").story("US-2")["tracker_key"] == "FAKE-1"
-    assert run.summary.splitlines() == ["US-3: rejected (tracker not changed)", "US-2: saved as FAKE-1"]
+    assert backlogs.get().story("US-2")["tracker_key"] == "FAKE-1"
+    assert current(backlogs).summary.splitlines() == ["US-3: rejected (tracker not changed)", "US-2: saved as FAKE-1"]
 
 
 def test_a_workflow_error_stops_the_run():
     stories, _, _, backlogs = service(RuntimeError("API down"), backlogs=saved_backlog(story(1)))
 
-    with pytest.raises(StoryRunFailed) as stopped:
-        stories.add("b1", "log out")
+    stories.add("log out")
 
-    assert stopped.value.backlog_id == "b1"
-    assert isinstance(stopped.value.__cause__, RuntimeError)
-    assert backlogs.get("b1").current_run().status == RunStatus.STOPPED
+    assert current(backlogs).status == RunStatus.STOPPED
 
 
 def test_resume_continues_the_same_run():
     stories, workflow, _, backlogs = service(
         RuntimeError("API down"), reviewed(new=[story(1, status=APPROVED)]), backlogs=saved_backlog()
     )
-    with pytest.raises(StoryRunFailed):
-        stories.add("b1", "log out")
+    stories.add("log out")
 
-    run = stories.resume("b1")
+    run = stories.resume()
 
     assert workflow.calls[1] == ("retry", run.id)
-    assert run.status == RunStatus.FINISHED
-    assert [s["id"] for s in backlogs.get("b1").stories] == ["US-1"]
+    assert current(backlogs).status == RunStatus.FINISHED
+    assert [s["id"] for s in backlogs.get().stories] == ["US-1"]
 
 
 def test_resume_of_a_waiting_run_shows_its_question_without_running_anything():
     stories, workflow, _, _ = service(waiting("Who uses it?"), backlogs=saved_backlog())
-    stories.add("b1", "log out")
+    stories.add("log out")
 
-    run = stories.resume("b1")
+    run = stories.resume()
 
     assert run.question == "Who uses it?"
     assert len(workflow.calls) == 1
@@ -239,9 +266,67 @@ def test_resume_of_a_waiting_run_shows_its_question_without_running_anything():
 
 def test_a_finished_run_cannot_be_resumed_or_answered():
     stories, *_ = service(reviewed(), backlogs=saved_backlog())
-    stories.add("b1", "log out")
+    stories.add("log out")
 
     with pytest.raises(WrongRunStatus):
-        stories.resume("b1")
+        stories.resume()
     with pytest.raises(WrongRunStatus):
-        stories.answer("b1", "aprobar")
+        stories.answer("aprobar")
+
+def test_recover_stops_the_run_that_was_running_on_this_machine():
+    backlogs = saved_backlog()
+    backlog = backlogs.get()
+    backlog.start_run("r1", Flow.ADD, MACHINE)
+    backlogs.save(backlog)
+    stories, *_ = service(backlogs=backlogs)
+
+    stories.recover()
+
+    assert current(backlogs).status == RunStatus.STOPPED
+
+
+def test_recover_leaves_the_run_of_another_machine():
+    backlogs = saved_backlog()
+    backlog = backlogs.get()
+    backlog.start_run("r1", Flow.ADD, "other-machine")
+    backlogs.save(backlog)
+    stories, *_ = service(backlogs=backlogs)
+
+    stories.recover()
+
+    assert current(backlogs).status == RunStatus.RUNNING
+
+
+def test_recover_does_nothing_without_a_backlog():
+    stories, *_ = service()
+    stories.recover()
+
+
+
+def test_recover_stops_the_run_that_was_running_on_this_machine():
+    backlogs = saved_backlog()
+    backlog = backlogs.get()
+    backlog.start_run("r1", Flow.ADD, MACHINE)
+    backlogs.save(backlog)
+    stories, *_ = service(backlogs=backlogs)
+
+    stories.recover()
+
+    assert current(backlogs).status == RunStatus.STOPPED
+
+
+def test_recover_leaves_the_run_of_another_machine():
+    backlogs = saved_backlog()
+    backlog = backlogs.get()
+    backlog.start_run("r1", Flow.ADD, "other-machine")
+    backlogs.save(backlog)
+    stories, *_ = service(backlogs=backlogs)
+
+    stories.recover()
+
+    assert current(backlogs).status == RunStatus.RUNNING
+
+
+def test_recover_does_nothing_without_a_backlog():
+    stories, *_ = service()
+    stories.recover()
