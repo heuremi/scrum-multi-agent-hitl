@@ -4,6 +4,7 @@ from fastapi.testclient import TestClient
 from agent_flow.application.use_cases.sprint_planning import SprintPlanning
 from agent_flow.application.use_cases.task_development import TaskDevelopment
 from agent_flow.application.use_cases.user_stories import UserStories
+from agent_flow.infrastructure.agent_event_log.memory import MemoryAgentEventLog
 from agent_flow.infrastructure.backlog_repository.memory import MemoryBacklogRepository
 from agent_flow.infrastructure.sprint_repository.memory import MemorySprintRepository
 from agent_flow.infrastructure.task_repository.memory import MemoryTaskRepository
@@ -27,7 +28,7 @@ def run_now(job):
 
 def build_client(*results, tasks=None):
     workflow = FakeDevelopmentWorkflow(results, records=[{"kind": "agent_run"}])
-    service = TaskDevelopment(tasks or MemoryTaskRepository(), workflow, MACHINE, run_now)
+    service = TaskDevelopment(tasks or MemoryTaskRepository(), workflow, MemoryAgentEventLog(), MACHINE, run_now)
     user_stories = UserStories(MemoryBacklogRepository(), FakeStoryWorkflow(), MACHINE, run_now)
     sprint_planning = SprintPlanning(MemorySprintRepository(), FakeProductBacklog(), FakePlanningWorkflow(), MACHINE, run_now)
     return TestClient(create_app(task_development=service, user_stories=user_stories, sprint_planning=sprint_planning))
@@ -83,7 +84,7 @@ def test_list_tasks():
 
 def test_development_of_another_machine_is_read_only():
     tasks = MemoryTaskRepository()
-    other = TaskDevelopment(tasks, FakeDevelopmentWorkflow([waiting()]), "other-machine", run_now)
+    other = TaskDevelopment(tasks, FakeDevelopmentWorkflow([waiting()]), MemoryAgentEventLog(), "other-machine", run_now)
     other.start("SCRUM-1")
     client = build_client(tasks=tasks)
 
