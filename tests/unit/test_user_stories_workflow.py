@@ -8,7 +8,7 @@ from agent_flow.domain.story import APPROVED, REJECTED, new_story, reopen
 from agent_flow.infrastructure.backlog_repository.memory import MemoryBacklogRepository
 from agent_flow.infrastructure.orchestration.langgraph.user_stories_workflow import LangGraphStoryWorkflow
 from agent_flow.infrastructure.orchestration.langgraph.workflows.user_stories import build_user_stories_graph
-from tests.fakes import FakeProductOwner, FakeStoryTracker
+from tests.fakes import FakeProductOwner
 
 DRAFT = {
     "as_a": "student",
@@ -43,6 +43,7 @@ def test_generate_runs_until_every_story_is_reviewed():
     assert "Students" in step.context
     assert [s["status"] for s in step.new_stories] == [APPROVED]
     assert step.refined_stories == []
+    assert step.published == {"US-1": "FAKE-1"}
 
 
 def test_add_returns_the_new_story():
@@ -91,9 +92,8 @@ def test_the_three_flows_together_with_the_use_case():
         added=[{**DRAFT, "i_want": "to log out"}],
         refined=[{**DRAFT, "i_want": "to log in with SSO"}],
     )
-    tracker = FakeStoryTracker()
     backlogs = MemoryBacklogRepository()
-    stories = UserStories(backlogs, workflow(product_owner), tracker, "this-machine", lambda job: job())
+    stories = UserStories(backlogs, workflow(product_owner), "this-machine", lambda job: job())
 
     stories.generate("Write the stories", "A course platform")
     stories.answer("aprobar")
@@ -111,7 +111,46 @@ def test_the_three_flows_together_with_the_use_case():
         ("US-1", "to log in with SSO", "FAKE-1"),
         ("US-2", "to log out", "FAKE-2"),
     ]
-    assert tracker.updates[0][:2] == ("FAKE-1", "to log in with SSO")
+    assert product_owner.calls[-1] == ("publish_stories", [("US-1", "FAKE-1", "to log in with SSO")])
+
+
+def test_the_product_owner_publishes_the_approved_stories_and_the_ones_left_without_key():
+    product_owner = FakeProductOwner(added=[{**DRAFT, "i_want": "to log out"}, {**DRAFT, "i_want": "to reset"}])
+    stories = workflow(product_owner)
+    left_out = {**new_story(1, DRAFT), "status": APPROVED}
+    published = {**new_story(2, DRAFT), "status": APPROVED, "tracker_key": "SCRUM-2"}
+
+    stories.add("run-1", backlog(left_out, published), "log out")
+    step = stories.answer("run-1", "aprobar")
+
+    assert product_owner.calls[-1] == ("publish_stories", [("US-3", "", "to log out"), ("US-1", "", "to log in")])
+    assert step.published == {"US-3": "FAKE-1", "US-1": "FAKE-2"}
+
+
+def test_nothing_is_published_when_no_story_is_approved():
+    product_owner = FakeProductOwner(added=[{**DRAFT, "i_want": "to log out"}])
+    stories = workflow(product_owner)
+
+    stories.add("run-1", backlog(), "log out")
+    step = stories.answer("run-1", "rechazar")
+
+    assert step.published == {}
+    assert "publish_stories" not in [call[0] for call in product_owner.calls]
+
+
+def test_retry_publishes_again_after_the_product_owner_failed():
+    product_owner = FakeProductOwner(added=[{**DRAFT, "i_want": "to log out"}], fail_publishing=True)
+    stories = workflow(product_owner)
+    stories.add("run-1", backlog(), "log out")
+
+    with pytest.raises(RuntimeError, match="Jira is down"):
+        stories.answer("run-1", "aprobar")
+
+    product_owner.fail_publishing = False
+    step = stories.retry("run-1")
+
+    assert step.published == {"US-1": "FAKE-1"}
+    assert [s["status"] for s in step.new_stories] == [APPROVED]
 
 
 class ProductOwnerFailingOnce(FakeProductOwner):

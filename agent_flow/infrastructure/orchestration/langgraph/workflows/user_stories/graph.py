@@ -8,6 +8,7 @@ from agent_flow.infrastructure.orchestration.langgraph.workflows.user_stories.no
     make_add_story,
     make_analyze_context,
     make_generate_stories,
+    make_publish_stories,
     make_refine_story,
     make_review_story,
 )
@@ -24,6 +25,7 @@ from agent_flow.infrastructure.orchestration.langgraph.workflows.user_stories.st
 )
 
 REVIEW_NODES = ["answer_question", "refine_story", "review_story"]
+PUBLISH = "publish"
 
 
 def build_review_graph(product_owner: ProductOwner, max_refinements: int):
@@ -84,15 +86,17 @@ def build_refine_graph(product_owner: ProductOwner, max_refinements: int, checkp
 
 
 def build_user_stories_graph(product_owner: ProductOwner, max_refinements: int, checkpointer=None):
-    """Only routes each run to its flow, so one graph (and one thread_id) holds every run."""
+    """Routes each run to its flow, so one graph (and one thread_id) holds every run; then the PO publishes."""
     builder = StateGraph(UserStoriesState)
 
     builder.add_node(Flow.GENERATE, build_generate_graph(product_owner, max_refinements))
     builder.add_node(Flow.ADD, build_add_graph(product_owner, max_refinements))
     builder.add_node(Flow.REFINE, build_refine_graph(product_owner, max_refinements))
+    builder.add_node(PUBLISH, make_publish_stories(product_owner))
 
     builder.add_conditional_edges(START, flow_route, list(Flow))
     for flow in Flow:
-        builder.add_edge(flow, END)
+        builder.add_edge(flow, PUBLISH)
+    builder.add_edge(PUBLISH, END)
 
     return builder.compile(checkpointer=checkpointer)

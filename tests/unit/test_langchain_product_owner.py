@@ -10,6 +10,7 @@ from agent_flow.infrastructure.agents.product_owner.langchain.product_owner impo
     LangChainProductOwner,
 )
 from agent_flow.infrastructure.agents.product_owner.langchain.tools import list_approved_stories, list_sections, read_section
+from agent_flow.infrastructure.story_tracker.jira_mcp import JiraMcpClient
 
 DOCUMENT = """# Room booking
 
@@ -174,6 +175,36 @@ def test_the_product_owner_chooses_the_stories_for_the_approved_goal():
     assert message.startswith("Approved sprint goal:\nTeachers can book rooms.")
     assert "Your previous choice:\nSCRUM-2" in message
     assert message.endswith("Feedback on your previous choice:\nAdd one")
+
+
+def test_the_product_owner_publishes_the_stories_with_its_jira_tools():
+    calls = []
+
+    def call_tool(name, arguments):
+        calls.append((name, arguments))
+        return {"id": "10005", "key": "SCRUM-9"}
+
+    model = scripted(
+        call("create_story", "1", summary="to book a room", description="[US-1]..."),
+        call("PublishAnswer", "2", stories=[{"id": "US-1", "key": "SCRUM-9"}, {"id": "US-2", "key": "SCRUM-4"}]),
+    )
+    jira = JiraMcpClient("https://example.atlassian.net", "ana@example.com", "token", call_tool)
+    new = {**new_story(1, DRAFT), "status": "approved"}
+    refined = {**new_story(2, DRAFT), "status": "approved", "tracker_key": "SCRUM-4"}
+
+    keys = LangChainProductOwner(model, jira=jira, project_key="SCRUM").publish_stories([new, refined])
+
+    assert keys == {"US-1": "SCRUM-9", "US-2": "SCRUM-4"}
+    assert calls[0][0] == "createJiraIssue"
+    assert tool_results(model) == ["Created SCRUM-9."]
+    message = model.sent[0][-1].content
+    assert "[US-1] new\nSummary: Como teacher, quiero to book a room\nDescription:\n[US-1]" in message
+    assert "[US-2] update SCRUM-4\n" in message
+
+
+def test_without_jira_the_product_owner_cannot_publish():
+    with pytest.raises(RuntimeError, match="no Jira project"):
+        LangChainProductOwner(scripted()).publish_stories([new_story(1, DRAFT)])
 
 
 def test_the_candidates_cannot_be_empty():

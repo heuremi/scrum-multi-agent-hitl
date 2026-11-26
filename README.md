@@ -22,15 +22,15 @@ agent_flow/
 ├── config.py                      # lee .env; solo lo importan los puntos de entrada
 ├── domain/                        # entidades y reglas puras (Task y Development, Backlog y StoryRun, historias, Sprint y Planning), tipos de registros; sin frameworks
 ├── application/
-│   ├── ports.py                   # interfaces (Protocol): TaskRepository, DevelopmentWorkflow, BacklogRepository, StoryWorkflow, SprintRepository, PlanningWorkflow, Developer, ProductOwner, ChatModel, ProductBacklog, StoryTracker, Workdir
+│   ├── ports.py                   # interfaces (Protocol): TaskRepository, DevelopmentWorkflow, BacklogRepository, StoryWorkflow, SprintRepository, PlanningWorkflow, Developer, ProductOwner, ChatModel, ProductBacklog, Workdir
 │   └── use_cases/                 # desarrollo de tareas (TaskDevelopment), historias de usuario (UserStories), sprint planning (SprintPlanning), clasificar la respuesta del humano
 ├── infrastructure/                # implementaciones: <rol>/<tecnología>
 │   ├── orchestration/langgraph/   # ceremonias, workflows (subgrafos), adaptadores de desarrollo, historias y planning, checkpointer: único lugar con LangGraph
 │   ├── agents/                    # roles del equipo Scrum que cumple la IA
 │   │   ├── developer/opencode/    # OpenCodeDeveloper
-│   │   └── product_owner/langchain/ # LangChainProductOwner: agente con tools de solo lectura, schemas y prompts (INVEST/ISO)
+│   │   └── product_owner/langchain/ # LangChainProductOwner: agente con tools de lectura y de Jira (jira_tools.py), schemas y prompts (INVEST/ISO)
 │   ├── chat_model/openrouter.py   # build_openrouter_model (ChatOpenAI) y OpenRouterChatModel
-│   ├── story_tracker/             # JiraMcpProductBacklog (jira_mcp.py) y MockJiraStoryTracker (mock_jira.py)
+│   ├── story_tracker/jira_mcp.py  # JiraMcpClient (llama al MCP de Atlassian) y JiraMcpProductBacklog
 │   ├── backlog_repository/        # el backlog de historias y sus ejecuciones: memory.py y postgres.py
 │   ├── sprint_repository/         # sprints y sus plannings: memory.py y postgres.py
 │   ├── task_repository/           # desarrollos de cada tarea: memory.py y postgres.py
@@ -80,7 +80,7 @@ Una sesión por sprint, conducida por una persona en su máquina (el Developer u
 - **Permisos en Jira** (`opencode.json`): solo el agente `planning` puede escribir. Crea y edita issues, y maneja el sprint con la operación `manageJiraSprint`, que el MCP marca como destructiva porque también cierra sprints: por eso `planning` tiene permitido `executeDestructive`, y las instrucciones le prohíben usarlo para otra cosa. Los demás modos del Developer solo leen.
 - **Modelo**: publicar el sprint son varios pasos con tools. Con `nemotron-3.5-lightning-free` falló (copió las historias en vez de moverlas); con `deepseek-v4.1-flash-free` funcionó en menos de 3 minutos (prueba del 2026-11-25).
 - **Backlog**: el planning lo lee del Jira real por el MCP de Atlassian, con código y sin agente: las historias (tipo *Story*) de `JIRA_PROJECT_KEY` que no están terminadas ni en un sprint activo o futuro, en el orden del tablero, con sus story points. Incluye las que quedaron sin terminar en un sprint cerrado y volvieron al backlog.
-- **Historias del PO**: por ahora, el flujo de historias del PO sigue guardando las aprobadas en la mock de Jira (`sandbox/mock_jira.json`), así que no llegan al backlog que lee el planning. Para probar el planning, las historias se crean a mano en Jira.
+- **Historias del PO**: las que aprueba el humano en el flujo de historias las publica el PO en el mismo proyecto de Jira, así que llegan solas al backlog del planning.
 - **Qué se guarda**: el tracker tiene los datos del sprint (fechas, objetivo, responsables). La base guarda solo los enlaces: el id del sprint, las claves de las subtareas de cada historia y las sesiones de planning. Cada subtarea es la tarea que después desarrolla la ceremonia de implementación.
 - **Reglas de las sesiones**: hay un planning abierto a la vez. Uno completado cierra el sprint, y el siguiente planning es para el sprint siguiente. Si termina mal o se abandona, se puede empezar otro para el mismo sprint. Si la publicación se corta o llega al límite de intentos, parte del sprint puede haber quedado en Jira: hay que revisarlo antes de abandonar el planning o empezar otro.
 
@@ -106,7 +106,7 @@ GitHub repository: <owner>/<repositorio>
 ### Jira
 
 1. **Activar la autenticación por API token** en [admin.atlassian.com](https://admin.atlassian.com): *Apps → Atlassian MCP server → Authentication → Allow API token authentication*.
-2. **Crear un API token personal con scopes** en [id.atlassian.com](https://id.atlassian.com/manage-profile/security/api-tokens): *Create API token with scopes → Atlassian MCP V2 →* scopes `read:jira-work` y `write:jira-work`. La escritura la usa el Developer para publicar el sprint.
+2. **Crear un API token personal con scopes** en [id.atlassian.com](https://id.atlassian.com/manage-profile/security/api-tokens): *Create API token with scopes → Atlassian MCP V2 →* scopes `read:jira-work` y `write:jira-work`. La escritura la usan el PO, para publicar las historias aprobadas, y el Developer, para publicar el sprint.
    - No sirven las *API keys* de admin.atlassian.com, que son para las Admin APIs.
 3. **Completar `.env`:**
    ```
@@ -115,7 +115,7 @@ GitHub repository: <owner>/<repositorio>
    JIRA_SITE=https://<tu-sitio>.atlassian.net
    JIRA_PROJECT_KEY=<key del proyecto, por ejemplo SCRUM>
    ```
-   `JIRA_SITE` y `JIRA_PROJECT_KEY` las usa el sprint planning para leer el backlog. Los story points se leen del campo `customfield_10016` ("Story point estimate", el habitual en un proyecto *team-managed*); si en tu sitio el campo tiene otro id, agrega `JIRA_STORY_POINTS_FIELD=<id>`. Si el id no corresponde, las historias aparecen sin estimar y el planning sigue igual.
+   `JIRA_SITE` y `JIRA_PROJECT_KEY` las usan el flujo de historias, para publicar las aprobadas, y el sprint planning, para leer el backlog y publicar el sprint. `main.py` las pide en los modos `planning` y `api`, y la CLI de historias también. Los story points se leen del campo `customfield_10016` ("Story point estimate", el habitual en un proyecto *team-managed*); si en tu sitio el campo tiene otro id, agrega `JIRA_STORY_POINTS_FIELD=<id>`. Si el id no corresponde, las historias aparecen sin estimar y el planning sigue igual.
 4. **Agregar el sitio** al `AGENTS.md` del repositorio del proyecto (ver arriba).
 
 ### GitHub
@@ -222,9 +222,9 @@ Reglas: una tarea no tiene dos desarrollos abiertos; si el último terminó mal 
 | `POST /api/backlog/run/retry` | Repite el paso que se cortó (202) |
 | `POST /api/backlog/run/abandon` | Cierra la ejecución sin guardar sus historias |
 
-Cada paso de una ejecución (hasta la próxima pregunta o el final) corre en segundo plano, como en los desarrollos: se consulta con `GET /api/backlog/run` hasta que deje de estar `running`. Cuando el humano termina de revisar, la ejecución sigue `running` mientras envía las historias aprobadas al tracker, y recién después queda `finished`. `mine` dice si la ejecución se empezó en esta máquina, la única que puede responderla, repetirla o cerrarla.
+Cada paso de una ejecución (hasta la próxima pregunta o el final) corre en segundo plano, como en los desarrollos: se consulta con `GET /api/backlog/run` hasta que deje de estar `running`. Cuando el humano termina de revisar, la ejecución sigue `running` mientras el PO publica las historias aprobadas en Jira, y recién después queda `finished`. `mine` dice si la ejecución se empezó en esta máquina, la única que puede responderla, repetirla o cerrarla.
 
-En la terminal, las historias de usuario (Product Owner) se prueban por separado. Cada grupo tiene un solo backlog, guardado en su propia base de datos (tabla `backlogs`). Hay tres flujos: generar las historias del backlog, una sola vez (el humano revisa todas), y después, en cualquier momento, agregar una historia o refinar una. Las historias se guardan en el backlog, y las aprobadas también en el tracker (la mock de Jira):
+En la terminal, las historias de usuario (Product Owner) se prueban por separado. Cada grupo tiene un solo backlog, guardado en su propia base de datos (tabla `backlogs`). Hay tres flujos: generar las historias del backlog, una sola vez (el humano revisa todas), y después, en cualquier momento, agregar una historia o refinar una. Las historias se guardan en el backlog, y el PO publica las aprobadas en Jira (ver más abajo):
 
 ```powershell
 python -m agent_flow.infrastructure.orchestration.langgraph.workflows.user_stories generate --context <archivo> --instruction "<pedido>"
@@ -235,11 +235,13 @@ python -m agent_flow.infrastructure.orchestration.langgraph.workflows.user_stori
 python -m agent_flow.infrastructure.orchestration.langgraph.workflows.user_stories abandon
 ```
 
-El backlog tiene una ejecución abierta a la vez, y solo la máquina que la empezó puede continuarla: hay que terminarla o cerrarla con `abandon` antes de empezar otra. Para usar los comandos en otra ejecución del programa hace falta `CHECKPOINT_BACKEND=postgres`: en memoria todo se pierde al cerrarlo. Si una ejecución se corta (falla el modelo o se cierra con Ctrl+C), se sigue con `resume` sin perder lo ya revisado; si se cortó mientras enviaba las historias al tracker, ya no se puede cerrar con `abandon`: `resume` termina de enviarlas sin guardarlas dos veces. Una versión refinada solo reemplaza a la anterior si se aprueba; si se rechaza o queda en `needs_human_validation`, queda la anterior y el tracker no cambia. Si el tracker falla, el error queda en el resumen de la ejecución: si fallaba al crear una historia aprobada, queda en el backlog y se envía la próxima vez que se guarde el backlog; si falla al actualizar una que ya estaba en el tracker, hay que actualizarla a mano.
+El backlog tiene una ejecución abierta a la vez, y solo la máquina que la empezó puede continuarla: hay que terminarla o cerrarla con `abandon` antes de empezar otra. Para usar los comandos en otra ejecución del programa hace falta `CHECKPOINT_BACKEND=postgres`: en memoria todo se pierde al cerrarlo. Si una ejecución se corta (falla el modelo o se cierra con Ctrl+C), se sigue con `resume` sin perder lo ya revisado; si se cortó mientras el PO publicaba, `resume` repite la publicación y el PO busca primero lo que ya creó; si se cortó mientras guardaba las historias, ya no se puede cerrar con `abandon`: `resume` termina sin guardarlas dos veces. Una versión refinada solo reemplaza a la anterior si se aprueba; si se rechaza o queda en `needs_human_validation`, queda la anterior y Jira no cambia. Si el PO no publica una historia aprobada, el resumen lo dice: queda en el backlog sin key y se publica en la próxima ejecución.
 
-Si la base del grupo ya tenía backlogs guardados con una versión anterior de la CLI del PO (sus ejecuciones no guardan la máquina), la API no puede leerlos: hay que vaciar la tabla una vez con `TRUNCATE backlogs;` y volver a generar el backlog.
+Si la base del grupo ya tenía un backlog guardado antes de que el PO publicara en Jira, sus historias tienen keys de la mock de Jira que ya no existe (`MOCK-1`…), y las versiones más antiguas de la CLI del PO además no guardan la máquina. En los dos casos hay que vaciar la tabla una vez con `TRUNCATE backlogs;` y volver a generar el backlog.
 
 El Product Owner es `LangChainProductOwner`, un agente de LangChain (`create_agent`). No recibe el contexto en el mensaje: lo lee con tools de solo lectura (`list_sections`, `read_section`, `list_approved_stories`). Responde llenando un schema de pydantic (`response_format`), y si la respuesta no pasa la validación, el error vuelve al modelo para que la corrija. Cada llamada empieza sin memoria y no guarda nada en el checkpointer del flujo. `create_agent` corre sobre LangGraph por dentro, pero el agente no importa `langgraph`: para el flujo es una caja negra detrás del puerto `ProductOwner`. Si la API del modelo falla, el error llega al flujo tal cual. El modelo (`PO_MODEL` en `config.py`) tiene que soportar tool calling.
+
+Al final de cada ejecución, el PO publica en Jira las historias aprobadas, sin revisión humana (el humano ya las aprobó): crea las nuevas y actualiza las refinadas que ya tenían key, y también publica las aprobadas que una ejecución anterior dejó sin key. El título en Jira es "Como <rol>, quiero <acción>", y la descripción es la historia completa, con el "para qué" y los criterios de aceptación. Para esto tiene tres tools propias (`jira_tools.py`) que llaman al MCP de Atlassian por código: `find_stories`, `create_story` y `update_story`. Solo trabajan con historias de `JIRA_PROJECT_KEY`: el PO no puede borrar ni cambiar nada más. Antes de crear una historia la busca, por si un intento anterior que se cortó ya la creó; aun así no hay una garantía dura contra duplicados.
 
 ### API: sprint planning
 

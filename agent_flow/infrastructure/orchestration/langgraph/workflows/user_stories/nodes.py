@@ -2,7 +2,9 @@ from langgraph.types import interrupt
 
 from agent_flow.application.ports import ProductOwner
 from agent_flow.domain.story import (
+    APPROVED,
     NEEDS_HUMAN_VALIDATION,
+    UserStory,
     approved_context,
     has_new_feedback,
     is_client_question,
@@ -17,6 +19,7 @@ from agent_flow.infrastructure.orchestration.langgraph.workflows.user_stories.st
     AddState,
     GenerateState,
     ReviewState,
+    UserStoriesState,
 )
 
 
@@ -104,3 +107,28 @@ def make_add_story(product_owner: ProductOwner):
         return {"in_review": [new_story(next_story_number(state["existing_stories"]), draft)]}
 
     return add_story
+
+
+def make_publish_stories(product_owner: ProductOwner):
+    """The Product Owner publishes the approved stories; the human already approved them, so nobody reviews this step."""
+
+    def publish_stories(state: UserStoriesState):
+        stories = stories_to_publish(state["existing_stories"], state["in_review"])
+        if not stories:
+            return {"published": {}}
+        keys = product_owner.publish_stories(stories)
+        asked = {story["id"] for story in stories}
+        return {"published": {story_id: key for story_id, key in keys.items() if story_id in asked}}
+
+    return publish_stories
+
+
+def stories_to_publish(existing: list[UserStory], in_review: list[UserStory]) -> list[UserStory]:
+    """The approved stories of the run, and the approved ones a previous run left without a key."""
+    approved = [story for story in in_review if story["status"] == APPROVED]
+    replaced = {story["id"] for story in approved}
+    left_out = [
+        story for story in existing
+        if story["status"] == APPROVED and not story["tracker_key"] and story["id"] not in replaced
+    ]
+    return approved + left_out

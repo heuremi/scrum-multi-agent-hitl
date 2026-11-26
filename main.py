@@ -18,7 +18,6 @@ from agent_flow.config import (
     OPENROUTER_API_KEY,
     PLANNING_MAX_ITERATIONS,
     PO_MAX_REFINEMENTS,
-    PO_MOCK_JIRA_PATH,
     PO_MODEL,
     POSTGRES_URI,
     REPO_PREPARATION_MAX_ITERATIONS,
@@ -44,8 +43,7 @@ from agent_flow.infrastructure.orchestration.langgraph.workflows.user_stories im
 from agent_flow.infrastructure.platform.machine_id import machine_id
 from agent_flow.infrastructure.sprint_repository.memory import MemorySprintRepository
 from agent_flow.infrastructure.sprint_repository.postgres import PostgresSprintRepository
-from agent_flow.infrastructure.story_tracker.jira_mcp import JiraMcpProductBacklog
-from agent_flow.infrastructure.story_tracker.mock_jira import MockJiraStoryTracker
+from agent_flow.infrastructure.story_tracker.jira_mcp import JiraMcpClient, JiraMcpProductBacklog
 from agent_flow.infrastructure.task_repository.memory import MemoryTaskRepository
 from agent_flow.infrastructure.task_repository.postgres import PostgresTaskRepository
 from agent_flow.infrastructure.workdir.git import GitWorkdir
@@ -72,8 +70,13 @@ def build_classifier():
     return OpenRouterChatModel(CLASSIFIER_MODEL, api_key=OPENROUTER_API_KEY)
 
 
+def build_jira():
+    return JiraMcpClient(JIRA_SITE, JIRA_EMAIL, JIRA_API_TOKEN)
+
+
 def build_product_owner():
-    return LangChainProductOwner(build_openrouter_model(PO_MODEL, api_key=OPENROUTER_API_KEY))
+    model = build_openrouter_model(PO_MODEL, api_key=OPENROUTER_API_KEY)
+    return LangChainProductOwner(model, jira=build_jira(), project_key=JIRA_PROJECT_KEY)
 
 
 def build_graph(checkpointer, workdir):
@@ -129,8 +132,7 @@ def build_task_development(graph, run_in_background):
 
 def build_user_stories(checkpointer, run_in_background):
     graph = build_user_stories_graph(build_product_owner(), PO_MAX_REFINEMENTS, checkpointer=checkpointer)
-    tracker = MockJiraStoryTracker(PO_MOCK_JIRA_PATH)
-    user_stories = UserStories(open_backlog_repository(), LangGraphStoryWorkflow(graph), tracker, machine_id(), run_in_background)
+    user_stories = UserStories(open_backlog_repository(), LangGraphStoryWorkflow(graph), machine_id(), run_in_background)
     user_stories.recover()
     return user_stories
 
@@ -140,7 +142,7 @@ def build_sprint_planning(checkpointer, run_in_background):
         build_product_owner(), build_developer(), build_classifier(), PLANNING_MAX_ITERATIONS, checkpointer=checkpointer
     )
     workflow = LangGraphPlanningWorkflow(graph)
-    product_backlog = JiraMcpProductBacklog(JIRA_SITE, JIRA_EMAIL, JIRA_API_TOKEN, JIRA_PROJECT_KEY, JIRA_STORY_POINTS_FIELD)
+    product_backlog = JiraMcpProductBacklog(build_jira(), JIRA_PROJECT_KEY, JIRA_STORY_POINTS_FIELD)
     sprint_planning = SprintPlanning(open_sprint_repository(), product_backlog, workflow, machine_id(), run_in_background)
     sprint_planning.recover()
     return sprint_planning
@@ -153,7 +155,7 @@ def check_config(workdir, mode):
         sys.exit(f"WORKDIR ({WORKDIR}) must be an empty folder or a clone of the project's repository.")
     if CHECKPOINT_BACKEND == "postgres" and not POSTGRES_URI:
         sys.exit("POSTGRES_URI is not set in .env.")
-    if mode == "planning":
+    if mode in ("planning", "api"):
         jira_settings = {
             "JIRA_EMAIL": JIRA_EMAIL,
             "JIRA_API_TOKEN": JIRA_API_TOKEN,
@@ -162,7 +164,7 @@ def check_config(workdir, mode):
         }
         missing = [name for name, value in jira_settings.items() if not value]
         if missing:
-            sys.exit("The sprint planning reads the backlog from Jira and publishes the sprint there: set " + ", ".join(missing) + " in .env.")
+            sys.exit("The user stories and the sprint planning use Jira: set " + ", ".join(missing) + " in .env.")
 
 
 def parse_args(argv=None):

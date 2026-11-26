@@ -12,7 +12,6 @@ from tests.fakes import (
     FakeDevelopmentWorkflow,
     FakePlanningWorkflow,
     FakeProductBacklog,
-    FakeStoryTracker,
     FakeStoryWorkflow,
     finished,
     waiting,
@@ -29,7 +28,7 @@ def run_now(job):
 def build_client(*results, tasks=None):
     workflow = FakeDevelopmentWorkflow(results, records=[{"kind": "agent_run"}])
     service = TaskDevelopment(tasks or MemoryTaskRepository(), workflow, MACHINE, run_now)
-    user_stories = UserStories(MemoryBacklogRepository(), FakeStoryWorkflow(), FakeStoryTracker(), MACHINE, run_now)
+    user_stories = UserStories(MemoryBacklogRepository(), FakeStoryWorkflow(), MACHINE, run_now)
     sprint_planning = SprintPlanning(MemorySprintRepository(), FakeProductBacklog(), FakePlanningWorkflow(), MACHINE, run_now)
     return TestClient(create_app(task_development=service, user_stories=user_stories, sprint_planning=sprint_planning))
 

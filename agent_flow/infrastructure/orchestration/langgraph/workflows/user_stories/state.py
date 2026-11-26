@@ -23,6 +23,7 @@ class AddState(ReviewState):
 
 class UserStoriesState(GenerateState, AddState):
     flow: Flow
+    published: dict[str, str] 
 
 
 def initial_review_state(backlog: Backlog, in_review: list[UserStory] | None = None):

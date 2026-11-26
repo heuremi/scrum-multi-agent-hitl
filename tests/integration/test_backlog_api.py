@@ -14,7 +14,6 @@ from tests.fakes import (
     FakeDevelopmentWorkflow,
     FakePlanningWorkflow,
     FakeProductBacklog,
-    FakeStoryTracker,
     FakeStoryWorkflow,
     reviewed,
     waiting,
@@ -42,7 +41,7 @@ def approved(number):
 
 def build_client(*steps, backlogs=None, machine=MACHINE, run_in_background=run_now):
     workflow = FakeStoryWorkflow(steps)
-    user_stories = UserStories(backlogs or MemoryBacklogRepository(), workflow, FakeStoryTracker(), machine, run_in_background)
+    user_stories = UserStories(backlogs or MemoryBacklogRepository(), workflow, machine, run_in_background)
     task_development = TaskDevelopment(MemoryTaskRepository(), FakeDevelopmentWorkflow(), machine, run_now)
     sprint_planning = SprintPlanning(MemorySprintRepository(), FakeProductBacklog(), FakePlanningWorkflow(), machine, run_now)
     return TestClient(
@@ -62,7 +61,7 @@ def test_generate_answers_202_and_the_step_runs_in_the_background():
 
 
 def test_answer_until_the_stories_are_saved():
-    client = build_client(waiting(), reviewed(new=[approved(1)]))
+    client = build_client(waiting(), reviewed(new=[approved(1)], published={"US-1": "FAKE-1"}))
     client.post("/api/backlog", json=GENERATE)
 
     assert client.post("/api/backlog/run/answer", json={"answer": "aprobar"}).status_code == 202

@@ -1,4 +1,4 @@
-"""The product backlog read from Jira through the Atlassian MCP server, by code: no agent chooses what is read."""
+"""Jira through the Atlassian MCP server: a client that calls its tools by code, and the product backlog read with it."""
 
 import asyncio
 import base64
@@ -28,32 +28,17 @@ def backlog_jql(project_key: str) -> str:
     )
 
 
-class JiraMcpProductBacklog(ProductBacklog):
-    def __init__(self, site, email, api_token, project_key, story_points_field, call_tool: CallTool | None = None):
+class JiraMcpClient:
+    """Calls the tools of the Atlassian MCP server on one Jira site; each call opens its own connection."""
+
+    def __init__(self, site, email, api_token, call_tool: CallTool | None = None):
         self.site = site
-        self.project_key = project_key
-        self.story_points_field = story_points_field
         self._auth = base64.b64encode(f"{email}:{api_token}".encode()).decode()
         self._call_tool = call_tool or self._call_mcp
 
-    def items(self) -> list[BacklogItem]:
-        items, page_token = [], None
-        while True:
-            arguments = {
-                "cloudId": self.site,
-                "jql": backlog_jql(self.project_key),
-                "fields": ["summary", "description", self.story_points_field],
-                "view": EVIDENCE_VIEW,
-                "responseContentFormat": "markdown",
-                "maxResults": PAGE_SIZE,
-            }
-            if page_token:
-                arguments["nextPageToken"] = page_token
-            data = self._call_tool(SEARCH_TOOL, arguments)
-            items += [backlog_item(issue, self.story_points_field) for issue in data.get("issues", [])]
-            page_token = data.get("nextPageToken")
-            if data.get("isLast", True) or not page_token:
-                return items
+    def call(self, name: str, arguments: dict) -> dict:
+        """The "data" of the tool's answer; the site goes as its cloudId."""
+        return self._call_tool(name, {"cloudId": self.site, **arguments})
 
     def _call_mcp(self, name: str, arguments: dict) -> dict:
         try:
@@ -70,6 +55,33 @@ class JiraMcpProductBacklog(ProductBacklog):
                     await session.initialize()
                     result = await session.call_tool(name, arguments)
         return answer_data(result.is_error, [getattr(part, "text", "") for part in result.content])
+
+
+class JiraMcpProductBacklog(ProductBacklog):
+    """Read by code: no agent chooses what is read."""
+
+    def __init__(self, jira: JiraMcpClient, project_key, story_points_field):
+        self.jira = jira
+        self.project_key = project_key
+        self.story_points_field = story_points_field
+
+    def items(self) -> list[BacklogItem]:
+        items, page_token = [], None
+        while True:
+            arguments = {
+                "jql": backlog_jql(self.project_key),
+                "fields": ["summary", "description", self.story_points_field],
+                "view": EVIDENCE_VIEW,
+                "responseContentFormat": "markdown",
+                "maxResults": PAGE_SIZE,
+            }
+            if page_token:
+                arguments["nextPageToken"] = page_token
+            data = self.jira.call(SEARCH_TOOL, arguments)
+            items += [backlog_item(issue, self.story_points_field) for issue in data.get("issues", [])]
+            page_token = data.get("nextPageToken")
+            if data.get("isLast", True) or not page_token:
+                return items
 
 
 def answer_data(is_error: bool, texts: list[str]) -> dict:
