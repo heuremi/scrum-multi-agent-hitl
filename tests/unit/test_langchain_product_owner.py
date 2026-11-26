@@ -198,7 +198,7 @@ def test_the_product_owner_publishes_the_stories_with_its_jira_tools():
     assert calls[0][0] == "createJiraIssue"
     assert tool_results(model) == ["Created SCRUM-9."]
     message = model.sent[0][-1].content
-    assert "[US-1] new\nSummary: to book a room\nDescription:\n[US-1]" in message
+    assert "[US-1] new\nSummary: Como teacher, quiero to book a room\nDescription:\n[US-1]" in message
     assert "[US-2] update SCRUM-4\n" in message
 
 

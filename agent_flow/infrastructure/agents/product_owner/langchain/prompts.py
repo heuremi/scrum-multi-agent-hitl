@@ -105,5 +105,6 @@ def publish_message(stories: list[UserStory]) -> str:
     parts = []
     for story in stories:
         action = f"update {story['tracker_key']}" if story["tracker_key"] else "new"
-        parts.append(f"[{story['id']}] {action}\nSummary: {story['i_want']}\nDescription:\n{format_story(story)}")
+        summary = f"Como {story['as_a']}, quiero {story['i_want']}"
+        parts.append(f"[{story['id']}] {action}\nSummary: {summary}\nDescription:\n{format_story(story)}")
     return "Publish these approved stories in Jira:\n\n" + "\n\n".join(parts)
