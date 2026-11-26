@@ -50,6 +50,8 @@ ADD_STORY_SYSTEM = with_tools(
 # No tools for the sprint planning tasks: the backlog is in the message.
 PROPOSE_GOAL_SYSTEM = load_prompt("propose_goal")
 PROPOSE_CANDIDATES_SYSTEM = load_prompt("propose_candidates")
+# The publish task names its Jira tools in its own prompt.
+PUBLISH_SYSTEM = load_prompt("publish")
 
 
 def task_message(instruction: str) -> str:
@@ -96,3 +98,12 @@ def propose_candidates_message(
     if feedback:
         message += "\n\nFeedback on your previous choice:\n" + feedback
     return message
+
+
+def publish_message(stories: list[UserStory]) -> str:
+    """Each story with what to do in Jira, and the summary and description to publish."""
+    parts = []
+    for story in stories:
+        action = f"update {story['tracker_key']}" if story["tracker_key"] else "new"
+        parts.append(f"[{story['id']}] {action}\nSummary: {story['i_want']}\nDescription:\n{format_story(story)}")
+    return "Publish these approved stories in Jira:\n\n" + "\n\n".join(parts)

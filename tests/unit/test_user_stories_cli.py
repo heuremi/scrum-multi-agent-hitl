@@ -11,7 +11,7 @@ from agent_flow.infrastructure.orchestration.langgraph.workflows.user_stories.__
     report,
     start,
 )
-from tests.fakes import FakeStoryTracker, FakeStoryWorkflow, reviewed, waiting
+from tests.fakes import FakeStoryWorkflow, reviewed, waiting
 
 DRAFT = {
     "as_a": "student",
@@ -28,7 +28,7 @@ def service(*steps, generated=True):
     backlogs = MemoryBacklogRepository()
     if generated:
         backlogs.save(Backlog("b1", "Write the stories", "Context", [new_story(1, DRAFT)]))
-    return UserStories(backlogs, workflow, FakeStoryTracker(), "this-machine", lambda job: job()), workflow
+    return UserStories(backlogs, workflow, "this-machine", lambda job: job()), workflow
 
 
 def test_parse_args_reads_each_flow():

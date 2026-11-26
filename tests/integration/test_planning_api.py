@@ -14,7 +14,6 @@ from tests.fakes import (
     FakeDevelopmentWorkflow,
     FakePlanningWorkflow,
     FakeProductBacklog,
-    FakeStoryTracker,
     FakeStoryWorkflow,
     finished,
     waiting,
@@ -44,7 +43,7 @@ def build_client(*results, sprints=None, backlog=None, machine=MACHINE, run_in_b
     backlog = FakeProductBacklog(BACKLOG) if backlog is None else backlog
     sprint_planning = SprintPlanning(sprints or MemorySprintRepository(), backlog, workflow, machine, run_in_background)
     task_development = TaskDevelopment(MemoryTaskRepository(), FakeDevelopmentWorkflow(), machine, run_now)
-    user_stories = UserStories(MemoryBacklogRepository(), FakeStoryWorkflow(), FakeStoryTracker(), machine, run_now)
+    user_stories = UserStories(MemoryBacklogRepository(), FakeStoryWorkflow(), machine, run_now)
     return TestClient(
         create_app(task_development=task_development, user_stories=user_stories, sprint_planning=sprint_planning)
     )

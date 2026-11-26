@@ -72,3 +72,25 @@ class CandidatesAnswer(BaseModel):
         if not keys:
             raise ValueError("choose at least one story")
         return keys
+
+
+class PublishedStory(BaseModel):
+    """One story that is in Jira now."""
+
+    id: str = Field(description="The id of the story, for example US-1.")
+    key: str = Field(description="The key the story has in Jira, for example SCRUM-12.")
+
+    @field_validator("id", "key")
+    @classmethod
+    def id_and_key_not_blank(cls, value: str) -> str:
+        if value.strip() == "":
+            raise ValueError("must not be empty")
+        return value.strip()
+
+
+class PublishAnswer(BaseModel):
+    """The stories you published, each with its key in Jira."""
+
+    stories: list[PublishedStory] = Field(
+        description="Every story that is in Jira now. Leave out the ones you could not publish."
+    )

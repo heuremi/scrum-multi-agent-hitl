@@ -8,9 +8,7 @@ from agent_flow.application.ports import (
     PlanningWorkflow,
     ProductBacklog,
     ProductOwner,
-    PublishedSprint,
     StoriesReviewed,
-    StoryTracker,
     StoryWorkflow,
     WaitingForAnswer,
     Workdir,
@@ -101,15 +99,21 @@ class FakeChatModel(ChatModel):
 
 
 class FakeProductOwner(ProductOwner):
-    """Returns the scripted answers; refined and added drafts, goals and candidate lists are used in order."""
+    """Returns the scripted answers; refined and added drafts, goals and candidate lists are used in order.
 
-    def __init__(self, questions=(), stories=(), refined=(), added=(), goals=(), candidates=()):
+    publish_stories keeps the key of a story that has one and gives FAKE-1, FAKE-2... to the new ones;
+    fail_publishing=True makes it raise instead.
+    """
+
+    def __init__(self, questions=(), stories=(), refined=(), added=(), goals=(), candidates=(), fail_publishing=False):
         self.questions = list(questions)
         self.stories = list(stories)
         self.refined = list(refined)
         self.added = list(added)
         self.goals = list(goals)
         self.candidate_lists = list(candidates)
+        self.fail_publishing = fail_publishing
+        self.created = 0
         self.calls = []
 
     def analyze_context(self, instruction, context):
@@ -137,6 +141,17 @@ class FakeProductOwner(ProductOwner):
         self.calls.append(("propose_candidates", goal, previous, feedback))
         return self.candidate_lists.pop(0)
 
+    def publish_stories(self, stories):
+        self.calls.append(("publish_stories", [(story["id"], story["tracker_key"], story["i_want"]) for story in stories]))
+        if self.fail_publishing:
+            raise RuntimeError("Jira is down")
+        keys = {}
+        for story in stories:
+            if not story["tracker_key"]:
+                self.created += 1
+            keys[story["id"]] = story["tracker_key"] or f"FAKE-{self.created}"
+        return keys
+
 
 class FakeProductBacklog(ProductBacklog):
     def __init__(self, stories=()):
@@ -144,19 +159,6 @@ class FakeProductBacklog(ProductBacklog):
 
     def items(self):
         return list(self.stories)
-
-
-class FakeStoryTracker(StoryTracker):
-    def __init__(self):
-        self.stories = []  # (summary, description)
-        self.updates = []  # (key, summary, description)
-
-    def create_story(self, summary, description):
-        self.stories.append((summary, description))
-        return f"FAKE-{len(self.stories)}"
-
-    def update_story(self, key, summary, description):
-        self.updates.append((key, summary, description))
 
 
 class FakeWorkdir(Workdir):
@@ -290,8 +292,8 @@ class FakeStoryWorkflow(StoryWorkflow):
         return self._next()
 
 
-def reviewed(new=(), refined=(), context="Context"):
-    return StoriesReviewed(context, list(new), list(refined))
+def reviewed(new=(), refined=(), context="Context", published=None):
+    return StoriesReviewed(context, list(new), list(refined), dict(published or {}))
 
 
 def waiting(question="Question?"):

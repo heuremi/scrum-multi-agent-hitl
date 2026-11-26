@@ -1,5 +1,5 @@
 from abc import abstractmethod
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date
 from typing import Protocol
 
@@ -30,16 +30,6 @@ class ProductBacklog(Protocol):
     def items(self) -> list[BacklogItem]:
         """The stories that are not done and not in an open or future sprint, in the backlog's order."""
         ...
-
-
-class StoryTracker(Protocol):
-    @abstractmethod
-    def create_story(self, summary: str, description: str) -> str:
-        """Return the key of the new issue."""
-        ...
-
-    @abstractmethod
-    def update_story(self, key: str, summary: str, description: str) -> None: ...
 
 
 class BacklogRepository(Protocol):
@@ -117,6 +107,11 @@ class ProductOwner(Protocol):
 
     @abstractmethod
     def add_story(self, instruction: str, context: str, approved: list[UserStory], request: str) -> StoryDraft: ...
+
+    @abstractmethod
+    def publish_stories(self, stories: list[UserStory]) -> dict[str, str]:
+        """Create the new stories and update the ones with a key in the story tracker; return each key by story id."""
+        ...
 
     @abstractmethod
     def propose_goal(self, backlog: list[BacklogItem], capacity: int, previous: str | None, feedback: str) -> str:
@@ -267,6 +262,7 @@ class StoriesReviewed:
     context: str
     new_stories: list[UserStory]
     refined_stories: list[UserStory]
+    published: dict[str, str] = field(default_factory=dict)  # story id -> its key in the story tracker
 
 
 StoryStep = WaitingForAnswer | StoriesReviewed

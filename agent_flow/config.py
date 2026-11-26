@@ -1,11 +1,8 @@
 import os
-from pathlib import Path
 
 from dotenv import load_dotenv
 
 load_dotenv()
-
-PROJECT_ROOT = Path(__file__).resolve().parent.parent
 
 JIRA_EMAIL = os.getenv("JIRA_EMAIL")
 JIRA_API_TOKEN = os.getenv("JIRA_API_TOKEN")
@@ -27,4 +24,3 @@ CHECKPOINT_BACKEND = os.getenv("CHECKPOINT_BACKEND", "memory")
 POSTGRES_URI = os.getenv("POSTGRES_URI")
 
 PO_MAX_REFINEMENTS = 3
-PO_MOCK_JIRA_PATH = PROJECT_ROOT / "sandbox" / "mock_jira.json"

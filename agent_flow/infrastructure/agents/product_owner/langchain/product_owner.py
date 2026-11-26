@@ -3,6 +3,7 @@
 Each task has its own agent, built once: the model reads the context with read-only tools and
 answers by filling a schema (response_format). For the flow it is a black box behind the
 ProductOwner port: it keeps no memory between calls and never touches the flow's state.
+Only the publish task writes: it creates and updates the approved stories in Jira with its own tools.
 """
 
 from langchain.agents import create_agent
@@ -13,11 +14,13 @@ from langchain_core.language_models import BaseChatModel
 from agent_flow.application.ports import ProductOwner
 from agent_flow.infrastructure.agents.product_owner.langchain import prompts
 from agent_flow.infrastructure.agents.product_owner.langchain.context import PoContext
+from agent_flow.infrastructure.agents.product_owner.langchain.jira_tools import make_jira_tools
 from agent_flow.infrastructure.agents.product_owner.langchain.schemas import (
     Analysis,
     CandidatesAnswer,
     DraftAnswer,
     Generation,
+    PublishAnswer,
     SprintGoalAnswer,
 )
 from agent_flow.infrastructure.agents.product_owner.langchain.tools import (
@@ -25,6 +28,7 @@ from agent_flow.infrastructure.agents.product_owner.langchain.tools import (
     list_sections,
     read_section,
 )
+from agent_flow.infrastructure.story_tracker.jira_mcp import JiraMcpClient
 
 CONTEXT_TOOLS = [list_sections, read_section]
 ALL_TOOLS = [*CONTEXT_TOOLS, list_approved_stories]
@@ -39,6 +43,7 @@ TASKS = {
 }
 
 MAX_MODEL_CALLS = 10
+PUBLISH_MAX_MODEL_CALLS = 40 
 
 
 class AgentDidNotAnswer(RuntimeError):
@@ -46,12 +51,22 @@ class AgentDidNotAnswer(RuntimeError):
 
 
 class LangChainProductOwner(ProductOwner):
-    def __init__(self, model: BaseChatModel, max_model_calls: int = MAX_MODEL_CALLS):
-        self._max_model_calls = max_model_calls
+    def __init__(
+        self,
+        model: BaseChatModel,
+        max_model_calls: int = MAX_MODEL_CALLS,
+        jira: JiraMcpClient | None = None,
+        project_key: str = "",
+    ):
         self.agents = {
-            task: self._build_agent(model, system_prompt, tools, schema)
+            task: self._build_agent(model, system_prompt, tools, schema, max_model_calls)
             for task, (system_prompt, tools, schema) in TASKS.items()
         }
+        if jira is not None:
+            tools = make_jira_tools(jira, project_key)
+            self.agents["publish"] = self._build_agent(
+                model, prompts.PUBLISH_SYSTEM, tools, PublishAnswer, PUBLISH_MAX_MODEL_CALLS
+            )
 
     def analyze_context(self, instruction, context):
         return self._ask("analyze", prompts.task_message(instruction), PoContext(context)).questions
@@ -76,16 +91,20 @@ class LangChainProductOwner(ProductOwner):
         message = prompts.propose_candidates_message(backlog, goal, capacity, previous, feedback)
         return self._ask("propose_candidates", message, PoContext("")).candidates
 
-    def _build_agent(self, model, system_prompt, tools, schema):
+    def publish_stories(self, stories):
+        if "publish" not in self.agents:
+            raise RuntimeError("The Product Owner has no Jira project to publish the stories in")
+        answer = self._ask("publish", prompts.publish_message(stories), PoContext(""))
+        return {story.id: story.key for story in answer.stories}
+
+    def _build_agent(self, model, system_prompt, tools, schema, max_model_calls):
         return create_agent(
             model=model,
             tools=tools,
             system_prompt=system_prompt,
             response_format=ToolStrategy(schema),
             context_schema=PoContext,
-            # API errors are already retried by the chat model, so only the call limit is added.
-            middleware=[ModelCallLimitMiddleware(run_limit=self._max_model_calls)],
-            # No memory: inside a flow node, do not save into the flow's checkpointer either.
+            middleware=[ModelCallLimitMiddleware(run_limit=max_model_calls)],
             checkpointer=False,
         )
 
@@ -96,6 +115,6 @@ class LangChainProductOwner(ProductOwner):
         if answer is None:
             raise AgentDidNotAnswer(
                 f"The Product Owner agent did not finish the '{task}' task: it answered with plain text"
-                f" instead of filling the schema, or reached the limit of {self._max_model_calls} model calls."
+                " instead of filling the schema, or reached its limit of model calls."
             )
         return answer

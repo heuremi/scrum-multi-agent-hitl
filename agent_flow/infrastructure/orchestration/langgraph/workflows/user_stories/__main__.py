@@ -8,9 +8,12 @@ import psycopg
 from agent_flow.application.use_cases.user_stories import UserStories
 from agent_flow.config import (
     CHECKPOINT_BACKEND,
+    JIRA_API_TOKEN,
+    JIRA_EMAIL,
+    JIRA_PROJECT_KEY,
+    JIRA_SITE,
     OPENROUTER_API_KEY,
     PO_MAX_REFINEMENTS,
-    PO_MOCK_JIRA_PATH,
     PO_MODEL,
     POSTGRES_URI,
 )
@@ -25,7 +28,7 @@ from agent_flow.infrastructure.orchestration.langgraph.checkpointer import open_
 from agent_flow.infrastructure.orchestration.langgraph.user_stories_workflow import LangGraphStoryWorkflow
 from agent_flow.infrastructure.orchestration.langgraph.workflows.user_stories import build_user_stories_graph
 from agent_flow.infrastructure.platform.machine_id import machine_id
-from agent_flow.infrastructure.story_tracker.mock_jira import MockJiraStoryTracker
+from agent_flow.infrastructure.story_tracker.jira_mcp import JiraMcpClient
 
 
 def parse_args(argv=None):
@@ -67,15 +70,19 @@ def open_backends():
         yield backlogs, checkpointer
 
 
+def check_jira():
+    settings = {"JIRA_EMAIL": JIRA_EMAIL, "JIRA_API_TOKEN": JIRA_API_TOKEN, "JIRA_SITE": JIRA_SITE, "JIRA_PROJECT_KEY": JIRA_PROJECT_KEY}
+    missing = [name for name, value in settings.items() if not value]
+    if missing:
+        sys.exit("The Product Owner publishes the approved stories in Jira: set " + ", ".join(missing) + " in .env.")
+
+
 def build_user_stories(backlogs, checkpointer) -> UserStories:
-    graph = build_user_stories_graph(
-        LangChainProductOwner(build_openrouter_model(PO_MODEL, api_key=OPENROUTER_API_KEY)),
-        PO_MAX_REFINEMENTS,
-        checkpointer=checkpointer,
-    )
-    stories = UserStories(
-        backlogs, LangGraphStoryWorkflow(graph), MockJiraStoryTracker(PO_MOCK_JIRA_PATH), machine_id(), run_now
-    )
+    model = build_openrouter_model(PO_MODEL, api_key=OPENROUTER_API_KEY)
+    jira = JiraMcpClient(JIRA_SITE, JIRA_EMAIL, JIRA_API_TOKEN)
+    product_owner = LangChainProductOwner(model, jira=jira, project_key=JIRA_PROJECT_KEY)
+    graph = build_user_stories_graph(product_owner, PO_MAX_REFINEMENTS, checkpointer=checkpointer)
+    stories = UserStories(backlogs, LangGraphStoryWorkflow(graph), machine_id(), run_now)
     stories.recover()
     return stories
 
@@ -124,6 +131,7 @@ def show(backlog: Backlog):
 
 def main(argv=None):
     args = parse_args(argv)
+    check_jira()
     try:
         with open_backends() as (backlogs, checkpointer):
             stories = build_user_stories(backlogs, checkpointer)

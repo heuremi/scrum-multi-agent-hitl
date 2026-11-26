@@ -4,6 +4,7 @@ import pytest
 
 from agent_flow.application.ports import StoryTrackerError
 from agent_flow.infrastructure.story_tracker.jira_mcp import (
+    JiraMcpClient,
     JiraMcpProductBacklog,
     answer_data,
     backlog_item,
@@ -30,8 +31,8 @@ def reader(pages):
         calls.append((name, arguments))
         return pages[len(calls) - 1]
 
-    backlog = JiraMcpProductBacklog("https://example.atlassian.net", "ana@example.com", "token", "SCRUM", POINTS, call_tool)
-    return backlog, calls
+    jira = JiraMcpClient("https://example.atlassian.net", "ana@example.com", "token", call_tool)
+    return JiraMcpProductBacklog(jira, "SCRUM", POINTS), calls
 
 
 def test_reads_the_stories_of_the_backlog_in_order():

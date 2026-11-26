@@ -6,12 +6,11 @@ from agent_flow.application.ports import (
     BacklogRepository,
     StoriesReviewed,
     StoryStep,
-    StoryTracker,
     StoryWorkflow,
     WaitingForAnswer,
 )
 from agent_flow.domain.backlog import Backlog, BacklogExists, NoBacklog
-from agent_flow.domain.story import APPROVED, format_story, reopen
+from agent_flow.domain.story import APPROVED, reopen
 from agent_flow.domain.story_run import Flow, RunStatus, StoryRun
 
 logger = logging.getLogger(__name__)
@@ -31,13 +30,11 @@ class UserStories:
         self,
         backlogs: BacklogRepository,
         workflow: StoryWorkflow,
-        tracker: StoryTracker,
         machine: str,
         run_in_background: Callable[[Job], None],
     ):
         self.backlogs = backlogs
         self.workflow = workflow
-        self.tracker = tracker
         self.machine = machine
         self.run_in_background = run_in_background
 
@@ -128,24 +125,21 @@ class UserStories:
                 self.backlogs.save(backlog)
 
     def _save(self, backlog: Backlog, run: StoryRun, reviewed: StoriesReviewed) -> None:
-        """Save the reviewed stories, send the approved ones to the tracker, and only then finish the run.
+        """Save the reviewed stories with the keys the Product Owner published, and only then finish the run.
 
-        The run stays running meanwhile, so nobody starts another run on a backlog that is still being saved.
-        The stories are saved only once: a retry after a cut only sends the stories still to track.
-        The backlog is saved after each tracker call, so it never loses a tracker key already created.
+        The stories are saved only once: a retry after a cut only records the keys still to record.
         """
         if not run.stories_saved():
             self._save_stories(backlog, run, reviewed)
         for story_id in list(run.to_track):
-            run.tracked(story_id, self._track(backlog, story_id))
-            self.backlogs.save(backlog)
+            run.tracked(story_id, self._track(backlog, story_id, reviewed.published))
         run.finish()
         self.backlogs.save(backlog)
 
     def _save_stories(self, backlog: Backlog, run: StoryRun, reviewed: StoriesReviewed) -> None:
-        """Put the reviewed stories in the backlog and leave in the run the ones to send to the tracker.
+        """Put the reviewed stories in the backlog and leave in the run the ones whose key to record.
 
-        Approved stories that a previous tracker error left out are sent too.
+        Approved stories that a previous run left without a key are recorded too.
         """
         backlog.context = reviewed.context
         kept, lines = [], []
@@ -160,22 +154,17 @@ class UserStories:
         run.save_stories(kept + left_out, "\n".join(lines))
         self.backlogs.save(backlog)
 
-    def _track(self, backlog: Backlog, story_id: str) -> str:
-        """Create or update the story in the tracker if it is approved. Return a line for the summary.
+    def _track(self, backlog: Backlog, story_id: str, published: dict[str, str]) -> str:
+        """Record the key the story got in the story tracker. Return a line for the summary.
 
-        A tracker error only goes to the summary: the story stays in the backlog, and a new one
-        is sent again on the next save.
+        An approved story the Product Owner did not publish stays without a key, and the next run publishes it.
         """
         story = backlog.story(story_id)
         if story["status"] != APPROVED:
             return f"{story_id}: {story['status']} (tracker not changed)"
-        try:
-            if story["tracker_key"]:
-                self.tracker.update_story(story["tracker_key"], story["i_want"], format_story(story))
-                return f"{story_id}: updated {story['tracker_key']}"
-            key = self.tracker.create_story(story["i_want"], format_story(story))
-        except Exception as error:
-            logger.exception("The tracker failed with %s", story_id)
-            return f"{story_id}: the tracker failed ({error})"
-        backlog.mark_tracked(story_id, key)
-        return f"{story_id}: saved as {key}"
+        if not published.get(story_id):
+            return f"{story_id}: not published in the tracker; the next run publishes it"
+        if story["tracker_key"]:
+            return f"{story_id}: updated {story['tracker_key']}"
+        backlog.mark_tracked(story_id, published[story_id])
+        return f"{story_id}: saved as {published[story_id]}"
