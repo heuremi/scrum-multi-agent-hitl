@@ -1,6 +1,7 @@
 import base64
 from datetime import date
 
+from agent_flow.domain.sprint_plan import MAX_TASK_HOURS
 from agent_flow.infrastructure.agents.developer.opencode import prompts
 from agent_flow.infrastructure.agents.developer.opencode.developer import jira_mcp_env
 
@@ -37,6 +38,7 @@ def test_the_break_down_message_gives_the_story_with_its_points():
     message = prompts.break_down_message(STORY, 3.0, "")
 
     assert "[SCRUM-1] Log in\nStory points: 3" in message
+    assert f"Each task takes at most {MAX_TASK_HOURS} hours" in message
     assert message.endswith(prompts.TASKS_FORMAT)
 
 
