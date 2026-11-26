@@ -23,7 +23,7 @@ class AddState(ReviewState):
 
 class UserStoriesState(GenerateState, AddState):
     flow: Flow
-    published: dict[str, str]  # story id -> its key in Jira, set by the last step
+    published: dict[str, str] 
 
 
 def initial_review_state(backlog: Backlog, in_review: list[UserStory] | None = None):

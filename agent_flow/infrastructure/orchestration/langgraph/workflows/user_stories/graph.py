@@ -25,6 +25,7 @@ from agent_flow.infrastructure.orchestration.langgraph.workflows.user_stories.st
 )
 
 REVIEW_NODES = ["answer_question", "refine_story", "review_story"]
+PUBLISH = "publish"
 
 
 def build_review_graph(product_owner: ProductOwner, max_refinements: int):
@@ -91,11 +92,11 @@ def build_user_stories_graph(product_owner: ProductOwner, max_refinements: int, 
     builder.add_node(Flow.GENERATE, build_generate_graph(product_owner, max_refinements))
     builder.add_node(Flow.ADD, build_add_graph(product_owner, max_refinements))
     builder.add_node(Flow.REFINE, build_refine_graph(product_owner, max_refinements))
-    builder.add_node("publish_stories", make_publish_stories(product_owner))
+    builder.add_node(PUBLISH, make_publish_stories(product_owner))
 
     builder.add_conditional_edges(START, flow_route, list(Flow))
     for flow in Flow:
-        builder.add_edge(flow, "publish_stories")
-    builder.add_edge("publish_stories", END)
+        builder.add_edge(flow, PUBLISH)
+    builder.add_edge(PUBLISH, END)
 
     return builder.compile(checkpointer=checkpointer)
