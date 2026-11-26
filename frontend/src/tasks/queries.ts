@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ApiError, api, unwrap } from '../api/client'
+import { startHistory } from './events'
 import { isRunning, type Development } from './status'
 
 export const POLL_MS = 2000
@@ -42,7 +43,10 @@ export function useStartDevelopment() {
   return useMutation({
     mutationFn: async (key: string) =>
       unwrap(await api.POST('/api/tasks/{key}/development', { params: { path: { key } } })),
-    onSuccess: (development) => save(development.task_key, development),
+    onSuccess: (development) => {
+      startHistory(development.id)
+      save(development.task_key, development)
+    },
   })
 }
 

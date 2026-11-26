@@ -1,12 +1,43 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import DevelopmentPage from './DevelopmentPage'
+import type { AgentEvent } from './events'
 import type { Development } from './status'
 import TasksPage from './TasksPage'
 
 type Reply = { status?: number; body: unknown }
+
+class FakeEventSource {
+  static streams: FakeEventSource[] = []
+  url: string
+  onmessage: ((message: { data: string; lastEventId: string }) => void) | null = null
+  closed = false
+
+  constructor(url: string) {
+    this.url = url
+    FakeEventSource.streams.push(this)
+  }
+
+  listeners: (() => void)[] = []
+
+  addEventListener(_type: string, listener: () => void) {
+    this.listeners.push(listener)
+  }
+
+  close() {
+    this.closed = true
+  }
+
+  end() {
+    this.listeners.forEach((listener) => listener())
+  }
+
+  send(position: number, event: AgentEvent) {
+    act(() => this.onmessage?.({ data: JSON.stringify(event), lastEventId: String(position) }))
+  }
+}
 
 let replies: Record<string, Reply | Reply[]>
 let requests: { route: string; body: unknown }[]
@@ -14,6 +45,9 @@ let requests: { route: string; body: unknown }[]
 beforeEach(() => {
   replies = {}
   requests = []
+  localStorage.clear()
+  FakeEventSource.streams = []
+  vi.stubGlobal('EventSource', FakeEventSource)
   vi.stubGlobal('fetch', async (request: Request) => {
     const route = `${request.method} ${new URL(request.url).pathname}`
     const text = await request.text()
@@ -194,6 +228,78 @@ test('a development of another machine shows no actions', async () => {
   expect(screen.getByText(/Solo esa máquina puede responderlo/)).toBeTruthy()
   expect(screen.queryAllByRole('button')).toHaveLength(0)
   expect(screen.queryByLabelText('Tu respuesta')).toBeNull()
+  expect(FakeEventSource.streams).toHaveLength(0)
+  fireEvent.click(screen.getByRole('tab', { name: /Actividad/ }))
+  expect(screen.getByText(/solo se ven en la máquina que corre el desarrollo/)).toBeTruthy()
+})
+
+test('the activity of the Developer arrives live and opens its detail', async () => {
+  replies['GET /api/tasks/SCRUM-25/development'] = { body: development({ status: 'running', question: null }) }
+
+  renderAt('/tasks/SCRUM-25')
+  await screen.findByText(/El Developer está trabajando/)
+  const stream = FakeEventSource.streams[FakeEventSource.streams.length - 1]
+  stream.send(0, { kind: 'tool', title: 'read: src/app.py', detail: 'print("hola")' })
+  stream.send(1, { kind: 'text', title: 'Done.', detail: 'Done.' })
+  fireEvent.click(screen.getByRole('tab', { name: /Actividad/ }))
+  const panel = screen.getByRole('tabpanel')
+  fireEvent.click(within(panel).getByRole('button', { name: /read src\/app\.py/ }))
+
+  expect(stream.url).toBe('/api/tasks/SCRUM-25/development/events')
+  expect(within(panel).getByText('print("hola")')).toBeTruthy()
+  expect(within(panel).getByText('Done.')).toBeTruthy()
+  expect(within(panel).getByText('Ahora')).toBeTruthy()
+})
+
+test('a new run after the API restarted replaces the old events', async () => {
+  replies['GET /api/tasks/SCRUM-25/development'] = { body: development({ status: 'running', question: null }) }
+
+  renderAt('/tasks/SCRUM-25')
+  await screen.findByText(/El Developer está trabajando/)
+  const stream = FakeEventSource.streams[0]
+  stream.send(0, { kind: 'tool', title: 'read: old.py', detail: '' })
+  stream.send(1, { kind: 'tool', title: 'read: older.py', detail: '' })
+  stream.send(0, { kind: 'tool', title: 'read: new.py', detail: '' })
+
+  const panel = screen.getByRole('tabpanel')
+  expect(within(panel).getByRole('button', { name: /^1 actividad/ })).toBeTruthy()
+  expect(within(panel).getByText('new.py')).toBeTruthy()
+  expect(screen.queryByText('old.py')).toBeNull()
+})
+
+test('a stale history after the API lost its events puts them all in the current step', async () => {
+  localStorage.setItem(
+    'development-steps:7c1e9a42-5b1d-4f7e-9a51-2f0c8d3e6b10',
+    JSON.stringify({ steps: [{ start: 0, question: 'Old plan?', answer: 'yes' }, { start: 40 }], partial: false }),
+  )
+  replies['GET /api/tasks/SCRUM-25/development'] = { body: development() }
+
+  renderAt('/tasks/SCRUM-25')
+  await screen.findByText(/Proposed plan:/)
+  const stream = FakeEventSource.streams[0]
+  stream.send(0, { kind: 'tool', title: 'read: README.md', detail: '' })
+  act(() => stream.end())
+
+  expect(screen.getByRole('button', { name: /^1 actividad/ })).toBeTruthy()
+})
+
+test('answering keeps the question, the answer and the activity of that step', async () => {
+  replies['GET /api/tasks/SCRUM-25/development'] = { body: development() }
+  replies['POST /api/tasks/SCRUM-25/development/answer'] = {
+    status: 202,
+    body: development({ status: 'running', question: null }),
+  }
+
+  renderAt('/tasks/SCRUM-25')
+  await screen.findByText(/Proposed plan:/)
+  FakeEventSource.streams[0].send(0, { kind: 'tool', title: 'read: README.md', detail: '' })
+  fireEvent.change(screen.getByLabelText('Tu respuesta'), { target: { value: 'yes' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Responder' }))
+
+  expect(await screen.findByText(/El Developer está trabajando/)).toBeTruthy()
+  expect(screen.getByText(/Proposed plan:/)).toBeTruthy()
+  expect(screen.getByText('yes')).toBeTruthy()
+  expect(screen.getByRole('button', { name: /1 actividad/ })).toBeTruthy()
 })
 
 test('a task without a development shows the message of the API', async () => {

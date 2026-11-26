@@ -1,9 +1,11 @@
-import { useRef, useState, type SubmitEvent, type KeyboardEvent, type ReactNode } from 'react'
+import { Fragment, useRef, useState, type KeyboardEvent, type ReactNode, type SubmitEvent } from 'react'
 import { Link, Navigate, useNavigate, useParams } from 'react-router'
 import { ApiError, errorMessage } from '../api/client'
 import Icon from '../ui/Icon'
 import Markdown from '../ui/Markdown'
 import { POLL_MS, useAbandon, useAnswer, useDevelopment, useRetry, useStartDevelopment } from './queries'
+import { ActivityGroup, ActivityList, ActivityNote, ActivityToggle } from './Activity'
+import { useDevelopmentEvents, useSteps, type AgentEvent, type Step } from './events'
 import StatusBadge from './StatusBadge'
 import StatusMap from './StatusMap'
 import { actionsOf, isOpen, outcomeLabel, statusLabel, type Action, type Development } from './status'
@@ -29,7 +31,7 @@ export default function DevelopmentPage() {
       {development.data ? (
         <>
           {development.isError && <ErrorAlert>No se pudo actualizar. {errorMessage(development.error)}</ErrorAlert>}
-          <Detail development={development.data} />
+          <Detail key={development.data.id} development={development.data} />
         </>
       ) : development.isError ? (
         <>
@@ -70,8 +72,15 @@ function StartHere({ taskKey }: { taskKey: string }) {
   )
 }
 
+type Tab = 'conversation' | 'activity'
+
 function Detail({ development }: { development: Development }) {
   const [hint, setHint] = useState<Action | null>(null)
+  const [tab, setTab] = useState<Tab>('conversation')
+  const history = useSteps(development.id)
+  const events = useDevelopmentEvents(development.task_key, development.mine, development.status, history.align)
+  const { steps } = history
+  const live = development.mine && development.status === 'running'
 
   return (
     <>
@@ -95,13 +104,111 @@ function Detail({ development }: { development: Development }) {
         <StatusMap development={development} highlight={hint} />
       </section>
       <div className="detail-grid">
-        <section className="card conversation" aria-label="Conversación con el Developer">
-          <Conversation development={development} onHint={setHint} />
+        <section className="card conversation-card">
+          <Tabs tab={tab} onChange={setTab} count={development.mine ? events.length : null} live={live} />
+          <div
+            className="conversation"
+            role="tabpanel"
+            id="panel-conversation"
+            aria-labelledby="tab-conversation"
+            tabIndex={0}
+            hidden={tab !== 'conversation'}
+          >
+            <Conversation
+              development={development}
+              events={events}
+              steps={steps}
+              partial={history.partial}
+              onHint={setHint}
+              onAnswered={(answer) => history.answered(development.question ?? '', answer, events.length)}
+              onRetried={() => history.retried(events.length)}
+            />
+          </div>
+          <div
+            className="conversation"
+            role="tabpanel"
+            id="panel-activity"
+            aria-labelledby="tab-activity"
+            tabIndex={0}
+            hidden={tab !== 'activity'}
+          >
+            <ActivityPanel development={development} events={events} live={live} />
+          </div>
         </section>
         <Details development={development} />
       </div>
     </>
   )
+}
+
+const TABS: Tab[] = ['conversation', 'activity']
+
+function Tabs({
+  tab,
+  onChange,
+  count,
+  live,
+}: {
+  tab: Tab
+  onChange: (tab: Tab) => void
+  count: number | null
+  live: boolean
+}) {
+  function move(event: KeyboardEvent<HTMLDivElement>) {
+    const index = TABS.indexOf(tab)
+    const next: Tab | undefined = {
+      ArrowRight: TABS[(index + 1) % TABS.length],
+      ArrowLeft: TABS[(index + TABS.length - 1) % TABS.length],
+      Home: TABS[0],
+      End: TABS[TABS.length - 1],
+    }[event.key]
+    if (next) {
+      event.preventDefault()
+      onChange(next)
+      document.getElementById(`tab-${next}`)?.focus()
+    }
+  }
+
+  return (
+    <div className="tabs" role="tablist" aria-label="Desarrollo" onKeyDown={move}>
+      {TABS.map((name) => (
+        <button
+          key={name}
+          type="button"
+          role="tab"
+          id={`tab-${name}`}
+          className="tabs__tab"
+          aria-selected={tab === name}
+          aria-controls={`panel-${name}`}
+          tabIndex={tab === name ? 0 : -1}
+          onClick={() => onChange(name)}
+        >
+          {name === 'conversation' ? (
+            'Conversación'
+          ) : (
+            <>
+              {live && <span className="live__dot" aria-hidden="true" />}
+              Actividad
+              {count !== null && <span className="tabs__count">{count}</span>}
+            </>
+          )}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+function ActivityPanel({ development, events, live }: { development: Development; events: AgentEvent[]; live: boolean }) {
+  if (!development.mine) {
+    return <SystemNote>Las actividades del Developer solo se ven en la máquina que corre el desarrollo.</SystemNote>
+  }
+  if (events.length) {
+    return <ActivityList events={events} live={live} />
+  }
+  if (development.status === 'running') {
+    return <SystemNote live>Esperando la primera actividad del Developer…</SystemNote>
+  }
+  return <SystemNote>No hay actividades guardadas. Se pierden al cerrar la API.</SystemNote>
 }
 
 function mapHint(development: Development): string {
@@ -117,20 +224,73 @@ function mapHint(development: Development): string {
   return ''
 }
 
-function Conversation({ development, onHint }: { development: Development; onHint: Hint }) {
+type Turns = {
+  development: Development
+  events: AgentEvent[]
+  steps: Step[]
+  partial: boolean
+  onHint: Hint
+  onAnswered: (answer: string) => void
+  onRetried: () => void
+}
+
+function Conversation({ development, events, steps, partial, onHint, onAnswered, onRetried }: Turns) {
+  const last = steps.length - 1
+  const activityOf = (index: number) =>
+    events.slice(steps[index].start, index < last ? steps[index + 1].start : events.length)
+  const noteOf = (index: number) => (partial && index === 0 ? 'Puede incluir pasos que esta página no vio.' : undefined)
+
+  return (
+    <>
+      {steps.slice(0, last).map((step, index) => (
+        <Fragment key={index}>
+          {step.question ? (
+            <DeveloperMessage label="Pregunta" text={step.question} events={activityOf(index)} note={noteOf(index)} />
+          ) : (
+            activityOf(index).length > 0 && <ActivityGroup events={activityOf(index)} note={noteOf(index)} />
+          )}
+          {step.answer && <YourAnswer text={step.answer} />}
+          {step.stopped && <SystemNote>El paso se cortó y lo reintentaste.</SystemNote>}
+        </Fragment>
+      ))}
+      <Output
+        key={last}
+        development={development}
+        activity={activityOf(last)}
+        note={noteOf(last)}
+        onHint={onHint}
+        onAnswered={onAnswered}
+        onRetried={onRetried}
+      />
+    </>
+  )
+}
+
+function Output({
+  development,
+  activity,
+  note,
+  onHint,
+  onAnswered,
+  onRetried,
+}: Omit<Turns, 'events' | 'steps' | 'partial'> & { activity: AgentEvent[]; note?: string }) {
+  const group = activity.length > 0 && (
+    <ActivityGroup events={activity} live={development.mine && development.status === 'running'} note={note} />
+  )
   switch (development.status) {
     case 'running':
       return (
-        <SystemNote live>
-          El Developer está trabajando… Esta página se actualiza sola cuando termine el paso.
-        </SystemNote>
+        <>
+          {group}
+          <SystemNote live>El Developer está trabajando… Esta página se actualiza sola cuando termine el paso.</SystemNote>
+        </>
       )
     case 'waiting':
       return (
         <>
-          <DeveloperMessage text={development.question ?? ''} />
+          <DeveloperMessage label="Pregunta" text={development.question ?? ''} events={activity} note={note} />
           {development.mine ? (
-            <AnswerForm development={development} onHint={onHint} />
+            <AnswerForm development={development} onHint={onHint} onAnswered={onAnswered} />
           ) : (
             <SystemNote>La respuesta se da desde la máquina donde corre este desarrollo.</SystemNote>
           )}
@@ -139,49 +299,99 @@ function Conversation({ development, onHint }: { development: Development; onHin
     case 'stopped':
       return (
         <>
+          {group}
           <SystemNote>
             El paso se cortó: falló mientras el Developer trabajaba o se cerró la API.{' '}
             {development.mine
               ? 'Reintentar repite el paso que se cortó.'
               : 'La máquina que lo inició puede reintentarlo.'}
           </SystemNote>
-          {development.mine && <StoppedActions development={development} onHint={onHint} />}
+          {development.mine && <StoppedActions development={development} onHint={onHint} onRetried={onRetried} />}
         </>
       )
     case 'finished':
       return development.summary ? (
-        <div className="summary">
-          <h3 className="summary__title">Resumen</h3>
-          <div className="message__body">
-            <Markdown>{development.summary}</Markdown>
-          </div>
-        </div>
+        <Summary text={development.summary} events={activity} note={note} />
       ) : (
-        <SystemNote>Resultado: {outcomeLabel(development.outcome)}.</SystemNote>
+        <>
+          {group}
+          <SystemNote>Resultado: {outcomeLabel(development.outcome)}.</SystemNote>
+        </>
       )
     case 'abandoned':
       return (
-        <SystemNote>
-          Se abandonó este desarrollo. Puedes <Link to="/tasks">iniciar otro desde la lista</Link>.
-        </SystemNote>
+        <>
+          {group}
+          <SystemNote>
+            Se abandonó este desarrollo. Puedes <Link to="/tasks">iniciar otro desde la lista</Link>.
+          </SystemNote>
+        </>
       )
   }
 }
 
-function DeveloperMessage({ text }: { text: string }) {
+function DeveloperMessage({
+  label,
+  text,
+  events,
+  note,
+}: {
+  label: string
+  text: string
+  events: AgentEvent[]
+  note?: string
+}) {
+  const [open, setOpen] = useState(false)
   return (
     <article className="message">
       <span className="avatar" aria-hidden="true">
         D
       </span>
       <div className="message__main">
-        <p className="message__who">
+        <div className="message__who">
           <strong>Developer</strong>
-          <span>Pregunta</span>
-        </p>
+          <span>{label}</span>
+          {events.length > 0 && <ActivityToggle count={events.length} open={open} onToggle={() => setOpen(!open)} />}
+        </div>
+        {open && note && <ActivityNote>{note}</ActivityNote>}
+        {open && <ActivityList events={events} bounded />}
         <div className="message__body">
           <Markdown>{text}</Markdown>
         </div>
+      </div>
+    </article>
+  )
+}
+
+function Summary({ text, events, note }: { text: string; events: AgentEvent[]; note?: string }) {
+  const [open, setOpen] = useState(false)
+  return (
+    <div className="summary">
+      <div className="summary__head">
+        <h3 className="summary__title">Resumen</h3>
+        {events.length > 0 && <ActivityToggle count={events.length} open={open} onToggle={() => setOpen(!open)} />}
+      </div>
+      {open && note && <ActivityNote>{note}</ActivityNote>}
+      {open && <ActivityList events={events} bounded />}
+      <div className="message__body">
+        <Markdown>{text}</Markdown>
+      </div>
+    </div>
+  )
+}
+
+function YourAnswer({ text }: { text: string }) {
+  return (
+    <article className="message">
+      <span className="avatar avatar--you" aria-hidden="true">
+        Tú
+      </span>
+      <div className="message__main">
+        <p className="message__who">
+          <strong>Tú</strong>
+          <span>Respuesta</span>
+        </p>
+        <p className="message__answer">{text}</p>
       </div>
     </article>
   )
@@ -205,7 +415,15 @@ function hintProps(onHint: Hint, action: Action) {
   }
 }
 
-function AnswerForm({ development, onHint }: { development: Development; onHint: Hint }) {
+function AnswerForm({
+  development,
+  onHint,
+  onAnswered,
+}: {
+  development: Development
+  onHint: Hint
+  onAnswered: (answer: string) => void
+}) {
   const [answer, setAnswer] = useState('')
   const [missing, setMissing] = useState(false)
   const [confirming, setConfirming] = useState(false)
@@ -225,7 +443,8 @@ function AnswerForm({ development, onHint }: { development: Development; onHint:
       input.current?.focus()
       return
     }
-    send.mutate(answer.trim())
+    const text = answer.trim()
+    send.mutate(text, { onSuccess: () => onAnswered(text) })
   }
 
   function sendWithKeys(event: KeyboardEvent<HTMLTextAreaElement>) {
@@ -299,7 +518,15 @@ function AnswerForm({ development, onHint }: { development: Development; onHint:
   )
 }
 
-function StoppedActions({ development, onHint }: { development: Development; onHint: Hint }) {
+function StoppedActions({
+  development,
+  onHint,
+  onRetried,
+}: {
+  development: Development
+  onHint: Hint
+  onRetried: () => void
+}) {
   const [confirming, setConfirming] = useState(false)
   const retry = useRetry(development.task_key)
   const abandon = useAbandon(development.task_key)
@@ -335,7 +562,7 @@ function StoppedActions({ development, onHint }: { development: Development; onH
             type="button"
             className="button foot__primary"
             disabled={busy}
-            onClick={() => retry.mutate()}
+            onClick={() => retry.mutate(undefined, { onSuccess: onRetried })}
             {...hintProps(onHint, 'retry')}
           >
             {retry.isPending ? 'Reintentando…' : 'Reintentar'}
