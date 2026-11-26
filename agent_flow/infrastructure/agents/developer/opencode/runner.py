@@ -1,19 +1,25 @@
 import json
+import logging
 import os
 import shutil
 import subprocess
+import threading
 from pathlib import Path
 
 from agent_flow.domain.agent_run import AgentResult
+from agent_flow.infrastructure.agents.developer.opencode.events import error_message
 from agent_flow.infrastructure.platform.process import kill_process_tree
+
+logger = logging.getLogger(__name__)
 
 
 class OpenCodeRunner:
-    def __init__(self, model, workdir, config=None, extra_env=None):
+    def __init__(self, model, workdir, config=None, extra_env=None, on_event=None):
         self.model = model
         self.workdir = workdir
         self.config = config
         self.extra_env = extra_env or {}
+        self.on_event = on_event  # receives each OpenCode event (a dict) while OpenCode works
 
     def run(self, agent, message, timeout, session_id=None):
         os.makedirs(self.workdir, exist_ok=True)
@@ -43,19 +49,56 @@ class OpenCodeRunner:
             errors="replace",
         )
 
-        try:
-            stdout, stderr = process.communicate(message, timeout=timeout)
-        except subprocess.TimeoutExpired:
+        stderr = []
+        stderr_reader = threading.Thread(target=lambda: stderr.append(process.stderr.read()), daemon=True)
+        stderr_reader.start()
+        timed_out = threading.Event()
+
+        def stop():
+            timed_out.set()
             kill_process_tree(process)
-            stdout, _ = process.communicate()
-            _, _, session, usage = read_events(stdout)
-            return self._result(False, f"OpenCode did not finish within {timeout} seconds.", session or session_id, usage)
+
+        timer = threading.Timer(timeout, stop)
+        timer.start()
+        try:
+            stdout = self._read_output(process, message)
+        finally:
+            timer.cancel()
+        stderr_reader.join()
 
         text, error, session, usage = read_events(stdout)
         session = session or session_id
+        if timed_out.is_set():
+            return self._result(False, f"OpenCode did not finish within {timeout} seconds.", session, usage)
         if process.returncode == 0:
             return self._result(True, text, session, usage)
-        return self._result(False, error or stderr, session, usage)
+        return self._result(False, error or "".join(stderr), session, usage)
+
+    def _read_output(self, process, message):
+        """Send the message and read the events as OpenCode writes them, until it ends."""
+        try:
+            process.stdin.write(message)
+            process.stdin.close()
+        except OSError:  # OpenCode ended before reading the message; its output says why
+            pass
+        lines = []
+        for line in process.stdout:
+            lines.append(line)
+            self._publish(line)
+        process.wait()
+        return "".join(lines)
+
+    def _publish(self, line):
+        if self.on_event is None:
+            return
+        try:
+            event = json.loads(line)
+        except ValueError:
+            return
+        try:
+            self.on_event(event)
+        except Exception:  # showing the events must never stop the run
+            logger.exception("Could not publish an OpenCode event")
 
     def _result(self, success, output, session, usage=None):
         return AgentResult(success=success, output=output, session=session, model=self.model, usage=usage)
@@ -75,8 +118,7 @@ def read_events(stdout):
         elif event.get("type") == "step_finish":
             usage = add_tokens(usage, event.get("part", {}).get("tokens") or {})
         elif event.get("type") == "error":
-            error = event.get("error")
-            errors.append(str(error.get("message", error) if isinstance(error, dict) else error))
+            errors.append(error_message(event.get("error")))
     return "\n\n".join(texts), "\n".join(errors), session, usage
 
 

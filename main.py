@@ -26,6 +26,7 @@ from agent_flow.config import (
 from agent_flow.application.use_cases.sprint_planning import SprintPlanning
 from agent_flow.application.use_cases.task_development import TaskDevelopment
 from agent_flow.application.use_cases.user_stories import UserStories
+from agent_flow.infrastructure.agent_event_log.memory import MemoryAgentEventLog
 from agent_flow.infrastructure.agents.developer.opencode.developer import OpenCodeDeveloper
 from agent_flow.infrastructure.agents.product_owner.langchain.product_owner import LangChainProductOwner
 from agent_flow.infrastructure.backlog_repository.memory import MemoryBacklogRepository
@@ -53,9 +54,11 @@ from agent_flow.interfaces.api.app import create_app
 
 API_HOST = "127.0.0.1"
 API_PORT = 8000
+# Ctrl+C waits for open requests; an events stream stays open while a step runs, so it is cut after this.
+API_SHUTDOWN_SECONDS = 2
 
 
-def build_developer():
+def build_developer(on_event=None):
     return OpenCodeDeveloper(
         WORKDIR,
         model=OPENCODE_MODEL,
@@ -63,6 +66,7 @@ def build_developer():
         jira_api_token=JIRA_API_TOKEN,
         jira_site=JIRA_SITE,
         jira_project_key=JIRA_PROJECT_KEY,
+        on_event=on_event,
     )
 
 
@@ -79,8 +83,8 @@ def build_product_owner():
     return LangChainProductOwner(model, jira=build_jira(), project_key=JIRA_PROJECT_KEY)
 
 
-def build_graph(checkpointer, workdir):
-    developer = build_developer()
+def build_graph(checkpointer, workdir, event_log):
+    developer = build_developer(on_event=event_log.add)
     classifier = build_classifier()
     return build_implementation_graph(
         repo_preparation_graph=build_repo_preparation_graph(
@@ -124,8 +128,9 @@ def run_now(job):
     job()
 
 
-def build_task_development(graph, run_in_background):
-    task_development = TaskDevelopment(open_task_repository(), LangGraphDevelopmentWorkflow(graph), machine_id(), run_in_background)
+def build_task_development(graph, event_log, run_in_background):
+    workflow = LangGraphDevelopmentWorkflow(graph)
+    task_development = TaskDevelopment(open_task_repository(), workflow, event_log, machine_id(), run_in_background)
     task_development.recover()
     return task_development
 
@@ -188,16 +193,17 @@ def main(argv=None):
             if args.mode == "planning":
                 planning_cli.run(build_sprint_planning(checkpointer, run_now), args.options)
                 return
-            graph = build_graph(checkpointer, workdir)
+            event_log = MemoryAgentEventLog()
+            graph = build_graph(checkpointer, workdir, event_log)
             if args.mode == "api":
                 app = create_app(
-                    task_development=build_task_development(graph, run_in_thread),
+                    task_development=build_task_development(graph, event_log, run_in_thread),
                     user_stories=build_user_stories(checkpointer, run_in_thread),
                     sprint_planning=build_sprint_planning(checkpointer, run_in_thread),
                 )
-                uvicorn.run(app, host=API_HOST, port=API_PORT)
+                uvicorn.run(app, host=API_HOST, port=API_PORT, timeout_graceful_shutdown=API_SHUTDOWN_SECONDS)
             else:
-                development_cli.run(build_task_development(graph, run_now), args.options)
+                development_cli.run(build_task_development(graph, event_log, run_now), args.options)
     except psycopg.OperationalError as error:
         sys.exit(f"Could not connect to Postgres: {error}Is the database running (docker compose up -d)?")
 

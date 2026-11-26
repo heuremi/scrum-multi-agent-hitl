@@ -22,18 +22,19 @@ agent_flow/
 ├── config.py                      # lee .env; solo lo importan los puntos de entrada
 ├── domain/                        # entidades y reglas puras (Task y Development, Backlog y StoryRun, historias, Sprint y Planning), tipos de registros; sin frameworks
 ├── application/
-│   ├── ports.py                   # interfaces (Protocol): TaskRepository, DevelopmentWorkflow, BacklogRepository, StoryWorkflow, SprintRepository, PlanningWorkflow, Developer, ProductOwner, ChatModel, ProductBacklog, Workdir
+│   ├── ports.py                   # interfaces (Protocol): TaskRepository, DevelopmentWorkflow, BacklogRepository, StoryWorkflow, SprintRepository, PlanningWorkflow, Developer, AgentEventLog, ProductOwner, ChatModel, ProductBacklog, Workdir
 │   └── use_cases/                 # desarrollo de tareas (TaskDevelopment), historias de usuario (UserStories), sprint planning (SprintPlanning), clasificar la respuesta del humano
 ├── infrastructure/                # implementaciones: <rol>/<tecnología>
 │   ├── orchestration/langgraph/   # ceremonias, workflows (subgrafos), adaptadores de desarrollo, historias y planning, checkpointer: único lugar con LangGraph
 │   ├── agents/                    # roles del equipo Scrum que cumple la IA
-│   │   ├── developer/opencode/    # OpenCodeDeveloper
+│   │   ├── developer/opencode/    # OpenCodeDeveloper; events.py convierte los eventos de OpenCode en AgentEvent
 │   │   └── product_owner/langchain/ # LangChainProductOwner: agente con tools de lectura y de Jira (jira_tools.py), schemas y prompts (INVEST/ISO)
 │   ├── chat_model/openrouter.py   # build_openrouter_model (ChatOpenAI) y OpenRouterChatModel
 │   ├── story_tracker/jira_mcp.py  # JiraMcpClient (llama al MCP de Atlassian) y JiraMcpProductBacklog
 │   ├── backlog_repository/        # el backlog de historias y sus ejecuciones: memory.py y postgres.py
 │   ├── sprint_repository/         # sprints y sus plannings: memory.py y postgres.py
 │   ├── task_repository/           # desarrollos de cada tarea: memory.py y postgres.py
+│   ├── agent_event_log/memory.py  # lo que hizo el Developer en el último desarrollo, para /events
 │   ├── workdir/git.py             # GitWorkdir: la carpeta de trabajo
 │   └── platform/                  # código técnico compartido (git, procesos, id de la máquina)
 └── interfaces/
@@ -206,6 +207,9 @@ Cada vez que se desarrolla una tarea de Jira se crea un *desarrollo*: corre el g
 | `POST /api/tasks/{key}/development/retry` | Repite el paso que se cortó (202) |
 | `POST /api/tasks/{key}/development/abandon` | Cierra el desarrollo sin terminarlo |
 | `GET /api/tasks/{key}/development/records` | Registros de un desarrollo terminado |
+| `GET /api/tasks/{key}/development/events` | Lo que hace el Developer, en vivo (SSE) |
+
+`/events` es un stream SSE (`text/event-stream`): envía los eventos del desarrollo hasta ahora y después los nuevos mientras el paso está `running`; cuando el paso termina envía `event: end` con el estado y cierra. Cada evento trae `{"kind": "text" | "tool" | "error", "title": "...", "detail": "..."}` y su posición como `id`; al reconectarse, el navegador manda `Last-Event-ID` y el stream sigue desde ahí. Los eventos se guardan en memoria en la máquina que corre el desarrollo: se pierden al cerrar la API y los desarrollos de otra máquina no tienen eventos.
 
 Reglas: una tarea no tiene dos desarrollos abiertos; si el último terminó mal o se abandonó se puede iniciar otro; uno terminado en `completed` cierra la tarea; cada máquina tiene un desarrollo abierto a la vez y solo esa máquina puede continuarlo, porque ahí están la carpeta de trabajo y la sesión de OpenCode. La máquina se identifica con un id que se genera la primera vez en `~/.agent_flow/machine_id`; si se borra ese archivo, los desarrollos abiertos de esa máquina ya no se pueden continuar.
 

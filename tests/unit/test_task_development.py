@@ -4,6 +4,7 @@ from agent_flow.application.use_cases.task_development import TaskDevelopment
 from agent_flow.domain.development import Development, MachineBusy, NotOwner, Status, WrongStatus
 from agent_flow.domain.outcomes import PLAN_LIMIT_REACHED
 from agent_flow.domain.task import InvalidIssueKeyError, NoDevelopment, TaskAlreadyDone, TaskInProgress
+from agent_flow.infrastructure.agent_event_log.memory import MemoryAgentEventLog
 from agent_flow.infrastructure.task_repository.memory import MemoryTaskRepository
 from tests.fakes import FakeDevelopmentWorkflow, finished, waiting
 
@@ -16,7 +17,7 @@ def run_now(job):
 
 def build(*results, tasks=None, machine=MACHINE):
     workflow = FakeDevelopmentWorkflow(results, records=[{"kind": "agent_run"}])
-    return TaskDevelopment(tasks or MemoryTaskRepository(), workflow, machine, run_now), workflow
+    return TaskDevelopment(tasks or MemoryTaskRepository(), workflow, MemoryAgentEventLog(), machine, run_now), workflow
 
 
 def test_start_runs_the_first_step_and_waits_for_the_answer():
