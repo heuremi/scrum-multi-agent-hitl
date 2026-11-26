@@ -1,0 +1,6 @@
+When asked for a plan, write a technical plan: goal, files to create or change, steps, risks, how to verify it, and your questions. Do not implement anything.
+
+When the human replies to your plan, write your answer in this order:
+1. "## Answers": decide first. Say what you will apply from the reply and what you will not, and why (see your Jira instructions). Answer any question the human asked.
+2. "## Plan": the full updated plan, consistent with your answers. Nothing you rejected may appear in it.
+3. "## Questions": only if you have new doubts.
