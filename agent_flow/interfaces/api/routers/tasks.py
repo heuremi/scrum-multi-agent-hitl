@@ -1,11 +1,23 @@
-from typing import Any
+import asyncio
+from collections.abc import AsyncIterable
+from typing import Annotated, Any
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends, Header
+from fastapi.concurrency import run_in_threadpool
+from fastapi.sse import EventSourceResponse, ServerSentEvent
 
+from agent_flow.domain.development import Development, Status
 from agent_flow.interfaces.api.dependencies import TaskDevelopmentDep
-from agent_flow.interfaces.api.schemas.tasks import AnswerRequest, DevelopmentResponse, TaskResponse
+from agent_flow.interfaces.api.schemas.tasks import AgentEventResponse, AnswerRequest, DevelopmentResponse, TaskResponse
 
 router = APIRouter(prefix="/tasks", tags=["tasks"])
+
+EVENTS_POLL_SECONDS = 0.5
+
+
+def existing_development(key: str, service: TaskDevelopmentDep) -> Development:
+    """Fails with its status code before a stream starts."""
+    return service.current(key)
 
 
 @router.get("", response_model=list[TaskResponse])
@@ -45,3 +57,24 @@ def abandon(key: str, service: TaskDevelopmentDep):
 def records(key: str, service: TaskDevelopmentDep):
     """Records of a finished development, for metrics."""
     return service.records(key)
+
+
+@router.get("/{key}/development/events", response_class=EventSourceResponse)
+async def events(
+    development: Annotated[Development, Depends(existing_development)],
+    service: TaskDevelopmentDep,
+    last_event_id: Annotated[int | None, Header()] = None,
+) -> AsyncIterable[ServerSentEvent]:
+    """What the Developer does: the events so far, then the new ones until the step ends with an "end" event."""
+    position = 0 if last_event_id is None else last_event_id + 1
+    key = development.task_key
+    while True:
+        # The status is read before the events, so the last events of a step are sent before "end".
+        development = await run_in_threadpool(service.current, key)
+        for event in await run_in_threadpool(service.events, key, position):
+            yield ServerSentEvent(data=AgentEventResponse.from_event(event), id=str(position))
+            position += 1
+        if development.status != Status.RUNNING or development.machine != service.machine:
+            yield ServerSentEvent(event="end", data={"status": development.status})
+            return
+        await asyncio.sleep(EVENTS_POLL_SECONDS)

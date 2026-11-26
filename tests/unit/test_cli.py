@@ -4,6 +4,7 @@ from agent_flow.application.use_cases.task_development import TaskDevelopment
 from agent_flow.domain.development import Development, Status
 from agent_flow.domain.outcomes import COMPLETED
 from agent_flow.domain.task import Task
+from agent_flow.infrastructure.agent_event_log.memory import MemoryAgentEventLog
 from agent_flow.infrastructure.task_repository.memory import MemoryTaskRepository
 from agent_flow.interfaces.cli import development as cli
 from tests.fakes import FakeDevelopmentWorkflow, finished, waiting
@@ -20,7 +21,7 @@ def build(*results, developments=(), records=()):
     for development in developments:
         tasks.save(Task(development.task_key, [development]))
     workflow = FakeDevelopmentWorkflow(results, records)
-    return TaskDevelopment(tasks, workflow, MACHINE, run_now), workflow
+    return TaskDevelopment(tasks, workflow, MemoryAgentEventLog(), MACHINE, run_now), workflow
 
 
 def existing(status, machine=MACHINE, **fields):
