@@ -4,8 +4,8 @@ from agent_flow.application.use_cases.task_development import TaskDevelopment
 from agent_flow.domain.development import Development, DevelopmentEvent, EventKind, MachineBusy, NotOwner, Status, WrongStatus
 from agent_flow.domain.outcomes import PLAN_LIMIT_REACHED
 from agent_flow.domain.task import InvalidIssueKeyError, NoDevelopment, TaskAlreadyDone, TaskInProgress
-from agent_flow.infrastructure.development_history.memory import MemoryDevelopmentHistory
-from agent_flow.infrastructure.task_repository.memory import MemoryTaskRepository
+from agent_flow.infrastructure.repository.memory.development_history import MemoryDevelopmentHistory
+from agent_flow.infrastructure.repository.memory.task import MemoryTaskRepository
 from tests.fakes import FakeDevelopmentWorkflow, finished, waiting
 
 MACHINE = "this-machine"

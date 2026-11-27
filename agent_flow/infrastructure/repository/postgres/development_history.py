@@ -1,8 +1,6 @@
-import psycopg
-from psycopg.rows import dict_row
-
 from agent_flow.application.ports import DevelopmentHistory
 from agent_flow.domain.development import DevelopmentEvent, EventKind
+from agent_flow.infrastructure.repository.postgres.database import connect, create_schema
 
 SCHEMA = (
     """
@@ -39,15 +37,13 @@ class PostgresDevelopmentHistory(DevelopmentHistory):
 
     def setup(self):
         """Create the table and its index if they do not exist."""
-        with self._connect() as connection:
-            for statement in SCHEMA:
-                connection.execute(statement)
+        create_schema(self.uri, SCHEMA)
 
     def follow(self, development_id):
         self._followed = development_id
 
     def add(self, development_id, event):
-        with self._connect() as connection:
+        with connect(self.uri) as connection:
             connection.execute(INSERT, as_row(development_id, event))
 
     def add_agent_event(self, event: DevelopmentEvent) -> None:
@@ -56,12 +52,9 @@ class PostgresDevelopmentHistory(DevelopmentHistory):
             self.add(self._followed, event)
 
     def events(self, development_id, start=0):
-        with self._connect() as connection:
+        with connect(self.uri) as connection:
             rows = connection.execute(SELECT, (development_id, start)).fetchall()
         return [DevelopmentEvent(EventKind(row["kind"]), row["title"], row["detail"]) for row in rows]
-
-    def _connect(self):
-        return psycopg.connect(self.uri, row_factory=dict_row)
 
 
 def as_row(development_id: str, event: DevelopmentEvent) -> dict:

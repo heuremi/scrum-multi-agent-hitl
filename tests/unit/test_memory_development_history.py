@@ -1,5 +1,5 @@
 from agent_flow.domain.development import DevelopmentEvent, EventKind
-from agent_flow.infrastructure.development_history.memory import MemoryDevelopmentHistory
+from agent_flow.infrastructure.repository.memory.development_history import MemoryDevelopmentHistory
 
 READ = DevelopmentEvent(EventKind.TOOL, "read: a.py")
 TEXT = DevelopmentEvent(EventKind.TEXT, "Done.")

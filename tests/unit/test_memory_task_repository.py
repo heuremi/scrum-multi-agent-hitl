@@ -3,7 +3,7 @@ import pytest
 from agent_flow.domain.development import Development, MachineBusy, Status
 from agent_flow.domain.outcomes import COMPLETED
 from agent_flow.domain.task import Task, TaskInProgress
-from agent_flow.infrastructure.task_repository.memory import MemoryTaskRepository
+from agent_flow.infrastructure.repository.memory.task import MemoryTaskRepository
 
 
 def task(key, *developments):

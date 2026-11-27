@@ -28,11 +28,7 @@ from agent_flow.application.use_cases.task_development import TaskDevelopment
 from agent_flow.application.use_cases.user_stories import UserStories
 from agent_flow.infrastructure.agents.developer.opencode.developer import OpenCodeDeveloper
 from agent_flow.infrastructure.agents.product_owner.langchain.product_owner import LangChainProductOwner
-from agent_flow.infrastructure.backlog_repository.memory import MemoryBacklogRepository
-from agent_flow.infrastructure.backlog_repository.postgres import PostgresBacklogRepository
 from agent_flow.infrastructure.chat_model.openrouter import OpenRouterChatModel, build_openrouter_model
-from agent_flow.infrastructure.development_history.memory import MemoryDevelopmentHistory
-from agent_flow.infrastructure.development_history.postgres import PostgresDevelopmentHistory
 from agent_flow.infrastructure.orchestration.langgraph.ceremonies.implementation import build_implementation_graph
 from agent_flow.infrastructure.orchestration.langgraph.checkpointer import open_checkpointer
 from agent_flow.infrastructure.orchestration.langgraph.development_workflow import LangGraphDevelopmentWorkflow
@@ -43,11 +39,15 @@ from agent_flow.infrastructure.orchestration.langgraph.workflows.planning import
 from agent_flow.infrastructure.orchestration.langgraph.workflows.repo_preparation import build_repo_preparation_graph
 from agent_flow.infrastructure.orchestration.langgraph.workflows.user_stories import build_user_stories_graph
 from agent_flow.infrastructure.platform.machine_id import machine_id
-from agent_flow.infrastructure.sprint_repository.memory import MemorySprintRepository
-from agent_flow.infrastructure.sprint_repository.postgres import PostgresSprintRepository
+from agent_flow.infrastructure.repository.memory.backlog import MemoryBacklogRepository
+from agent_flow.infrastructure.repository.memory.development_history import MemoryDevelopmentHistory
+from agent_flow.infrastructure.repository.memory.sprint import MemorySprintRepository
+from agent_flow.infrastructure.repository.memory.task import MemoryTaskRepository
+from agent_flow.infrastructure.repository.postgres.backlog import PostgresBacklogRepository
+from agent_flow.infrastructure.repository.postgres.development_history import PostgresDevelopmentHistory
+from agent_flow.infrastructure.repository.postgres.sprint import PostgresSprintRepository
+from agent_flow.infrastructure.repository.postgres.task import PostgresTaskRepository
 from agent_flow.infrastructure.story_tracker.jira_mcp import JiraMcpClient, JiraMcpProductBacklog
-from agent_flow.infrastructure.task_repository.memory import MemoryTaskRepository
-from agent_flow.infrastructure.task_repository.postgres import PostgresTaskRepository
 from agent_flow.infrastructure.workdir.git import GitWorkdir
 from agent_flow.interfaces.cli import development as development_cli
 from agent_flow.interfaces.cli import planning as planning_cli

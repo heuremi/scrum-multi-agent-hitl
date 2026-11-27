@@ -31,10 +31,9 @@ agent_flow/
 │   │   └── product_owner/langchain/ # LangChainProductOwner: agente con tools de lectura y de Jira (jira_tools.py), schemas y prompts (INVEST/ISO)
 │   ├── chat_model/openrouter.py   # build_openrouter_model (ChatOpenAI) y OpenRouterChatModel
 │   ├── story_tracker/jira_mcp.py  # JiraMcpClient (llama al MCP de Atlassian) y JiraMcpProductBacklog
-│   ├── backlog_repository/        # el backlog de historias y sus ejecuciones: memory.py y postgres.py
-│   ├── sprint_repository/         # sprints y sus plannings: memory.py y postgres.py
-│   ├── task_repository/           # desarrollos de cada tarea: memory.py y postgres.py
-│   ├── development_history/       # historial de cada desarrollo, para /events: memory.py y postgres.py
+│   ├── repository/                # dónde se guardan los datos; un archivo por puerto: backlog.py, sprint.py, task.py y development_history.py
+│   │   ├── memory/                # en diccionarios; se pierden al cerrar el programa
+│   │   └── postgres/              # en la base del equipo; database.py abre la conexión y crea las tablas
 │   ├── workdir/git.py             # GitWorkdir: la carpeta de trabajo
 │   └── platform/                  # código técnico compartido (git, procesos, id de la máquina)
 └── interfaces/

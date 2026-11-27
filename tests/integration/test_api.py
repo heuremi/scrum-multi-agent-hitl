@@ -4,10 +4,10 @@ from fastapi.testclient import TestClient
 from agent_flow.application.use_cases.sprint_planning import SprintPlanning
 from agent_flow.application.use_cases.task_development import TaskDevelopment
 from agent_flow.application.use_cases.user_stories import UserStories
-from agent_flow.infrastructure.backlog_repository.memory import MemoryBacklogRepository
-from agent_flow.infrastructure.development_history.memory import MemoryDevelopmentHistory
-from agent_flow.infrastructure.sprint_repository.memory import MemorySprintRepository
-from agent_flow.infrastructure.task_repository.memory import MemoryTaskRepository
+from agent_flow.infrastructure.repository.memory.backlog import MemoryBacklogRepository
+from agent_flow.infrastructure.repository.memory.development_history import MemoryDevelopmentHistory
+from agent_flow.infrastructure.repository.memory.sprint import MemorySprintRepository
+from agent_flow.infrastructure.repository.memory.task import MemoryTaskRepository
 from agent_flow.interfaces.api.app import create_app
 from tests.fakes import (
     FakeDevelopmentWorkflow,

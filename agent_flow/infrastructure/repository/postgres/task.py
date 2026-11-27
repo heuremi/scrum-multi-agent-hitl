@@ -1,10 +1,9 @@
-import psycopg
 from psycopg.errors import UniqueViolation
-from psycopg.rows import dict_row
 
 from agent_flow.application.ports import TaskRepository
 from agent_flow.domain.development import Development, MachineBusy, Status
 from agent_flow.domain.task import Task, TaskInProgress
+from agent_flow.infrastructure.repository.postgres.database import connect, create_schema
 
 ONE_DEVELOPMENT_PER_TASK = "one_development_per_task"
 ONE_OPEN_DEVELOPMENT_PER_MACHINE = "one_open_development_per_machine"
@@ -58,9 +57,7 @@ class PostgresTaskRepository(TaskRepository):
 
     def setup(self):
         """Create the table and its indexes if they do not exist."""
-        with self._connect() as connection:
-            for statement in SCHEMA:
-                connection.execute(statement)
+        create_schema(self.uri, SCHEMA)
 
     def get(self, key):
         rows = self._fetch_all(f"SELECT {COLUMNS} FROM developments WHERE task_key = %s ORDER BY created_at", (key,))
@@ -68,7 +65,7 @@ class PostgresTaskRepository(TaskRepository):
 
     def save(self, task):
         try:
-            with self._connect() as connection:
+            with connect(self.uri) as connection:
                 for development in task.developments:
                     connection.execute(UPSERT, as_row(development))
         except UniqueViolation as error:
@@ -95,11 +92,8 @@ class PostgresTaskRepository(TaskRepository):
         return TaskInProgress(task.key)
 
     def _fetch_all(self, query, params=()):
-        with self._connect() as connection:
+        with connect(self.uri) as connection:
             return connection.execute(query, params).fetchall()
-
-    def _connect(self):
-        return psycopg.connect(self.uri, row_factory=dict_row)
 
 
 def as_row(development: Development) -> dict:
