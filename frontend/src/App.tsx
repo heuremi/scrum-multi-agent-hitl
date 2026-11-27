@@ -1,10 +1,16 @@
-import { Navigate, NavLink, Route, Routes } from 'react-router'
-import PlanningPage from './planning/PlanningPage.tsx'
-import StoriesPage from './stories/StoriesPage.tsx'
-import DevelopmentPage from './tasks/DevelopmentPage.tsx'
-import TasksPage from './tasks/TasksPage.tsx'
+import { lazy, Suspense } from 'react'
+import { Navigate, NavLink, Route, Routes, useLocation } from 'react-router'
+import ScreenError from './ui/ScreenError'
+
+// Each screen loads on its own, so opening one does not download the others.
+const StoriesPage = lazy(() => import('./stories/StoriesPage.tsx'))
+const PlanningPage = lazy(() => import('./planning/PlanningPage.tsx'))
+const TasksPage = lazy(() => import('./tasks/TasksPage.tsx'))
+const DevelopmentPage = lazy(() => import('./tasks/DevelopmentPage.tsx'))
 
 export default function App() {
+  const { pathname } = useLocation()
+
   return (
     <div className="shell">
       <aside className="sidebar">
@@ -27,13 +33,25 @@ export default function App() {
         </div>
       </aside>
       <main className="content">
-        <Routes>
-          <Route path="/stories" element={<StoriesPage />} />
-          <Route path="/planning" element={<PlanningPage />} />
-          <Route path="/tasks" element={<TasksPage />} />
-          <Route path="/tasks/:key" element={<DevelopmentPage />} />
-          <Route path="*" element={<Navigate to="/stories" replace />} />
-        </Routes>
+        <ScreenError key={pathname}>
+          <Suspense
+            fallback={
+              <div className="page" aria-busy="true">
+                <p className="visually-hidden" role="status">
+                  Cargando la pantalla…
+                </p>
+              </div>
+            }
+          >
+            <Routes>
+              <Route path="/stories" element={<StoriesPage />} />
+              <Route path="/planning" element={<PlanningPage />} />
+              <Route path="/tasks" element={<TasksPage />} />
+              <Route path="/tasks/:key" element={<DevelopmentPage />} />
+              <Route path="*" element={<Navigate to="/stories" replace />} />
+            </Routes>
+          </Suspense>
+        </ScreenError>
       </main>
     </div>
   )

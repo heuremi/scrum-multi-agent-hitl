@@ -115,6 +115,7 @@
   --line-stopped: #e1251b;
   --line-completed: #00a651;
   --line-abandoned: #858fa2;
+  --line-pending: #a3acbd;
   --text-running: #0057a8;
   --text-stopped: #c41e16;
   --text-completed: #007a3d;
@@ -126,8 +127,10 @@
   --tint-danger-text: #7a1610;
   --tint-info: #e9eef6;
   --tint-running: #eef4fb;
+  --avatar-you: #e3e8f2;
   --focus: #0057a8;
   --radius: 12px;
+  --radius-md: 10px;
   --radius-sm: 8px;
   --font: 'Barlow', 'Segoe UI', system-ui, sans-serif;
   --font-cond: 'Barlow Semi Condensed', 'Barlow', 'Segoe UI', system-ui, sans-serif;
@@ -174,6 +177,10 @@ h2,
 h3,
 p {
   margin: 0;
+}
+
+p {
+  text-wrap: pretty;
 }
 
 [hidden] {
@@ -487,6 +494,10 @@ p {
 
 .markdown p {
   white-space: pre-line;
+}
+
+.markdown li {
+  text-wrap: pretty;
 }
 
 .markdown h1,

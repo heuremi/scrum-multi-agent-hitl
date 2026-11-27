@@ -1,14 +1,19 @@
-import { Fragment, useRef, useState, type KeyboardEvent, type ReactNode, type SubmitEvent } from 'react'
+import { Fragment, useState, type KeyboardEvent } from 'react'
 import { Link, Navigate, useNavigate, useParams } from 'react-router'
 import { ApiError, errorMessage } from '../api/client'
+import ErrorAlert from '../ui/ErrorAlert'
 import Icon from '../ui/Icon'
 import Markdown from '../ui/Markdown'
+import ReplyForm from '../ui/ReplyForm'
+import RetryActions from '../ui/RetryActions'
+import StatusBadge from '../ui/StatusBadge'
+import SystemNote from '../ui/SystemNote'
+import YourAnswer from '../ui/YourAnswer'
 import { POLL_MS, useAbandon, useAnswer, useDevelopment, useRetry, useStartDevelopment } from './queries'
 import { ActivityGroup, ActivityList, ActivityNote, ActivityToggle } from './Activity'
 import { useDevelopmentEvents, useSteps, type AgentEvent, type Step } from './events'
-import StatusBadge from './StatusBadge'
 import StatusMap from './StatusMap'
-import { actionsOf, isOpen, outcomeLabel, statusLabel, type Action, type Development } from './status'
+import { actionsOf, badgeOf, isOpen, outcomeLabel, statusLabel, type Action, type Development } from './status'
 import './tasks.css'
 
 type Hint = (action: Action | null) => void
@@ -86,7 +91,7 @@ function Detail({ development }: { development: Development }) {
     <>
       <header className="detail-head">
         <h1 className="detail-key">{development.task_key}</h1>
-        <StatusBadge development={development} />
+        <StatusBadge {...badgeOf(development)} live />
       </header>
       {!development.mine && isOpen(development) && (
         <p className="notice">
@@ -380,41 +385,6 @@ function Summary({ text, events, note }: { text: string; events: AgentEvent[]; n
   )
 }
 
-function YourAnswer({ text }: { text: string }) {
-  return (
-    <article className="message">
-      <span className="avatar avatar--you" aria-hidden="true">
-        Tú
-      </span>
-      <div className="message__main">
-        <p className="message__who">
-          <strong>Tú</strong>
-          <span>Respuesta</span>
-        </p>
-        <p className="message__answer">{text}</p>
-      </div>
-    </article>
-  )
-}
-
-function SystemNote({ live = false, children }: { live?: boolean; children: ReactNode }) {
-  return (
-    <p className="system-note" role={live ? 'status' : undefined}>
-      {live && <span className="live__dot" aria-hidden="true" />}
-      <span>{children}</span>
-    </p>
-  )
-}
-
-function hintProps(onHint: Hint, action: Action) {
-  return {
-    onMouseEnter: () => onHint(action),
-    onMouseLeave: () => onHint(null),
-    onFocus: () => onHint(action),
-    onBlur: () => onHint(null),
-  }
-}
-
 function AnswerForm({
   development,
   onHint,
@@ -424,97 +394,20 @@ function AnswerForm({
   onHint: Hint
   onAnswered: (answer: string) => void
 }) {
-  const [answer, setAnswer] = useState('')
-  const [missing, setMissing] = useState(false)
-  const [confirming, setConfirming] = useState(false)
-  const input = useRef<HTMLTextAreaElement>(null)
   const send = useAnswer(development.task_key)
   const abandon = useAbandon(development.task_key)
-  const busy = send.isPending || abandon.isPending
-  const failed = send.error ?? abandon.error
-
-  function submit(event?: SubmitEvent<HTMLFormElement>) {
-    event?.preventDefault()
-    if (busy) {
-      return
-    }
-    if (!answer.trim()) {
-      setMissing(true)
-      input.current?.focus()
-      return
-    }
-    const text = answer.trim()
-    send.mutate(text, { onSuccess: () => onAnswered(text) })
-  }
-
-  function sendWithKeys(event: KeyboardEvent<HTMLTextAreaElement>) {
-    if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
-      event.preventDefault()
-      submit()
-    }
-  }
-
   return (
-    <form className="reply" onSubmit={submit}>
-      <span className="avatar avatar--you" aria-hidden="true">
-        Tú
-      </span>
-      <div className="reply__box">
-        <label className="visually-hidden" htmlFor="answer">
-          Tu respuesta
-        </label>
-        <textarea
-          ref={input}
-          id="answer"
-          className="reply__input"
-          value={answer}
-          onChange={(event) => {
-            setAnswer(event.target.value)
-            setMissing(false)
-          }}
-          onKeyDown={sendWithKeys}
-          placeholder="Escribe tu respuesta al Developer"
-          rows={3}
-          disabled={busy}
-          aria-invalid={missing || undefined}
-          aria-describedby={missing ? 'answer-missing' : undefined}
-        />
-        {missing && (
-          <p className="reply__missing" id="answer-missing">
-            Escribe una respuesta antes de enviarla.
-          </p>
-        )}
-        {failed && <ErrorAlert>{errorMessage(failed)}</ErrorAlert>}
-        {confirming ? (
-          <ConfirmAbandon
-            taskKey={development.task_key}
-            pending={abandon.isPending}
-            onCancel={() => {
-              setConfirming(false)
-              onHint(null)
-            }}
-            onConfirm={() => abandon.mutate()}
-            hint={hintProps(onHint, 'abandon')}
-          />
-        ) : (
-          <div className="foot">
-            <button
-              type="button"
-              className="button button--quiet-danger"
-              disabled={busy}
-              onClick={() => setConfirming(true)}
-              {...hintProps(onHint, 'abandon')}
-            >
-              Abandonar
-            </button>
-            <span className="foot__hint">Ctrl + Enter para enviar</span>
-            <button className="button foot__primary" disabled={busy} {...hintProps(onHint, 'answer')}>
-              {send.isPending ? 'Enviando…' : 'Responder'}
-            </button>
-          </div>
-        )}
-      </div>
-    </form>
+    <ReplyForm
+      placeholder="Escribe tu respuesta al Developer"
+      submitLabel="Responder"
+      sending={send.isPending}
+      abandoning={abandon.isPending}
+      error={send.error ?? abandon.error}
+      abandonQuestion={abandonQuestion(development.task_key)}
+      onSend={(text) => send.mutate(text, { onSuccess: () => onAnswered(text) })}
+      onAbandon={() => abandon.mutate()}
+      onHint={(action) => onHint(action === 'approve' ? 'answer' : action)}
+    />
   )
 }
 
@@ -527,78 +420,23 @@ function StoppedActions({
   onHint: Hint
   onRetried: () => void
 }) {
-  const [confirming, setConfirming] = useState(false)
   const retry = useRetry(development.task_key)
   const abandon = useAbandon(development.task_key)
-  const busy = retry.isPending || abandon.isPending
-  const failed = retry.error ?? abandon.error
-
   return (
-    <div className="actions-box">
-      {failed && <ErrorAlert>{errorMessage(failed)}</ErrorAlert>}
-      {confirming ? (
-        <ConfirmAbandon
-          taskKey={development.task_key}
-          pending={abandon.isPending}
-          onCancel={() => {
-            setConfirming(false)
-            onHint(null)
-          }}
-          onConfirm={() => abandon.mutate()}
-          hint={hintProps(onHint, 'abandon')}
-        />
-      ) : (
-        <div className="foot">
-          <button
-            type="button"
-            className="button button--quiet-danger"
-            disabled={busy}
-            onClick={() => setConfirming(true)}
-            {...hintProps(onHint, 'abandon')}
-          >
-            Abandonar
-          </button>
-          <button
-            type="button"
-            className="button foot__primary"
-            disabled={busy}
-            onClick={() => retry.mutate(undefined, { onSuccess: onRetried })}
-            {...hintProps(onHint, 'retry')}
-          >
-            {retry.isPending ? 'Reintentando…' : 'Reintentar'}
-          </button>
-        </div>
-      )}
-    </div>
+    <RetryActions
+      retrying={retry.isPending}
+      abandoning={abandon.isPending}
+      error={retry.error ?? abandon.error}
+      abandonQuestion={abandonQuestion(development.task_key)}
+      onRetry={() => retry.mutate(undefined, { onSuccess: onRetried })}
+      onAbandon={() => abandon.mutate()}
+      onHint={onHint}
+    />
   )
 }
 
-function ConfirmAbandon({
-  taskKey,
-  pending,
-  onCancel,
-  onConfirm,
-  hint,
-}: {
-  taskKey: string
-  pending: boolean
-  onCancel: () => void
-  onConfirm: () => void
-  hint: ReturnType<typeof hintProps>
-}) {
-  return (
-    <div className="foot foot--confirm" role="group" aria-label="Confirmar abandono">
-      <p className="foot__question">
-        ¿Abandonar el desarrollo de {taskKey}? Se cierra sin terminar; después puedes iniciar otro.
-      </p>
-      <button type="button" className="button button--secondary" onClick={onCancel} disabled={pending} autoFocus>
-        Cancelar
-      </button>
-      <button type="button" className="button button--danger" onClick={onConfirm} disabled={pending} {...hint}>
-        {pending ? 'Abandonando…' : 'Sí, abandonar'}
-      </button>
-    </div>
-  )
+function abandonQuestion(taskKey: string) {
+  return `¿Abandonar el desarrollo de ${taskKey}? Se cierra sin terminar; después puedes iniciar otro.`
 }
 
 function Details({ development }: { development: Development }) {
@@ -631,15 +469,6 @@ function Details({ development }: { development: Development }) {
         </p>
       )}
     </aside>
-  )
-}
-
-function ErrorAlert({ children }: { children: ReactNode }) {
-  return (
-    <div className="alert" role="alert">
-      <Icon name="alert" />
-      <p className="alert__text">{children}</p>
-    </div>
   )
 }
 
