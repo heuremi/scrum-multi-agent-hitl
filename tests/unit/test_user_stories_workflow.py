@@ -5,9 +5,9 @@ from agent_flow.application.ports import StoriesReviewed, WaitingForAnswer
 from agent_flow.application.use_cases.user_stories import UserStories
 from agent_flow.domain.backlog import Backlog
 from agent_flow.domain.story import APPROVED, REJECTED, new_story, reopen
-from agent_flow.infrastructure.backlog_repository.memory import MemoryBacklogRepository
 from agent_flow.infrastructure.orchestration.langgraph.user_stories_workflow import LangGraphStoryWorkflow
 from agent_flow.infrastructure.orchestration.langgraph.workflows.user_stories import build_user_stories_graph
+from agent_flow.infrastructure.repository.memory.backlog import MemoryBacklogRepository
 from tests.fakes import FakeProductOwner
 
 DRAFT = {

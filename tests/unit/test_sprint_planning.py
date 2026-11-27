@@ -8,7 +8,7 @@ from agent_flow.domain.development import Status
 from agent_flow.domain.outcomes import COMPLETED, PLANNING_LIMIT_REACHED
 from agent_flow.domain.planning import NotOwner, WrongStatus
 from agent_flow.domain.sprint import EmptyBacklog, NoPlanning, PlanningInProgress
-from agent_flow.infrastructure.sprint_repository.memory import MemorySprintRepository
+from agent_flow.infrastructure.repository.memory.sprint import MemorySprintRepository
 from tests.fakes import FakePlanningWorkflow, FakeProductBacklog, finished, waiting
 
 MACHINE = "this-machine"

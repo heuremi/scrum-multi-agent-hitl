@@ -1,12 +1,11 @@
 from dataclasses import asdict
 
-import psycopg
-from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 
 from agent_flow.application.ports import BacklogRepository
 from agent_flow.domain.backlog import Backlog
 from agent_flow.domain.story_run import Flow, RunStatus, StoryRun
+from agent_flow.infrastructure.repository.postgres.database import connect, create_schema
 
 SCHEMA = (
     """
@@ -45,21 +44,16 @@ class PostgresBacklogRepository(BacklogRepository):
 
     def setup(self):
         """Create the table, or add the columns it is missing."""
-        with self._connect() as connection:
-            for statement in SCHEMA:
-                connection.execute(statement)
+        create_schema(self.uri, SCHEMA)
 
     def get(self):
-        with self._connect() as connection:
+        with connect(self.uri) as connection:
             row = connection.execute(SELECT).fetchone()
         return to_backlog(row) if row else None
 
     def save(self, backlog):
-        with self._connect() as connection:
+        with connect(self.uri) as connection:
             connection.execute(UPSERT, as_row(backlog))
-
-    def _connect(self):
-        return psycopg.connect(self.uri, row_factory=dict_row)
 
 
 def as_row(backlog: Backlog) -> dict:

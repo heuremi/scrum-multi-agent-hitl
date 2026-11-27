@@ -1,11 +1,10 @@
-import psycopg
 from psycopg.errors import UniqueViolation
-from psycopg.rows import dict_row
 
 from agent_flow.application.ports import SprintRepository
 from agent_flow.domain.development import Status
 from agent_flow.domain.planning import Planning
 from agent_flow.domain.sprint import PlanningInProgress, Sprint, SprintAlreadyPlanned
+from agent_flow.infrastructure.repository.postgres.database import connect, create_schema
 
 ONE_PLANNING_PER_SPRINT = "one_planning_per_sprint"
 
@@ -83,22 +82,20 @@ class PostgresSprintRepository(SprintRepository):
 
     def setup(self):
         """Create the tables and the index if they do not exist."""
-        with self._connect() as connection:
-            for statement in SCHEMA:
-                connection.execute(statement)
+        create_schema(self.uri, SCHEMA)
 
     def current(self):
-        with self._connect() as connection:
+        with connect(self.uri) as connection:
             row = connection.execute("SELECT max(number) AS number FROM sprints").fetchone()
             return None if row["number"] is None else self._load(connection, row["number"])
 
     def get(self, number):
-        with self._connect() as connection:
+        with connect(self.uri) as connection:
             return self._load(connection, number)
 
     def save(self, sprint):
         try:
-            with self._connect() as connection:
+            with connect(self.uri) as connection:
                 connection.execute(UPSERT_SPRINT, {"number": sprint.number, "tracker_id": sprint.tracker_id})
                 for row in task_rows(sprint):
                     connection.execute(INSERT_TASK, row)
@@ -110,7 +107,7 @@ class PostgresSprintRepository(SprintRepository):
             raise self._conflict(sprint.number) from error
 
     def open_planning_on(self, machine):
-        with self._connect() as connection:
+        with connect(self.uri) as connection:
             row = connection.execute(
                 f"SELECT {PLANNING_COLUMNS} FROM plannings WHERE machine = %s AND status IN ('running', 'waiting', 'stopped')",
                 (machine,),
@@ -135,14 +132,11 @@ class PostgresSprintRepository(SprintRepository):
 
     def _conflict(self, number):
         """The domain error for the planning that got to the sprint first."""
-        with self._connect() as connection:
+        with connect(self.uri) as connection:
             completed = connection.execute(
                 "SELECT 1 FROM plannings WHERE sprint_number = %s AND outcome = 'completed'", (number,)
             ).fetchone()
         return SprintAlreadyPlanned(number) if completed else PlanningInProgress(number)
-
-    def _connect(self):
-        return psycopg.connect(self.uri, row_factory=dict_row)
 
 
 def task_rows(sprint: Sprint) -> list[dict]:

@@ -2,7 +2,7 @@ import pytest
 
 from agent_flow.domain.outcomes import COMPLETED
 from agent_flow.domain.sprint import PlanningInProgress, Sprint, SprintAlreadyPlanned
-from agent_flow.infrastructure.sprint_repository.memory import MemorySprintRepository
+from agent_flow.infrastructure.repository.memory.sprint import MemorySprintRepository
 
 
 def sprint_with_planning(number=1, planning_id="p1", machine="m1"):

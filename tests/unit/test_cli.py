@@ -4,8 +4,8 @@ from agent_flow.application.use_cases.task_development import TaskDevelopment
 from agent_flow.domain.development import Development, Status
 from agent_flow.domain.outcomes import COMPLETED
 from agent_flow.domain.task import Task
-from agent_flow.infrastructure.development_history.memory import MemoryDevelopmentHistory
-from agent_flow.infrastructure.task_repository.memory import MemoryTaskRepository
+from agent_flow.infrastructure.repository.memory.development_history import MemoryDevelopmentHistory
+from agent_flow.infrastructure.repository.memory.task import MemoryTaskRepository
 from agent_flow.interfaces.cli import development as cli
 from tests.fakes import FakeDevelopmentWorkflow, finished, waiting
 

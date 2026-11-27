@@ -21,13 +21,13 @@ from agent_flow.domain.backlog import Backlog, BacklogExists, NoBacklog, NoRun, 
 from agent_flow.domain.story import format_story
 from agent_flow.domain.story_run import NotRunOwner, RunStatus, StoriesAlreadySaved, StoryRun, WrongRunStatus
 from agent_flow.infrastructure.agents.product_owner.langchain.product_owner import LangChainProductOwner
-from agent_flow.infrastructure.backlog_repository.memory import MemoryBacklogRepository
-from agent_flow.infrastructure.backlog_repository.postgres import PostgresBacklogRepository
 from agent_flow.infrastructure.chat_model.openrouter import build_openrouter_model
 from agent_flow.infrastructure.orchestration.langgraph.checkpointer import open_checkpointer
 from agent_flow.infrastructure.orchestration.langgraph.user_stories_workflow import LangGraphStoryWorkflow
 from agent_flow.infrastructure.orchestration.langgraph.workflows.user_stories import build_user_stories_graph
 from agent_flow.infrastructure.platform.machine_id import machine_id
+from agent_flow.infrastructure.repository.memory.backlog import MemoryBacklogRepository
+from agent_flow.infrastructure.repository.postgres.backlog import PostgresBacklogRepository
 from agent_flow.infrastructure.story_tracker.jira_mcp import JiraMcpClient
 
 

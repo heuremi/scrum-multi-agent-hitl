@@ -4,13 +4,13 @@ from agent_flow.application.use_cases.user_stories import UserStories
 from agent_flow.domain.backlog import Backlog
 from agent_flow.domain.story import new_story
 from agent_flow.domain.story_run import Flow, RunStatus, StoryRun
-from agent_flow.infrastructure.backlog_repository.memory import MemoryBacklogRepository
 from agent_flow.infrastructure.orchestration.langgraph.workflows.user_stories.__main__ import (
     converse,
     parse_args,
     report,
     start,
 )
+from agent_flow.infrastructure.repository.memory.backlog import MemoryBacklogRepository
 from tests.fakes import FakeStoryWorkflow, reviewed, waiting
 
 DRAFT = {

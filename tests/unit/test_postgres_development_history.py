@@ -1,5 +1,5 @@
 from agent_flow.domain.development import DevelopmentEvent, EventKind
-from agent_flow.infrastructure.development_history.postgres import as_row
+from agent_flow.infrastructure.repository.postgres.development_history import as_row
 
 
 def test_a_row_drops_the_nul_characters_that_postgres_text_cannot_hold():
