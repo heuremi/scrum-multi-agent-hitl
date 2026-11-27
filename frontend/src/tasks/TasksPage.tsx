@@ -3,8 +3,8 @@ import { Link, useNavigate } from 'react-router'
 import { errorMessage } from '../api/client'
 import Icon from '../ui/Icon'
 import { useStartDevelopment, useTasks } from './queries'
-import StatusBadge from './StatusBadge'
-import { isOpen, isRunning, type Task } from './status'
+import StatusBadge from '../ui/StatusBadge'
+import { badgeOf, isOpen, isRunning, type Task } from './status'
 import './tasks.css'
 
 export default function TasksPage() {
@@ -104,7 +104,7 @@ function OwnDevelopment({ tasks }: { tasks: Task[] }) {
   return (
     <section className={`own own--${status}`} aria-label="Tu desarrollo abierto">
       <span className="own__key">{own.key}</span>
-      <StatusBadge development={own.development} />
+      <StatusBadge {...badgeOf(own.development)} />
       <p className="own__text">{OWN[status].text}</p>
       <Link className="own__link" to={`/tasks/${own.key}`}>
         {OWN[status].link}
@@ -161,7 +161,7 @@ function TaskTable({ tasks }: { tasks: Task[] }) {
                   </Link>
                 </td>
                 <td className="cell-status">
-                  <StatusBadge development={development} />
+                  <StatusBadge {...badgeOf(development)} />
                 </td>
                 <td className="cell-machine">
                   {development.mine ? (

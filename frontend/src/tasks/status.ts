@@ -1,9 +1,10 @@
 import type { components } from '../api/schema'
+import type { Tone } from '../ui/StatusBadge'
 
 export type Development = components['schemas']['DevelopmentResponse']
 export type Task = components['schemas']['TaskResponse']
 export type Action = 'answer' | 'retry' | 'abandon'
-export type Tone = 'running' | 'waiting' | 'stopped' | 'completed' | 'failed' | 'abandoned'
+export type { Tone }
 
 const OUTCOMES: Record<string, string> = {
   completed: 'Completado',
@@ -57,4 +58,12 @@ export function actionsOf(development: Development): Action[] {
     return ['retry', 'abandon']
   }
   return []
+}
+
+export function badgeOf(development: Development) {
+  return {
+    tone: toneOf(development),
+    label: statusLabel(development),
+    note: development.status === 'finished' ? outcomeLabel(development.outcome) : null,
+  }
 }
