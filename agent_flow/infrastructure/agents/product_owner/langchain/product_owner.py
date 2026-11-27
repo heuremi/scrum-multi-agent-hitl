@@ -42,7 +42,7 @@ TASKS = {
     "propose_candidates": (prompts.PROPOSE_CANDIDATES_SYSTEM, [], CandidatesAnswer),
 }
 
-MAX_MODEL_CALLS = 10
+MAX_MODEL_CALLS = 20
 PUBLISH_MAX_MODEL_CALLS = 40 
 
 

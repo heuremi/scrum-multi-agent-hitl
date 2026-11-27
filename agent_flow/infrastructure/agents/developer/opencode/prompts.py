@@ -1,4 +1,4 @@
-from agent_flow.domain.sprint_plan import format_backlog_item, format_points, task_description
+from agent_flow.domain.sprint_plan import MAX_TASK_HOURS, format_backlog_item, format_points, task_description
 
 SCOPE_REMINDER = "If the reply adds to or contradicts the Jira issue's acceptance criteria, do not apply that part and say why, as your instructions say."
 
@@ -7,6 +7,8 @@ TASKS_FORMAT = (
     '```json\n{"tasks": [{"summary": <text>, "description": <text>, "acceptance_criteria": [<text>, ...], "hours": <number>}]}\n```\n'
     "Write one object per task, with your own texts and hours in place of the <...> placeholders."
 )
+# The limit comes from the domain, which also checks it, so the instructions do not repeat the number.
+TASK_HOURS_RULE = f"Each task takes at most {MAX_TASK_HOURS} hours: split bigger ones."
 
 
 def selection_format(keys):
@@ -78,11 +80,11 @@ def break_down_message(story, story_points, feedback=""):
     if feedback != "":
         return (
             feedback + f"\n\nBreak the story {story['key']} into tasks again, as your instructions say. "
-            "End with the full JSON block:\n" + TASKS_FORMAT
+            + TASK_HOURS_RULE + " End with the full JSON block:\n" + TASKS_FORMAT
         )
 
     return (
-        "Break this story of the sprint into tasks, as your instructions say:\n\n"
+        "Break this story of the sprint into tasks, as your instructions say. " + TASK_HOURS_RULE + "\n\n"
         + format_backlog_item({**story, "story_points": story_points})
         + "\n\nEnd with this JSON block:\n" + TASKS_FORMAT
     )

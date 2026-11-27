@@ -24,7 +24,17 @@
       }
     }
   },
-  "instructions": ["{env:AGENT_FLOW_CONFIG_DIR}/instructions.md"],
+  "instructions": [
+    "{env:AGENT_FLOW_CONFIG_DIR}/system_prompts/role.md",
+    "{env:AGENT_FLOW_CONFIG_DIR}/system_prompts/planning.md",
+    "{env:AGENT_FLOW_CONFIG_DIR}/system_prompts/sprint_planning.md",
+    "{env:AGENT_FLOW_CONFIG_DIR}/system_prompts/publish_sprint.md",
+    "{env:AGENT_FLOW_CONFIG_DIR}/system_prompts/implementing.md",
+    "{env:AGENT_FLOW_CONFIG_DIR}/system_prompts/jira.md",
+    "{env:AGENT_FLOW_CONFIG_DIR}/system_prompts/github.md",
+    "{env:AGENT_FLOW_CONFIG_DIR}/system_prompts/prepare_repo.md",
+    "{env:AGENT_FLOW_CONFIG_DIR}/system_prompts/git.md"
+  ],
   "permissions": [
     { "action": "jira_createJiraIssue", "resource": "*", "effect": "deny" },
     { "action": "jira_editJiraIssue", "resource": "*", "effect": "deny" },
