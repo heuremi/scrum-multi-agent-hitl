@@ -1,7 +1,7 @@
 import pytest
 
 from agent_flow.application.use_cases.task_development import TaskDevelopment
-from agent_flow.domain.development import Development, DevelopmentEvent, EventKind, MachineBusy, NotOwner, Status, WrongStatus
+from agent_flow.domain.development import Development, DevelopmentEvent, EventKind, MachineBusy, NotOwner, Stage, Status, WrongStatus
 from agent_flow.domain.outcomes import PLAN_LIMIT_REACHED
 from agent_flow.domain.task import InvalidIssueKeyError, NoDevelopment, TaskAlreadyDone, TaskInProgress
 from agent_flow.infrastructure.repository.memory.development_history import MemoryDevelopmentHistory
@@ -15,8 +15,8 @@ def run_now(job):
     job()
 
 
-def build(*results, tasks=None, machine=MACHINE):
-    workflow = FakeDevelopmentWorkflow(results, records=[{"kind": "agent_run"}])
+def build(*results, tasks=None, machine=MACHINE, stages=()):
+    workflow = FakeDevelopmentWorkflow(results, records=[{"kind": "agent_run"}], stages=stages)
     return TaskDevelopment(tasks or MemoryTaskRepository(), workflow, MemoryDevelopmentHistory(), machine, run_now), workflow
 
 
@@ -82,6 +82,25 @@ def test_the_history_marks_the_retried_step():
     service.retry("SCRUM-1")
 
     assert [event.kind for event in service.events("SCRUM-1")] == [EventKind.RETRY, EventKind.QUESTION]
+
+
+def test_the_development_keeps_the_stage_the_workflow_reports():
+    service, _ = build(waiting("Is the branch OK?"), waiting("Is the plan OK?"), stages=[Stage.PREPARE_REPO, Stage.PLAN])
+
+    service.start("SCRUM-1")
+    assert service.current("SCRUM-1").stage == Stage.PREPARE_REPO
+    service.answer("SCRUM-1", "yes")
+    assert service.current("SCRUM-1").stage == Stage.PLAN
+
+
+def test_a_step_that_fails_keeps_the_stage_where_it_was_cut():
+    service, _ = build(RuntimeError("OpenCode crashed"), stages=[Stage.CODE])
+
+    service.start("SCRUM-1")
+
+    current = service.current("SCRUM-1")
+    assert current.status == Status.STOPPED
+    assert current.stage == Stage.CODE
 
 
 class BrokenHistory(MemoryDevelopmentHistory):

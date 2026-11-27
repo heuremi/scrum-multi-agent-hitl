@@ -188,30 +188,36 @@ class FakeWorkdir(Workdir):
 
 
 class FakeDevelopmentWorkflow(DevelopmentWorkflow):
-    """Returns the scripted step results in order; a scripted exception is raised instead."""
+    """Returns the scripted step results in order; a scripted exception is raised instead.
 
-    def __init__(self, results=(), records=()):
+    Each step first reports the next scripted stage, if there is one.
+    """
+
+    def __init__(self, results=(), records=(), stages=()):
         self.results = list(results)
         self.recorded = list(records)
+        self.stages = list(stages)
         self.calls = []
 
-    def _next(self):
+    def _next(self, on_stage):
+        if self.stages:
+            on_stage(self.stages.pop(0))
         result = self.results.pop(0)
         if isinstance(result, Exception):
             raise result
         return result
 
-    def start(self, development_id, task_key):
+    def start(self, development_id, task_key, on_stage):
         self.calls.append(("start", development_id, task_key))
-        return self._next()
+        return self._next(on_stage)
 
-    def answer(self, development_id, answer):
+    def answer(self, development_id, answer, on_stage):
         self.calls.append(("answer", development_id, answer))
-        return self._next()
+        return self._next(on_stage)
 
-    def retry(self, development_id):
+    def retry(self, development_id, on_stage):
         self.calls.append(("retry", development_id))
-        return self._next()
+        return self._next(on_stage)
 
     def records(self, development_id):
         self.calls.append(("records", development_id))

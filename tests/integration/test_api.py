@@ -4,6 +4,7 @@ from fastapi.testclient import TestClient
 from agent_flow.application.use_cases.sprint_planning import SprintPlanning
 from agent_flow.application.use_cases.task_development import TaskDevelopment
 from agent_flow.application.use_cases.user_stories import UserStories
+from agent_flow.domain.development import Stage
 from agent_flow.infrastructure.repository.memory.backlog import MemoryBacklogRepository
 from agent_flow.infrastructure.repository.memory.development_history import MemoryDevelopmentHistory
 from agent_flow.infrastructure.repository.memory.sprint import MemorySprintRepository
@@ -26,8 +27,8 @@ def run_now(job):
     job()
 
 
-def build_client(*results, tasks=None):
-    workflow = FakeDevelopmentWorkflow(results, records=[{"kind": "agent_run"}])
+def build_client(*results, tasks=None, stages=()):
+    workflow = FakeDevelopmentWorkflow(results, records=[{"kind": "agent_run"}], stages=stages)
     service = TaskDevelopment(tasks or MemoryTaskRepository(), workflow, MemoryDevelopmentHistory(), MACHINE, run_now)
     user_stories = UserStories(MemoryBacklogRepository(), FakeStoryWorkflow(), MACHINE, run_now)
     sprint_planning = SprintPlanning(MemorySprintRepository(), FakeProductBacklog(), FakePlanningWorkflow(), MACHINE, run_now)
@@ -35,7 +36,7 @@ def build_client(*results, tasks=None):
 
 
 def test_start_answers_202_and_the_step_runs_in_the_background():
-    client = build_client(waiting("Is the branch OK?"))
+    client = build_client(waiting("Is the branch OK?"), stages=[Stage.PREPARE_REPO])
 
     response = client.post(DEVELOPMENT)
 
@@ -44,6 +45,7 @@ def test_start_answers_202_and_the_step_runs_in_the_background():
     assert response.json()["mine"] is True
     current = client.get(DEVELOPMENT).json()
     assert current["status"] == "waiting"
+    assert current["stage"] == "prepare_repo"
     assert current["question"] == "Is the branch OK?"
 
 

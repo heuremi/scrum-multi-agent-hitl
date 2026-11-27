@@ -201,12 +201,14 @@ Cada vez que se desarrolla una tarea de Jira se crea un *desarrollo*: corre el g
 | --- | --- |
 | `GET /api/tasks` | Tareas con su desarrollo actual |
 | `POST /api/tasks/{key}/development` | Inicia un desarrollo (202) |
-| `GET /api/tasks/{key}/development` | Estado, pregunta pendiente y resultado |
+| `GET /api/tasks/{key}/development` | Estado, etapa, pregunta pendiente y resultado |
 | `POST /api/tasks/{key}/development/answer` | Responde la pregunta: `{"answer": "..."}` (202) |
 | `POST /api/tasks/{key}/development/retry` | Repite el paso que se cortó (202) |
 | `POST /api/tasks/{key}/development/abandon` | Cierra el desarrollo sin terminarlo |
 | `GET /api/tasks/{key}/development/records` | Registros de un desarrollo terminado |
 | `GET /api/tasks/{key}/development/events` | Historial del desarrollo, en vivo (SSE) |
+
+`stage` dice en qué parte del flujo va el desarrollo: `prepare_repo` (preparar el repositorio y la rama, con sus preguntas), `plan` (el plan y su revisión) o `code` (el código, su revisión y el commit). Cambia apenas empieza cada parte, también mientras el Developer trabaja; si el desarrollo se corta, termina o se abandona, queda la etapa donde pasó. Vale `null` solo antes de que empiece el primer paso.
 
 `/events` es un stream SSE (`text/event-stream`): envía el historial del desarrollo hasta ahora y después los eventos nuevos mientras el paso está `running`; cuando el paso termina envía `event: end` con el estado y cierra. Cada evento trae `{"kind": "...", "title": "...", "detail": "..."}` y su posición como `id`; al reconectarse, el navegador manda `Last-Event-ID` y el stream sigue desde ahí. Los tipos (`kind`), en el orden en que pasan:
 

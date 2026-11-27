@@ -1,7 +1,7 @@
 from psycopg.errors import UniqueViolation
 
 from agent_flow.application.ports import TaskRepository
-from agent_flow.domain.development import Development, MachineBusy, Status
+from agent_flow.domain.development import Development, MachineBusy, Stage, Status
 from agent_flow.domain.task import Task, TaskInProgress
 from agent_flow.infrastructure.repository.postgres.database import connect, create_schema
 
@@ -16,6 +16,7 @@ SCHEMA = (
         task_key    text NOT NULL,
         machine     text NOT NULL,
         status      text NOT NULL,
+        stage       text,
         question    text,
         outcome     text,
         summary     text,
@@ -23,6 +24,7 @@ SCHEMA = (
         updated_at  timestamptz NOT NULL DEFAULT now()
     )
     """,
+    "ALTER TABLE developments ADD COLUMN IF NOT EXISTS stage text",
     f"""
     CREATE UNIQUE INDEX IF NOT EXISTS {ONE_DEVELOPMENT_PER_TASK} ON developments (task_key)
         WHERE status IN ('running', 'waiting', 'stopped') OR outcome = 'completed'
@@ -33,19 +35,20 @@ SCHEMA = (
     """,
 )
 
-COLUMNS = "id, task_key, machine, status, question, outcome, summary"
+COLUMNS = "id, task_key, machine, status, stage, question, outcome, summary"
 
 UPSERT = f"""
     INSERT INTO developments ({COLUMNS})
-    VALUES (%(id)s, %(task_key)s, %(machine)s, %(status)s, %(question)s, %(outcome)s, %(summary)s)
+    VALUES (%(id)s, %(task_key)s, %(machine)s, %(status)s, %(stage)s, %(question)s, %(outcome)s, %(summary)s)
     ON CONFLICT (id) DO UPDATE
         SET status = EXCLUDED.status,
+            stage = EXCLUDED.stage,
             question = EXCLUDED.question,
             outcome = EXCLUDED.outcome,
             summary = EXCLUDED.summary,
             updated_at = now()
-        WHERE (developments.status, developments.question, developments.outcome, developments.summary)
-            IS DISTINCT FROM (EXCLUDED.status, EXCLUDED.question, EXCLUDED.outcome, EXCLUDED.summary)
+        WHERE (developments.status, developments.stage, developments.question, developments.outcome, developments.summary)
+            IS DISTINCT FROM (EXCLUDED.status, EXCLUDED.stage, EXCLUDED.question, EXCLUDED.outcome, EXCLUDED.summary)
 """
 
 
@@ -102,6 +105,7 @@ def as_row(development: Development) -> dict:
         "task_key": development.task_key,
         "machine": development.machine,
         "status": development.status.value,
+        "stage": development.stage.value if development.stage else None,
         "question": development.question,
         "outcome": development.outcome,
         "summary": development.summary,
@@ -114,6 +118,7 @@ def to_development(row: dict) -> Development:
         task_key=row["task_key"],
         machine=row["machine"],
         status=Status(row["status"]),
+        stage=Stage(row["stage"]) if row["stage"] else None,
         question=row["question"],
         outcome=row["outcome"],
         summary=row["summary"],
