@@ -1,4 +1,4 @@
-from agent_flow.domain.agent_run import AgentEvent
+from agent_flow.domain.development import DevelopmentEvent, EventKind
 
 MAX_TITLE = 120
 MAX_DETAIL = 2000
@@ -6,29 +6,29 @@ MAX_DETAIL = 2000
 MAIN_INPUTS = ("command", "filePath", "path", "pattern", "url", "query", "description")
 
 
-def to_agent_event(event: dict) -> AgentEvent | None:
+def to_development_event(event: dict) -> DevelopmentEvent | None:
     """The event to show for one line of `opencode run --format json`; None for the ones not shown."""
     part = event.get("part") or {}
     match event.get("type"):
         case "text":
             text = (part.get("text") or "").strip()
-            return AgentEvent("text", first_line(text), detail(text)) if text else None
+            return DevelopmentEvent(EventKind.TEXT, first_line(text), detail(text)) if text else None
         case "tool_use":
             return tool_event(part)
         case "error":
             message = error_message(event.get("error"))
-            return AgentEvent("error", first_line(message), detail(message))
+            return DevelopmentEvent(EventKind.ERROR, first_line(message), detail(message))
     return None
 
 
-def tool_event(part: dict) -> AgentEvent:
+def tool_event(part: dict) -> DevelopmentEvent:
     state = part.get("state") or {}
     name = part.get("tool") or "tool"
     target = main_input(state.get("input") or {})
     title = f"{name}: {target}" if target else name
     if state.get("status") == "error":
-        return AgentEvent("tool", first_line(f"{title} (failed)"), detail(str(state.get("error") or "")))
-    return AgentEvent("tool", first_line(title), detail(str(state.get("output") or "")))
+        return DevelopmentEvent(EventKind.TOOL, first_line(f"{title} (failed)"), detail(str(state.get("error") or "")))
+    return DevelopmentEvent(EventKind.TOOL, first_line(title), detail(str(state.get("output") or "")))
 
 
 def main_input(tool_input: dict) -> str:

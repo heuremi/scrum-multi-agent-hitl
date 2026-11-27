@@ -3,9 +3,9 @@ from dataclasses import dataclass, field
 from datetime import date
 from typing import Protocol
 
-from agent_flow.domain.agent_run import AgentEvent, AgentResult
+from agent_flow.domain.agent_run import AgentResult
 from agent_flow.domain.backlog import Backlog
-from agent_flow.domain.development import Development
+from agent_flow.domain.development import Development, DevelopmentEvent
 from agent_flow.domain.planning import Planning
 from agent_flow.domain.records import Record
 from agent_flow.domain.sprint import Sprint
@@ -167,16 +167,19 @@ class TaskRepository(Protocol):
     def open_development_on(self, machine: str) -> Development | None: ...
 
 
-class AgentEventLog(Protocol):
-    """What the developer agent did in a development, as it happens."""
+class DevelopmentHistory(Protocol):
+    """What happened in each development, in order: the developer agent's work and its talk with the human."""
 
     @abstractmethod
     def follow(self, development_id: str) -> None:
-        """The next events belong to this development."""
+        """The developer agent's next events belong to this development."""
         ...
 
     @abstractmethod
-    def events(self, development_id: str, start: int = 0) -> list[AgentEvent]:
+    def add(self, development_id: str, event: DevelopmentEvent) -> None: ...
+
+    @abstractmethod
+    def events(self, development_id: str, start: int = 0) -> list[DevelopmentEvent]:
         """The events of the development from position start on."""
         ...
 

@@ -1,12 +1,16 @@
 import base64
+import logging
 from pathlib import Path
 
 from agent_flow.application.ports import Developer
 from agent_flow.domain.agent_run import AgentResult
+from agent_flow.domain.development import DevelopmentEvent, EventKind
 from agent_flow.infrastructure.agents.developer.opencode import prompts
-from agent_flow.infrastructure.agents.developer.opencode.events import to_agent_event
+from agent_flow.infrastructure.agents.developer.opencode.events import to_development_event
 from agent_flow.infrastructure.agents.developer.opencode.runner import OpenCodeRunner
 from agent_flow.infrastructure.platform.git import is_git_root
+
+logger = logging.getLogger(__name__)
 
 CONFIG = Path(__file__).parent / "opencode.json"
 PREPARE_REPO_TIMEOUT = 300
@@ -36,7 +40,7 @@ class OpenCodeDeveloper(Developer):
         on_event=None,
     ):
         env = jira_mcp_env(jira_email, jira_api_token)
-        self.on_event = on_event  # receives an AgentEvent for each thing OpenCode does
+        self.on_event = on_event  # receives a DevelopmentEvent when a step starts and for each thing OpenCode does
         publish = self._publish if on_event else None
         self.runner = OpenCodeRunner(model=model, workdir=workdir, config=CONFIG, extra_env=env, on_event=publish)
         # The planning's working directory may be empty, without the project's AGENTS.md, so the site comes from here.
@@ -44,18 +48,22 @@ class OpenCodeDeveloper(Developer):
         self.jira_project_key = jira_project_key
 
     def prepare_repo(self, task, feedback="", session=None):
+        self._started("prepare_repo")
         message = prompts.prepare_repo_message(task, feedback, first_turn=session is None)
         return self.runner.run("repo", message, PREPARE_REPO_TIMEOUT, session)
 
     def plan(self, task, feedback="", session=None):
+        self._started("plan")
         message = prompts.plan_message(task, feedback)
         return self.runner.run("plan", message, PLAN_TIMEOUT, session)
 
     def code(self, task, feedback="", session=None):
+        self._started("code")
         message = prompts.code_message(feedback)
         return self.runner.run("build", message, CODE_TIMEOUT, session)
 
     def commit(self, session=None):
+        self._started("commit")
         if not is_git_root(self.runner.workdir):
             output = f"{self.runner.workdir} is not the root of a Git repository. Nothing was committed."
             return AgentResult(success=False, output=output, session=session, model=self.runner.model)
@@ -76,6 +84,14 @@ class OpenCodeDeveloper(Developer):
         )
         return self.runner.run("planning", message, PUBLISH_TIMEOUT, session)
 
+    def _started(self, action):
+        if self.on_event is None:
+            return
+        try:
+            self.on_event(DevelopmentEvent(EventKind.RUN, action))
+        except Exception:  # showing the events must never stop the run
+            logger.exception("Could not publish the start of %s", action)
+
     def _publish(self, event):
-        if agent_event := to_agent_event(event):
-            self.on_event(agent_event)
+        if development_event := to_development_event(event):
+            self.on_event(development_event)

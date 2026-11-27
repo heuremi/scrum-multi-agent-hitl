@@ -6,8 +6,8 @@ from agent_flow.application.use_cases.sprint_planning import SprintPlanning
 from agent_flow.application.use_cases.task_development import TaskDevelopment
 from agent_flow.application.use_cases.user_stories import UserStories
 from agent_flow.domain.outcomes import PLANNING_LIMIT_REACHED
-from agent_flow.infrastructure.agent_event_log.memory import MemoryAgentEventLog
 from agent_flow.infrastructure.backlog_repository.memory import MemoryBacklogRepository
+from agent_flow.infrastructure.development_history.memory import MemoryDevelopmentHistory
 from agent_flow.infrastructure.sprint_repository.memory import MemorySprintRepository
 from agent_flow.infrastructure.task_repository.memory import MemoryTaskRepository
 from agent_flow.interfaces.api.app import create_app
@@ -43,7 +43,7 @@ def build_client(*results, sprints=None, backlog=None, machine=MACHINE, run_in_b
     workflow = FakePlanningWorkflow(results, published=PUBLISHED, records=[{"kind": "agent_proposal"}])
     backlog = FakeProductBacklog(BACKLOG) if backlog is None else backlog
     sprint_planning = SprintPlanning(sprints or MemorySprintRepository(), backlog, workflow, machine, run_in_background)
-    task_development = TaskDevelopment(MemoryTaskRepository(), FakeDevelopmentWorkflow(), MemoryAgentEventLog(), machine, run_now)
+    task_development = TaskDevelopment(MemoryTaskRepository(), FakeDevelopmentWorkflow(), MemoryDevelopmentHistory(), machine, run_now)
     user_stories = UserStories(MemoryBacklogRepository(), FakeStoryWorkflow(), machine, run_now)
     return TestClient(
         create_app(task_development=task_development, user_stories=user_stories, sprint_planning=sprint_planning)

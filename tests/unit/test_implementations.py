@@ -3,6 +3,8 @@ from agent_flow.infrastructure.agents.product_owner.langchain.product_owner impo
 from agent_flow.infrastructure.backlog_repository.memory import MemoryBacklogRepository
 from agent_flow.infrastructure.backlog_repository.postgres import PostgresBacklogRepository
 from agent_flow.infrastructure.chat_model.openrouter import OpenRouterChatModel, build_openrouter_model
+from agent_flow.infrastructure.development_history.memory import MemoryDevelopmentHistory
+from agent_flow.infrastructure.development_history.postgres import PostgresDevelopmentHistory
 from agent_flow.infrastructure.orchestration.langgraph.development_workflow import LangGraphDevelopmentWorkflow
 from agent_flow.infrastructure.orchestration.langgraph.planning_workflow import LangGraphPlanningWorkflow
 from agent_flow.infrastructure.orchestration.langgraph.user_stories_workflow import LangGraphStoryWorkflow
@@ -31,3 +33,5 @@ def test_real_implementations_have_every_port_method():
     PostgresBacklogRepository("postgresql://unused")
     MemorySprintRepository()
     PostgresSprintRepository("postgresql://unused")
+    MemoryDevelopmentHistory()
+    PostgresDevelopmentHistory("postgresql://unused")
