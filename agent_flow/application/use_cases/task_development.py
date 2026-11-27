@@ -10,13 +10,14 @@ from agent_flow.application.ports import (
     TaskRepository,
     WaitingForAnswer,
 )
-from agent_flow.domain.development import Development, DevelopmentEvent, EventKind, MachineBusy, Status, WrongStatus
+from agent_flow.domain.development import Development, DevelopmentEvent, EventKind, MachineBusy, Stage, Status, WrongStatus
 from agent_flow.domain.records import Record
 from agent_flow.domain.task import Task, normalize_issue_key
 
 logger = logging.getLogger(__name__)
 
 Job = Callable[[], None]
+Step = Callable[[Callable[[Stage], None]], StepResult]
 
 
 class TaskDevelopment:
@@ -42,7 +43,7 @@ class TaskDevelopment:
         if busy := self.tasks.open_development_on(self.machine):
             raise MachineBusy(busy.task_key)
         self.tasks.save(task)
-        self._run_step(development, lambda: self.workflow.start(development.id, task.key))
+        self._run_step(development, lambda on_stage: self.workflow.start(development.id, task.key, on_stage))
         return development
 
     def answer(self, key: str, answer: str) -> Development:
@@ -51,7 +52,7 @@ class TaskDevelopment:
         development.answer(self.machine)
         self.tasks.save(task)
         self._record(development.id, DevelopmentEvent(EventKind.ANSWER, "", answer))
-        self._run_step(development, lambda: self.workflow.answer(development.id, answer))
+        self._run_step(development, lambda on_stage: self.workflow.answer(development.id, answer, on_stage))
         return development
 
     def retry(self, key: str) -> Development:
@@ -60,7 +61,7 @@ class TaskDevelopment:
         development.retry(self.machine)
         self.tasks.save(task)
         self._record(development.id, DevelopmentEvent(EventKind.RETRY, ""))
-        self._run_step(development, lambda: self.workflow.retry(development.id))
+        self._run_step(development, lambda on_stage: self.workflow.retry(development.id, on_stage))
         return development
 
     def abandon(self, key: str) -> Development:
@@ -97,13 +98,13 @@ class TaskDevelopment:
     def _task(self, key: str) -> Task:
         return self.tasks.get(normalize_issue_key(key))
 
-    def _run_step(self, development: Development, step: Callable[[], StepResult]) -> None:
+    def _run_step(self, development: Development, step: Step) -> None:
         self.history.follow(development.id)
         self.run_in_background(lambda: self._save_step_result(development.task_key, step))
 
-    def _save_step_result(self, key: str, step: Callable[[], StepResult]) -> None:
+    def _save_step_result(self, key: str, step: Step) -> None:
         try:
-            result = step()
+            result = step(lambda stage: self._enter(key, stage))
         except Exception:
             logger.exception("The step of %s failed", key)
             result = None
@@ -120,6 +121,15 @@ class TaskDevelopment:
             case None:
                 development.stop()
         self.tasks.save(task)
+
+    def _enter(self, key: str, stage: Stage) -> None:
+        """Save the stage that began; a failure is logged and the step goes on."""
+        try:
+            task = self.tasks.get(key)
+            task.current_development().enter(stage)
+            self.tasks.save(task)
+        except Exception:
+            logger.exception("Could not save the stage %s of %s", stage, key)
 
     def _record(self, development_id: str, event: DevelopmentEvent) -> None:
         try:

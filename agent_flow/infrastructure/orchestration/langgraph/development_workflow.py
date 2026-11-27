@@ -1,9 +1,28 @@
+from collections.abc import Callable
+
+from langchain_core.callbacks import BaseCallbackHandler
 from langgraph.types import Command
 
 from agent_flow.application.ports import DevelopmentWorkflow, Finished, StepResult, WaitingForAnswer
+from agent_flow.domain.development import Stage
 from agent_flow.domain.records import Record
 from agent_flow.infrastructure.orchestration.langgraph.ceremonies.implementation import initial_implementation_state
 from agent_flow.infrastructure.orchestration.langgraph.interrupts import pending_interrupt
+
+# The nodes that begin a stage; the other nodes stay in the current one.
+STAGE_NODES = {"prepare_repo": Stage.PREPARE_REPO, "planner": Stage.PLAN, "coder": Stage.CODE}
+
+
+class StageWatcher(BaseCallbackHandler):
+    """Calls on_stage as soon as a node that begins a stage starts, also inside the subgraphs."""
+
+    def __init__(self, on_stage: Callable[[Stage], None]):
+        self.on_stage = on_stage
+
+    def on_chain_start(self, serialized, inputs, *, metadata=None, **kwargs):
+        node = (metadata or {}).get("langgraph_node")
+        if kwargs.get("name") == node and node in STAGE_NODES:  # the node itself, not a route or writer inside it
+            self.on_stage(STAGE_NODES[node])
 
 
 class LangGraphDevelopmentWorkflow(DevelopmentWorkflow):
@@ -12,26 +31,26 @@ class LangGraphDevelopmentWorkflow(DevelopmentWorkflow):
     def __init__(self, graph):
         self.graph = graph
 
-    def start(self, development_id: str, task_key: str) -> StepResult:
-        self._invoke(development_id, initial_implementation_state(task_key))
+    def start(self, development_id: str, task_key: str, on_stage: Callable[[Stage], None]) -> StepResult:
+        self._invoke(development_id, initial_implementation_state(task_key), on_stage)
         return self._result(development_id)
 
-    def answer(self, development_id: str, answer: str) -> StepResult:
+    def answer(self, development_id: str, answer: str, on_stage: Callable[[Stage], None]) -> StepResult:
         interrupt = pending_interrupt(self._snapshot(development_id))
         if interrupt is None:
             raise RuntimeError(f"Development {development_id!r} is not waiting for an answer")
-        self._invoke(development_id, Command(resume={interrupt.id: answer}))  # only this question takes the answer
+        self._invoke(development_id, Command(resume={interrupt.id: answer}), on_stage) 
         return self._result(development_id)
 
-    def retry(self, development_id: str) -> StepResult:
-        self._invoke(development_id, None)  # repeats the step from the last checkpoint
+    def retry(self, development_id: str, on_stage: Callable[[Stage], None]) -> StepResult:
+        self._invoke(development_id, None, on_stage)
         return self._result(development_id)
 
     def records(self, development_id: str) -> list[Record]:
         return self._snapshot(development_id).values["records"]
 
-    def _invoke(self, development_id, graph_input):
-        self.graph.invoke(graph_input, self._config(development_id))
+    def _invoke(self, development_id, graph_input, on_stage):
+        self.graph.invoke(graph_input, {**self._config(development_id), "callbacks": [StageWatcher(on_stage)]})
 
     def _result(self, development_id) -> StepResult:
         snapshot = self._snapshot(development_id)

@@ -2,6 +2,7 @@ import pytest
 from langgraph.checkpoint.memory import InMemorySaver
 
 from agent_flow.application.ports import Finished, WaitingForAnswer
+from agent_flow.domain.development import Stage
 from agent_flow.domain.outcomes import COMPLETED
 from agent_flow.infrastructure.orchestration.langgraph.ceremonies.implementation import build_implementation_graph
 from agent_flow.infrastructure.orchestration.langgraph.development_workflow import LangGraphDevelopmentWorkflow
@@ -22,12 +23,16 @@ def build_workflow(developer=None):
     return LangGraphDevelopmentWorkflow(graph)
 
 
+def ignore(stage):
+    pass
+
+
 def test_a_development_runs_step_by_step_until_it_finishes():
     workflow = build_workflow()
 
-    results = [workflow.start("d1", "SCRUM-1")]
+    results = [workflow.start("d1", "SCRUM-1", ignore)]
     while isinstance(results[-1], WaitingForAnswer):
-        results.append(workflow.answer("d1", "yes"))
+        results.append(workflow.answer("d1", "yes", ignore))
 
     assert len(results) == 4  # branch, plan and code reviews, then the end
     assert isinstance(results[-1], Finished)
@@ -37,13 +42,31 @@ def test_a_development_runs_step_by_step_until_it_finishes():
     assert {record["workflow"] for record in records} == {"development"}
 
 
+def test_each_stage_is_reported_before_the_developer_works_in_it():
+    developer = FakeDeveloper()
+    workflow = build_workflow(developer)
+    timeline = developer.calls  # the stages go in the same list as the developer's calls
+
+    result = workflow.start("d1", "SCRUM-1", timeline.append)
+    while isinstance(result, WaitingForAnswer):
+        result = workflow.answer("d1", "yes", timeline.append)
+
+    assert [item if isinstance(item, Stage) else item[0] for item in timeline] == [
+        Stage.PREPARE_REPO, "prepare_repo",
+        Stage.PREPARE_REPO,  # answering the branch question runs the repository node again
+        Stage.PLAN, "plan",
+        Stage.CODE, "code",
+        "commit",
+    ]
+
+
 def test_asking_for_changes_runs_the_planner_again():
     developer = FakeDeveloper()
     workflow = build_workflow(developer)
-    workflow.start("d1", "SCRUM-1")
-    workflow.answer("d1", "yes")  # branch
+    workflow.start("d1", "SCRUM-1", ignore)
+    workflow.answer("d1", "yes", ignore)  # branch
 
-    result = workflow.answer("d1", "split it into two functions")  # plan
+    result = workflow.answer("d1", "split it into two functions", ignore)  # plan
 
     assert isinstance(result, WaitingForAnswer)
     plans = [call for call in developer.calls if call[0] == "plan"]
@@ -52,12 +75,12 @@ def test_asking_for_changes_runs_the_planner_again():
 
 def test_retry_repeats_the_step_that_failed():
     workflow = build_workflow(FakeDeveloper(fail_once="plan"))
-    workflow.start("d1", "SCRUM-1")
+    workflow.start("d1", "SCRUM-1", ignore)
 
     with pytest.raises(RuntimeError):
-        workflow.answer("d1", "yes")  # branch approved, then the planner fails
+        workflow.answer("d1", "yes", ignore)  # branch approved, then the planner fails
 
-    result = workflow.retry("d1")
+    result = workflow.retry("d1", ignore)
 
     assert isinstance(result, WaitingForAnswer)
     assert "plan" in result.question.lower()
@@ -65,10 +88,10 @@ def test_retry_repeats_the_step_that_failed():
 
 def test_two_developments_do_not_mix():
     workflow = build_workflow()
-    workflow.start("d1", "SCRUM-1")
-    workflow.start("d2", "SCRUM-2")
+    workflow.start("d1", "SCRUM-1", ignore)
+    workflow.start("d2", "SCRUM-2", ignore)
 
-    workflow.answer("d1", "yes")
+    workflow.answer("d1", "yes", ignore)
 
     assert workflow.graph.get_state({"configurable": {"thread_id": "d2"}}).values["task"] == "SCRUM-2"
     assert workflow.graph.get_state({"configurable": {"thread_id": "d1"}}).values["task"] == "SCRUM-1"

@@ -33,11 +33,11 @@ class PublishingWorkflow(FakeDevelopmentWorkflow):
         self.events = events
         self.pause = pause
 
-    def start(self, development_id, task_key):
+    def start(self, development_id, task_key, on_stage):
         for event in self.events:
             self.history.add_agent_event(event)
             time.sleep(self.pause)
-        return super().start(development_id, task_key)
+        return super().start(development_id, task_key, on_stage)
 
 
 def run_now(job):

@@ -1,11 +1,12 @@
 from abc import abstractmethod
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import date
 from typing import Protocol
 
 from agent_flow.domain.agent_run import AgentResult
 from agent_flow.domain.backlog import Backlog
-from agent_flow.domain.development import Development, DevelopmentEvent
+from agent_flow.domain.development import Development, DevelopmentEvent, Stage
 from agent_flow.domain.planning import Planning
 from agent_flow.domain.records import Record
 from agent_flow.domain.sprint import Sprint
@@ -200,16 +201,16 @@ StepResult = WaitingForAnswer | Finished
 
 
 class DevelopmentWorkflow(Protocol):
-    """Runs the steps of a development; each call returns when the step ends."""
+    """Runs the steps of a development; each call returns when the step ends and calls on_stage when a stage begins."""
 
     @abstractmethod
-    def start(self, development_id: str, task_key: str) -> StepResult: ...
+    def start(self, development_id: str, task_key: str, on_stage: Callable[[Stage], None]) -> StepResult: ...
 
     @abstractmethod
-    def answer(self, development_id: str, answer: str) -> StepResult: ...
+    def answer(self, development_id: str, answer: str, on_stage: Callable[[Stage], None]) -> StepResult: ...
 
     @abstractmethod
-    def retry(self, development_id: str) -> StepResult:
+    def retry(self, development_id: str, on_stage: Callable[[Stage], None]) -> StepResult:
         """Repeat the step that was cut."""
         ...
 

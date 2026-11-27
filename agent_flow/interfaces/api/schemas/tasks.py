@@ -1,6 +1,6 @@
 from pydantic import BaseModel
 
-from agent_flow.domain.development import Development, DevelopmentEvent, EventKind, Status
+from agent_flow.domain.development import Development, DevelopmentEvent, EventKind, Stage, Status
 from agent_flow.domain.task import Task
 
 
@@ -8,6 +8,7 @@ class DevelopmentResponse(BaseModel):
     id: str
     task_key: str
     status: Status
+    stage: Stage | None  # where the flow is, also while the developer agent runs
     question: str | None
     outcome: str | None
     summary: str | None
@@ -19,6 +20,7 @@ class DevelopmentResponse(BaseModel):
             id=development.id,
             task_key=development.task_key,
             status=development.status,
+            stage=development.stage,
             question=development.question,
             outcome=development.outcome,
             summary=development.summary,
