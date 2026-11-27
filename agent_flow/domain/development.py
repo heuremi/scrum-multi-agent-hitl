@@ -14,6 +14,25 @@ class Status(StrEnum):
 
 OPEN = {Status.RUNNING, Status.WAITING, Status.STOPPED}
 
+class EventKind(StrEnum):
+    RUN = "run"
+    TEXT = "text"
+    TOOL = "tool"
+    ERROR = "error"
+    QUESTION = "question"
+    ANSWER = "answer"
+    RETRY = "retry"
+    RESULT = "result"
+
+
+@dataclass(frozen=True)
+class DevelopmentEvent:
+    """One entry of a development's history: what the developer agent did or what it talked about with the human."""
+
+    kind: EventKind
+    title: str
+    detail: str = ""
+
 
 class NotOwner(Exception):
     def __init__(self, task_key: str):

@@ -1,9 +1,6 @@
-from typing import Literal
-
 from pydantic import BaseModel
 
-from agent_flow.domain.agent_run import AgentEvent
-from agent_flow.domain.development import Development, Status
+from agent_flow.domain.development import Development, DevelopmentEvent, EventKind, Status
 from agent_flow.domain.task import Task
 
 
@@ -44,11 +41,11 @@ class AnswerRequest(BaseModel):
     answer: str
 
 
-class AgentEventResponse(BaseModel):
-    kind: Literal["text", "tool", "error"]
+class DevelopmentEventResponse(BaseModel):
+    kind: EventKind
     title: str  # one line
     detail: str
 
     @classmethod
-    def from_event(cls, event: AgentEvent) -> "AgentEventResponse":
+    def from_event(cls, event: DevelopmentEvent) -> "DevelopmentEventResponse":
         return cls(kind=event.kind, title=event.title, detail=event.detail)

@@ -6,8 +6,8 @@ from agent_flow.application.use_cases.task_development import TaskDevelopment
 from agent_flow.application.use_cases.user_stories import UserStories
 from agent_flow.domain.backlog import Backlog
 from agent_flow.domain.story import APPROVED, new_story
-from agent_flow.infrastructure.agent_event_log.memory import MemoryAgentEventLog
 from agent_flow.infrastructure.backlog_repository.memory import MemoryBacklogRepository
+from agent_flow.infrastructure.development_history.memory import MemoryDevelopmentHistory
 from agent_flow.infrastructure.sprint_repository.memory import MemorySprintRepository
 from agent_flow.infrastructure.task_repository.memory import MemoryTaskRepository
 from agent_flow.interfaces.api.app import create_app
@@ -43,7 +43,7 @@ def approved(number):
 def build_client(*steps, backlogs=None, machine=MACHINE, run_in_background=run_now):
     workflow = FakeStoryWorkflow(steps)
     user_stories = UserStories(backlogs or MemoryBacklogRepository(), workflow, machine, run_in_background)
-    task_development = TaskDevelopment(MemoryTaskRepository(), FakeDevelopmentWorkflow(), MemoryAgentEventLog(), machine, run_now)
+    task_development = TaskDevelopment(MemoryTaskRepository(), FakeDevelopmentWorkflow(), MemoryDevelopmentHistory(), machine, run_now)
     sprint_planning = SprintPlanning(MemorySprintRepository(), FakeProductBacklog(), FakePlanningWorkflow(), machine, run_now)
     return TestClient(
         create_app(task_development=task_development, user_stories=user_stories, sprint_planning=sprint_planning)
