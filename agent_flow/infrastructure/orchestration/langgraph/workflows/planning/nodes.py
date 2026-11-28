@@ -34,7 +34,7 @@ def make_goal_proposer(product_owner: ProductOwner):
     def propose_goal(state: PlanningState):
         goal = product_owner.propose_goal(
             state["backlog"], state["capacity"], state["goal"], feedback(state, "goal_iterations", "goal_feedback")
-        )
+        ).output
         problems = goal_problems(goal)
         iteration = state["goal_iterations"] + 1
         return {
@@ -55,7 +55,7 @@ def make_candidates_proposer(product_owner: ProductOwner):
             state["capacity"],
             state["candidates"],
             feedback(state, "candidates_iterations", "candidates_feedback"),
-        )
+        ).output
         problems = candidate_problems(candidates, state["backlog"])
         iteration = state["candidates_iterations"] + 1
         return {

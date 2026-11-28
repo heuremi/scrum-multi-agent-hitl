@@ -10,11 +10,14 @@ class Usage(TypedDict):
 
 
 @dataclass(frozen=True)
-class AgentResult:
-    """What an agent returns."""
+class AgentResult[T = str]:
+    """What an agent returns: its output, the model and the tokens it used to get it.
+
+    The Developer's output is its text (str); the Product Owner's is its validated answer.
+    """
 
     success: bool
-    output: str
+    output: T
     session: str | None = None
     model: str | None = None
     usage: Usage | None = None

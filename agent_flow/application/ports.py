@@ -86,13 +86,18 @@ class Developer(Protocol):
 
 
 class ProductOwner(Protocol):
+    """Each method returns its answer in AgentResult.output, with the model and the tokens it used.
+
+    A run that does not give an answer raises instead of returning success=False.
+    """
+
     @abstractmethod
-    def analyze_context(self, instruction: str, context: str) -> list[str]:
+    def analyze_context(self, instruction: str, context: str) -> AgentResult[list[str]]:
         """Questions for the human before writing the stories (empty when the context is enough)."""
         ...
 
     @abstractmethod
-    def generate_stories(self, instruction: str, context: str) -> list[StoryDraft]: ...
+    def generate_stories(self, instruction: str, context: str) -> AgentResult[list[StoryDraft]]: ...
 
     @abstractmethod
     def refine_story(
@@ -103,25 +108,29 @@ class ProductOwner(Protocol):
         approved: list[UserStory],
         new_answers: list[str],
         new_feedback: str,
-    ) -> StoryDraft: ...
+    ) -> AgentResult[StoryDraft]: ...
 
     @abstractmethod
-    def add_story(self, instruction: str, context: str, approved: list[UserStory], request: str) -> StoryDraft: ...
+    def add_story(
+        self, instruction: str, context: str, approved: list[UserStory], request: str
+    ) -> AgentResult[StoryDraft]: ...
 
     @abstractmethod
-    def publish_stories(self, stories: list[UserStory]) -> dict[str, str]:
+    def publish_stories(self, stories: list[UserStory]) -> AgentResult[dict[str, str]]:
         """Create the new stories and update the ones with a key in the story tracker; return each key by story id."""
         ...
 
     @abstractmethod
-    def propose_goal(self, backlog: list[BacklogItem], capacity: int, previous: str | None, feedback: str) -> str:
+    def propose_goal(
+        self, backlog: list[BacklogItem], capacity: int, previous: str | None, feedback: str
+    ) -> AgentResult[str]:
         """The sprint goal; previous and feedback are set when it proposes again."""
         ...
 
     @abstractmethod
     def propose_candidates(
         self, backlog: list[BacklogItem], goal: str, capacity: int, previous: list[str] | None, feedback: str
-    ) -> list[str]:
+    ) -> AgentResult[list[str]]:
         """The keys of the backlog stories that serve the approved goal."""
         ...
 

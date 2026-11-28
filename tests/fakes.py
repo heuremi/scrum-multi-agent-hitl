@@ -116,30 +116,33 @@ class FakeProductOwner(ProductOwner):
         self.created = 0
         self.calls = []
 
+    def _result(self, output):
+        return AgentResult(success=True, output=output, model="fake-model")
+
     def analyze_context(self, instruction, context):
         self.calls.append(("analyze_context",))
-        return self.questions
+        return self._result(self.questions)
 
     def generate_stories(self, instruction, context):
         self.calls.append(("generate_stories",))
-        return self.stories
+        return self._result(self.stories)
 
     def refine_story(self, instruction, context, story, approved, new_answers, new_feedback):
         self.calls.append(("refine_story", story["id"], new_answers, new_feedback))
         self.approved_seen = approved
-        return self.refined.pop(0)
+        return self._result(self.refined.pop(0))
 
     def add_story(self, instruction, context, approved, request):
         self.calls.append(("add_story", request))
-        return self.added.pop(0)
+        return self._result(self.added.pop(0))
 
     def propose_goal(self, backlog, capacity, previous, feedback):
         self.calls.append(("propose_goal", capacity, previous, feedback))
-        return self.goals.pop(0)
+        return self._result(self.goals.pop(0))
 
     def propose_candidates(self, backlog, goal, capacity, previous, feedback):
         self.calls.append(("propose_candidates", goal, previous, feedback))
-        return self.candidate_lists.pop(0)
+        return self._result(self.candidate_lists.pop(0))
 
     def publish_stories(self, stories):
         self.calls.append(("publish_stories", [(story["id"], story["tracker_key"], story["i_want"]) for story in stories]))
@@ -150,7 +153,7 @@ class FakeProductOwner(ProductOwner):
             if not story["tracker_key"]:
                 self.created += 1
             keys[story["id"]] = story["tracker_key"] or f"FAKE-{self.created}"
-        return keys
+        return self._result(keys)
 
 
 class FakeProductBacklog(ProductBacklog):

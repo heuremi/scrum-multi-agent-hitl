@@ -52,6 +52,22 @@ def scripted(*answers):
     return ScriptedChatModel(messages=iter(answers))
 
 
+def used(message, input_tokens, output_tokens, cache_read=0, reasoning=0):
+    """The message with the model and the tokens the provider reports, as LangChain gives them."""
+    return message.model_copy(
+        update={
+            "response_metadata": {"model_name": "openai/gpt-test"},
+            "usage_metadata": {
+                "input_tokens": input_tokens,
+                "output_tokens": output_tokens,
+                "total_tokens": input_tokens + output_tokens,
+                "input_token_details": {"cache_read": cache_read},
+                "output_token_details": {"reasoning": reasoning},
+            },
+        }
+    )
+
+
 def tool_results(model):
     """What the tools returned, as the model saw it in its last call."""
     return [message.content for message in model.sent[-1] if isinstance(message, ToolMessage)]
@@ -64,7 +80,7 @@ def test_the_agent_reads_the_context_with_its_tools():
         call("Generation", "3", stories=[DRAFT]),
     )
 
-    stories = LangChainProductOwner(model).generate_stories("Write the stories", DOCUMENT)
+    stories = LangChainProductOwner(model).generate_stories("Write the stories", DOCUMENT).output
 
     assert stories == [DRAFT]
     assert tool_results(model)[:2] == ["Users\nScope", "- Teachers book rooms."]
@@ -73,7 +89,7 @@ def test_the_agent_reads_the_context_with_its_tools():
 def test_the_context_is_not_in_the_message():
     model = scripted(call("Analysis", "1", questions=["Who approves special rooms?"]))
 
-    questions = LangChainProductOwner(model).analyze_context("Write the stories", DOCUMENT)
+    questions = LangChainProductOwner(model).analyze_context("Write the stories", DOCUMENT).output
 
     assert questions == ["Who approves special rooms?"]
     assert "Teachers book rooms" not in str(model.sent[0])
@@ -86,7 +102,7 @@ def test_the_agent_sees_the_approved_stories():
         call("DraftAnswer", "2", **{**DRAFT, "i_want": "to cancel a booking"}),
     )
 
-    draft = LangChainProductOwner(model).add_story("Write the stories", DOCUMENT, approved, "Cancel a booking")
+    draft = LangChainProductOwner(model).add_story("Write the stories", DOCUMENT, approved, "Cancel a booking").output
 
     assert draft["i_want"] == "to cancel a booking"
     assert "[US-1]" in tool_results(model)[0]
@@ -99,7 +115,7 @@ def test_a_validation_error_goes_back_to_the_model():
     )
     story = new_story(1, DRAFT)
 
-    draft = LangChainProductOwner(model).refine_story("Write the stories", DOCUMENT, story, [], [], "Shorter")
+    draft = LangChainProductOwner(model).refine_story("Write the stories", DOCUMENT, story, [], [], "Shorter").output
 
     assert draft == DRAFT
     assert "must not be empty" in tool_results(model)[0]
@@ -130,6 +146,26 @@ def test_an_api_error_reaches_the_flow_as_it_is():
         LangChainProductOwner(ScriptedChatModel(messages=failing())).generate_stories("Write the stories", DOCUMENT)
 
 
+def test_the_answer_comes_with_the_model_and_the_tokens_of_all_its_calls():
+    model = scripted(
+        used(call("list_sections", "1"), input_tokens=100, output_tokens=10, reasoning=4),
+        used(call("Generation", "2", stories=[DRAFT]), input_tokens=300, output_tokens=50, cache_read=80),
+    )
+
+    result = LangChainProductOwner(model).generate_stories("Write the stories", DOCUMENT)
+
+    assert result.success
+    assert result.model == "openai/gpt-test"
+    # input_tokens leaves out the cached ones: 100 + (300 - 80)
+    assert result.usage == {"input_tokens": 320, "output_tokens": 60, "reasoning_tokens": 4, "cache_read_tokens": 80}
+
+
+def test_without_reported_tokens_the_usage_is_none():
+    result = LangChainProductOwner(scripted(call("Analysis", "1", questions=[]))).analyze_context("Write", DOCUMENT)
+
+    assert result.usage is None
+
+
 @pytest.mark.parametrize("task", TASKS)
 def test_each_task_prompt_names_exactly_its_tools(task):
     system_prompt, tools, _ = TASKS[task]
@@ -144,7 +180,7 @@ BACKLOG = [{"key": "SCRUM-1", "summary": "Book a room", "description": "As a tea
 def test_the_product_owner_proposes_the_sprint_goal_from_the_backlog():
     model = scripted(call("SprintGoalAnswer", "1", goal="Teachers can book rooms."))
 
-    goal = LangChainProductOwner(model).propose_goal(BACKLOG, 20, None, "")
+    goal = LangChainProductOwner(model).propose_goal(BACKLOG, 20, None, "").output
 
     assert goal == "Teachers can book rooms."
     message = model.sent[0][-1].content
@@ -168,7 +204,7 @@ def test_the_product_owner_chooses_the_stories_for_the_approved_goal():
 
     owner = LangChainProductOwner(model)
 
-    candidates = owner.propose_candidates(BACKLOG, "Teachers can book rooms.", 20, ["SCRUM-2"], "Add one")
+    candidates = owner.propose_candidates(BACKLOG, "Teachers can book rooms.", 20, ["SCRUM-2"], "Add one").output
 
     assert candidates == ["SCRUM-1"]
     message = model.sent[0][-1].content
@@ -192,7 +228,7 @@ def test_the_product_owner_publishes_the_stories_with_its_jira_tools():
     new = {**new_story(1, DRAFT), "status": "approved"}
     refined = {**new_story(2, DRAFT), "status": "approved", "tracker_key": "SCRUM-4"}
 
-    keys = LangChainProductOwner(model, jira=jira, project_key="SCRUM").publish_stories([new, refined])
+    keys = LangChainProductOwner(model, jira=jira, project_key="SCRUM").publish_stories([new, refined]).output
 
     assert keys == {"US-1": "SCRUM-9", "US-2": "SCRUM-4"}
     assert calls[0][0] == "createJiraIssue"
@@ -213,7 +249,7 @@ def test_the_candidates_cannot_be_empty():
         call("CandidatesAnswer", "2", candidates=["SCRUM-1"]),
     )
 
-    candidates = LangChainProductOwner(model).propose_candidates(BACKLOG, "Teachers can book.", 20, None, "")
+    candidates = LangChainProductOwner(model).propose_candidates(BACKLOG, "Teachers can book.", 20, None, "").output
 
     assert candidates == ["SCRUM-1"]
     assert "choose at least one story" in tool_results(model)[0]

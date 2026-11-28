@@ -25,7 +25,7 @@ from agent_flow.infrastructure.orchestration.langgraph.workflows.user_stories.st
 
 def make_analyze_context(product_owner: ProductOwner):
     def analyze_context(state: GenerateState):
-        return {"questions": product_owner.analyze_context(state["instruction"], state["context"])}
+        return {"questions": product_owner.analyze_context(state["instruction"], state["context"]).output}
 
     return analyze_context
 
@@ -37,7 +37,7 @@ def ask_human(state: GenerateState):
 
 def make_generate_stories(product_owner: ProductOwner):
     def generate_stories(state: GenerateState):
-        drafts = product_owner.generate_stories(state["instruction"], state["context"])
+        drafts = product_owner.generate_stories(state["instruction"], state["context"]).output
         return {"in_review": [new_story(number, draft) for number, draft in enumerate(drafts, start=1)]}
 
     return generate_stories
@@ -87,7 +87,7 @@ def make_refine_story(product_owner: ProductOwner):
 
         draft = product_owner.refine_story(
             state["instruction"], state["context"], story, approved, new_answers, new_feedback
-        )
+        ).output
         open_questions = [q for q in draft["open_questions"] if not is_client_question(q, story["client_questions"])]
         changes = {
             **draft,
@@ -103,7 +103,7 @@ def make_refine_story(product_owner: ProductOwner):
 def make_add_story(product_owner: ProductOwner):
     def add_story(state: AddState):
         approved = approved_context(state["existing_stories"], state["in_review"])
-        draft = product_owner.add_story(state["instruction"], state["context"], approved, state["request"])
+        draft = product_owner.add_story(state["instruction"], state["context"], approved, state["request"]).output
         return {"in_review": [new_story(next_story_number(state["existing_stories"]), draft)]}
 
     return add_story
@@ -116,7 +116,7 @@ def make_publish_stories(product_owner: ProductOwner):
         stories = stories_to_publish(state["existing_stories"], state["in_review"])
         if not stories:
             return {"published": {}}
-        keys = product_owner.publish_stories(stories)
+        keys = product_owner.publish_stories(stories).output
         asked = {story["id"] for story in stories}
         return {"published": {story_id: key for story_id, key in keys.items() if story_id in asked}}
 
