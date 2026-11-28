@@ -1,30 +1,24 @@
-import { useEffect, useEffectEvent, useState } from 'react'
+import { useEffect, useState } from 'react'
 
 export type AgentEvent = { kind: 'text' | 'tool' | 'error'; title: string; detail: string }
 
-export type Step = { start: number; question?: string; answer?: string; stopped?: boolean }
+export type DevelopmentEvent =
+  | AgentEvent
+  | { kind: 'run' | 'question' | 'answer' | 'retry' | 'result'; title: string; detail: string }
 
-type History = { steps: Step[]; partial: boolean }
+export type Step = { activity: AgentEvent[]; question?: string; answer?: string; stopped?: boolean }
 
-export function useDevelopmentEvents(
-  key: string,
-  enabled: boolean,
-  status: string,
-  onEnd: (eventCount: number) => void,
-) {
-  const [events, setEvents] = useState<AgentEvent[]>([])
-  const ended = useEffectEvent(onEnd)
+export function useDevelopmentEvents(key: string, enabled: boolean, status: string) {
+  const [events, setEvents] = useState<DevelopmentEvent[]>([])
 
   useEffect(() => {
     if (!enabled || typeof EventSource === 'undefined') {
       return
     }
     const source = new EventSource(`/api/tasks/${encodeURIComponent(key)}/development/events`)
-    let received = 0
     source.onmessage = (message) => {
       const position = Number(message.lastEventId)
-      const event = JSON.parse(message.data) as AgentEvent
-      received = Math.max(received, position + 1)
+      const event = JSON.parse(message.data) as DevelopmentEvent
       setEvents((current) => {
         if (position === 0 && current.length > 0 && !sameEvent(current[0], event)) {
           return [event]
@@ -32,76 +26,42 @@ export function useDevelopmentEvents(
         return position === current.length ? [...current, event] : current
       })
     }
-    source.addEventListener('end', () => {
-      source.close()
-      ended(received)
-    })
+    source.addEventListener('end', () => source.close())
     return () => source.close()
   }, [key, enabled, status])
 
   return events
 }
 
-function sameEvent(a: AgentEvent, b: AgentEvent) {
+function sameEvent(a: DevelopmentEvent, b: DevelopmentEvent) {
   return a.kind === b.kind && a.title === b.title && a.detail === b.detail
 }
 
-export function useSteps(developmentId: string) {
-  const [history, setHistory] = useState<History>(() => readHistory(developmentId))
-
-  function save(steps: Step[]) {
-    const next = { ...history, steps }
-    setHistory(next)
-    writeHistory(developmentId, next)
-  }
-
-  const { steps } = history
-  const last = steps[steps.length - 1]
-  return {
-    ...history,
-    answered(question: string, answer: string, eventCount: number) {
-      save([...steps.slice(0, -1), { ...last, question, answer }, { start: Math.max(eventCount, last.start) }])
-    },
-    retried(eventCount: number) {
-      save([...steps.slice(0, -1), { ...last, stopped: true }, { start: Math.max(eventCount, last.start) }])
-    },
-    align(eventCount: number) {
-      setHistory((current) => {
-        if (current.steps.every((step) => step.start <= eventCount)) {
-          return current
+/** A question or a retry ends a step; the answer belongs to the step that asked. */
+export function stepsOf(events: DevelopmentEvent[]): Step[] {
+  const steps: Step[] = [{ activity: [] }]
+  for (const event of events) {
+    const step = steps[steps.length - 1]
+    switch (event.kind) {
+      case 'question':
+        step.question = event.detail
+        steps.push({ activity: [] })
+        break
+      case 'answer':
+        if (steps.length > 1) {
+          steps[steps.length - 2].answer = event.detail
         }
-        const next = { ...current, steps: current.steps.map((step) => ({ ...step, start: 0 })) }
-        writeHistory(developmentId, next)
-        return next
-      })
-    },
-  }
-}
-
-export function startHistory(developmentId: string) {
-  writeHistory(developmentId, { steps: [{ start: 0 }], partial: false })
-}
-
-const storageKey = (developmentId: string) => `development-steps:${developmentId}`
-
-function readHistory(developmentId: string): History {
-  try {
-    const stored = JSON.parse(localStorage.getItem(storageKey(developmentId)) ?? 'null')
-    if (stored && Array.isArray(stored.steps) && stored.steps.length) {
-      return { steps: stored.steps, partial: Boolean(stored.partial) }
+        break
+      case 'retry':
+        step.stopped = true
+        steps.push({ activity: [] })
+        break
+      case 'text':
+      case 'tool':
+      case 'error':
+        step.activity.push(event)
+        break
     }
-  } catch {
-    return { steps: [{ start: 0 }], partial: true }
   }
-  const history = { steps: [{ start: 0 }], partial: true }
-  writeHistory(developmentId, history)
-  return history
-}
-
-function writeHistory(developmentId: string, history: History) {
-  try {
-    localStorage.setItem(storageKey(developmentId), JSON.stringify(history))
-  } catch {
-    return
-  }
+  return steps
 }
