@@ -118,8 +118,10 @@ def test_every_proposal_and_review_is_recorded():
     result, _ = run(product_owner(), developer, APPROVE_ALL)
 
     assert steps(result["records"]) == [
+        ("agent_run", "propose_goal"),
         ("agent_proposal", "goal"),
         ("human_review", "goal"),
+        ("agent_run", "propose_candidates"),
         ("agent_proposal", "candidates"),
         ("human_review", "candidates"),
         ("agent_run", "estimate"),
@@ -135,10 +137,11 @@ def test_every_proposal_and_review_is_recorded():
         ("agent_proposal", "publish"),
     ]
     records = result["records"]
-    assert records[0]["proposal"] == {"goal": GOAL}
-    assert records[2]["proposal"] == {"candidates": CANDIDATES}
-    assert records[5]["proposal"] == {"story_points": {"SCRUM-1": 3.0, "SCRUM-2": 2.0}, "selected": ["SCRUM-1", "SCRUM-2"]}
-    assert records[8]["story"] == "SCRUM-1"
+    assert (records[0]["agent"], records[0]["model"], records[0]["success"]) == ("product_owner", "fake-model", True)
+    assert records[1]["proposal"] == {"goal": GOAL}
+    assert records[4]["proposal"] == {"candidates": CANDIDATES}
+    assert records[7]["proposal"] == {"story_points": {"SCRUM-1": 3.0, "SCRUM-2": 2.0}, "selected": ["SCRUM-1", "SCRUM-2"]}
+    assert records[10]["story"] == "SCRUM-1"
 
 
 def test_the_developer_keeps_one_session_for_the_whole_planning():
