@@ -1,9 +1,10 @@
 from typing import TypedDict
 
 from agent_flow.domain.backlog import Backlog
+from agent_flow.domain.records import story_review_record
 from agent_flow.domain.story import UserStory
 from agent_flow.domain.story_run import Flow
-from agent_flow.infrastructure.orchestration.langgraph.records import Recorded
+from agent_flow.infrastructure.orchestration.langgraph.records import Recorded, now
 
 
 class ReviewInput(TypedDict):
@@ -59,4 +60,6 @@ def initial_add_state(backlog: Backlog, request: str):
 
 
 def initial_refine_state(backlog: Backlog, story: UserStory):
-    return {**initial_review_state(backlog, [story]), "flow": Flow.REFINE}
+    """The story comes reopened with the human's feedback: asking for the refine is the review that sends it back."""
+    sent_back = story_review_record(story["id"], None, story["feedback_history"][-1], now())
+    return {**initial_review_state(backlog, [story]), "flow": Flow.REFINE, "records": [sent_back]}

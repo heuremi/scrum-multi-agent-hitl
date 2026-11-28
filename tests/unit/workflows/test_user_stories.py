@@ -167,6 +167,22 @@ def test_the_add_flow_records_its_runs_and_its_review():
     ]
 
 
+def test_asking_for_a_refine_is_recorded_as_the_review_that_sends_the_story_back():
+    product_owner = FakeProductOwner(refined=[{**DRAFT, "i_want": "to log in with SSO"}])
+    graph = build_user_stories_graph(product_owner, 3, checkpointer=InMemorySaver())
+    old = story(1, status=APPROVED, tracker_key="MOCK-7")
+
+    result, _ = run_with_replies(graph, initial_refine_state(backlog(old), reopen(old, "Add SSO")), ["aprobar"])
+
+    assert steps(result["records"]) == [
+        ("human_review", "US-1", None),
+        ("agent_run", "refine_story"),
+        ("human_review", "US-1", APPROVED),
+        ("agent_run", "publish_stories"),
+    ]
+    assert result["records"][0]["feedback"] == "Add SSO"
+
+
 def test_each_story_review_keeps_the_status_it_gave_and_the_feedback():
     product_owner = FakeProductOwner(stories=[DRAFT, {**DRAFT, "i_want": "to log out"}], refined=[DRAFT])
 
