@@ -3,7 +3,7 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import DevelopmentPage from './DevelopmentPage'
-import type { AgentEvent } from './events'
+import type { DevelopmentEvent } from './events'
 import type { Development } from './status'
 import TasksPage from './TasksPage'
 
@@ -34,7 +34,7 @@ class FakeEventSource {
     this.listeners.forEach((listener) => listener())
   }
 
-  send(position: number, event: AgentEvent) {
+  send(position: number, event: DevelopmentEvent) {
     act(() => this.onmessage?.({ data: JSON.stringify(event), lastEventId: String(position) }))
   }
 }
@@ -45,7 +45,6 @@ let requests: { route: string; body: unknown }[]
 beforeEach(() => {
   replies = {}
   requests = []
-  localStorage.clear()
   FakeEventSource.streams = []
   vi.stubGlobal('EventSource', FakeEventSource)
   vi.stubGlobal('fetch', async (request: Request) => {
@@ -267,20 +266,31 @@ test('a new run after the API restarted replaces the old events', async () => {
   expect(screen.queryByText('old.py')).toBeNull()
 })
 
-test('a stale history after the API lost its events puts them all in the current step', async () => {
-  localStorage.setItem(
-    'development-steps:7c1e9a42-5b1d-4f7e-9a51-2f0c8d3e6b10',
-    JSON.stringify({ steps: [{ start: 0, question: 'Old plan?', answer: 'yes' }, { start: 40 }], partial: false }),
-  )
-  replies['GET /api/tasks/SCRUM-25/development'] = { body: development() }
+test('the past steps come from the history of the API', async () => {
+  replies['GET /api/tasks/SCRUM-25/development'] = { body: development({ status: 'running', question: null }) }
+  const history: DevelopmentEvent[] = [
+    { kind: 'run', title: 'plan', detail: '' },
+    { kind: 'tool', title: 'read: src/app.py', detail: '' },
+    { kind: 'question', title: '', detail: 'Proposed plan: add sumar.' },
+    { kind: 'answer', title: '', detail: 'yes' },
+    { kind: 'run', title: 'code', detail: '' },
+    { kind: 'tool', title: 'edit: src/app.py', detail: '' },
+    { kind: 'retry', title: '', detail: '' },
+    { kind: 'run', title: 'code', detail: '' },
+    { kind: 'tool', title: 'edit: src/calc.py', detail: '' },
+  ]
 
   renderAt('/tasks/SCRUM-25')
-  await screen.findByText(/Proposed plan:/)
-  const stream = FakeEventSource.streams[0]
-  stream.send(0, { kind: 'tool', title: 'read: README.md', detail: '' })
-  act(() => stream.end())
+  await screen.findByText(/El Developer está trabajando/)
+  history.forEach((event, position) => FakeEventSource.streams[0].send(position, event))
 
-  expect(screen.getByRole('button', { name: /^1 actividad/ })).toBeTruthy()
+  expect(screen.getByText('Proposed plan: add sumar.')).toBeTruthy()
+  expect(screen.getByText('yes')).toBeTruthy()
+  expect(screen.getByText('El paso se cortó y lo reintentaste.')).toBeTruthy()
+  fireEvent.click(screen.getByRole('tab', { name: /Actividad/ }))
+  const panel = screen.getByRole('tabpanel')
+  expect(within(panel).getAllByRole('listitem')).toHaveLength(3)
+  expect(within(panel).queryByText('code')).toBeNull()
 })
 
 test('answering keeps the question, the answer and the activity of that step', async () => {
@@ -293,10 +303,14 @@ test('answering keeps the question, the answer and the activity of that step', a
   renderAt('/tasks/SCRUM-25')
   await screen.findByText(/Proposed plan:/)
   FakeEventSource.streams[0].send(0, { kind: 'tool', title: 'read: README.md', detail: '' })
+  FakeEventSource.streams[0].send(1, { kind: 'question', title: '', detail: development().question! })
+  expect(screen.getAllByText(/Proposed plan:/)).toHaveLength(1)
   fireEvent.change(screen.getByLabelText('Tu respuesta'), { target: { value: 'yes' } })
   fireEvent.click(screen.getByRole('button', { name: 'Responder' }))
 
   expect(await screen.findByText(/El Developer está trabajando/)).toBeTruthy()
+  const stream = FakeEventSource.streams[FakeEventSource.streams.length - 1]
+  stream.send(2, { kind: 'answer', title: '', detail: 'yes' })
   expect(screen.getByText(/Proposed plan:/)).toBeTruthy()
   expect(screen.getByText('yes')).toBeTruthy()
   expect(screen.getByRole('button', { name: /1 actividad/ })).toBeTruthy()

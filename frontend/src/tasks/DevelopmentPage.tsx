@@ -10,8 +10,8 @@ import StatusBadge from '../ui/StatusBadge'
 import SystemNote from '../ui/SystemNote'
 import YourAnswer from '../ui/YourAnswer'
 import { POLL_MS, useAbandon, useAnswer, useDevelopment, useRetry, useStartDevelopment } from './queries'
-import { ActivityGroup, ActivityList, ActivityNote, ActivityToggle } from './Activity'
-import { useDevelopmentEvents, useSteps, type AgentEvent, type Step } from './events'
+import { ActivityGroup, ActivityList, ActivityToggle } from './Activity'
+import { stepsOf, useDevelopmentEvents, type AgentEvent, type Step } from './events'
 import StatusMap from './StatusMap'
 import { actionsOf, badgeOf, isOpen, outcomeLabel, statusLabel, type Action, type Development } from './status'
 import './tasks.css'
@@ -82,9 +82,9 @@ type Tab = 'conversation' | 'activity'
 function Detail({ development }: { development: Development }) {
   const [hint, setHint] = useState<Action | null>(null)
   const [tab, setTab] = useState<Tab>('conversation')
-  const history = useSteps(development.id)
-  const events = useDevelopmentEvents(development.task_key, development.mine, development.status, history.align)
-  const { steps } = history
+  const events = useDevelopmentEvents(development.task_key, development.mine, development.status)
+  const steps = stepsOf(events)
+  const activity = steps.flatMap((step) => step.activity)
   const live = development.mine && development.status === 'running'
 
   return (
@@ -110,7 +110,7 @@ function Detail({ development }: { development: Development }) {
       </section>
       <div className="detail-grid">
         <section className="card conversation-card">
-          <Tabs tab={tab} onChange={setTab} count={development.mine ? events.length : null} live={live} />
+          <Tabs tab={tab} onChange={setTab} count={development.mine ? activity.length : null} live={live} />
           <div
             className="conversation"
             role="tabpanel"
@@ -119,15 +119,7 @@ function Detail({ development }: { development: Development }) {
             tabIndex={0}
             hidden={tab !== 'conversation'}
           >
-            <Conversation
-              development={development}
-              events={events}
-              steps={steps}
-              partial={history.partial}
-              onHint={setHint}
-              onAnswered={(answer) => history.answered(development.question ?? '', answer, events.length)}
-              onRetried={() => history.retried(events.length)}
-            />
+            <Conversation development={development} steps={steps} onHint={setHint} />
           </div>
           <div
             className="conversation"
@@ -137,7 +129,7 @@ function Detail({ development }: { development: Development }) {
             tabIndex={0}
             hidden={tab !== 'activity'}
           >
-            <ActivityPanel development={development} events={events} live={live} />
+            <ActivityPanel development={development} events={activity} live={live} />
           </div>
         </section>
         <Details development={development} />
@@ -229,44 +221,25 @@ function mapHint(development: Development): string {
   return ''
 }
 
-type Turns = {
-  development: Development
-  events: AgentEvent[]
-  steps: Step[]
-  partial: boolean
-  onHint: Hint
-  onAnswered: (answer: string) => void
-  onRetried: () => void
-}
-
-function Conversation({ development, events, steps, partial, onHint, onAnswered, onRetried }: Turns) {
+function Conversation({ development, steps, onHint }: { development: Development; steps: Step[]; onHint: Hint }) {
   const last = steps.length - 1
-  const activityOf = (index: number) =>
-    events.slice(steps[index].start, index < last ? steps[index + 1].start : events.length)
-  const noteOf = (index: number) => (partial && index === 0 ? 'Puede incluir pasos que esta página no vio.' : undefined)
+  // the stream already brought the question that waits for an answer
+  const asked = last > 0 && steps[last - 1].question !== undefined && steps[last - 1].answer === undefined
 
   return (
     <>
       {steps.slice(0, last).map((step, index) => (
         <Fragment key={index}>
           {step.question ? (
-            <DeveloperMessage label="Pregunta" text={step.question} events={activityOf(index)} note={noteOf(index)} />
+            <DeveloperMessage label="Pregunta" text={step.question} events={step.activity} />
           ) : (
-            activityOf(index).length > 0 && <ActivityGroup events={activityOf(index)} note={noteOf(index)} />
+            step.activity.length > 0 && <ActivityGroup events={step.activity} />
           )}
           {step.answer && <YourAnswer text={step.answer} />}
           {step.stopped && <SystemNote>El paso se cortó y lo reintentaste.</SystemNote>}
         </Fragment>
       ))}
-      <Output
-        key={last}
-        development={development}
-        activity={activityOf(last)}
-        note={noteOf(last)}
-        onHint={onHint}
-        onAnswered={onAnswered}
-        onRetried={onRetried}
-      />
+      <Output key={last} development={development} activity={steps[last].activity} asked={asked} onHint={onHint} />
     </>
   )
 }
@@ -274,13 +247,16 @@ function Conversation({ development, events, steps, partial, onHint, onAnswered,
 function Output({
   development,
   activity,
-  note,
+  asked,
   onHint,
-  onAnswered,
-  onRetried,
-}: Omit<Turns, 'events' | 'steps' | 'partial'> & { activity: AgentEvent[]; note?: string }) {
+}: {
+  development: Development
+  activity: AgentEvent[]
+  asked: boolean
+  onHint: Hint
+}) {
   const group = activity.length > 0 && (
-    <ActivityGroup events={activity} live={development.mine && development.status === 'running'} note={note} />
+    <ActivityGroup events={activity} live={development.mine && development.status === 'running'} />
   )
   switch (development.status) {
     case 'running':
@@ -293,9 +269,9 @@ function Output({
     case 'waiting':
       return (
         <>
-          <DeveloperMessage label="Pregunta" text={development.question ?? ''} events={activity} note={note} />
+          {!asked && <DeveloperMessage label="Pregunta" text={development.question ?? ''} events={activity} />}
           {development.mine ? (
-            <AnswerForm development={development} onHint={onHint} onAnswered={onAnswered} />
+            <AnswerForm development={development} onHint={onHint} />
           ) : (
             <SystemNote>La respuesta se da desde la máquina donde corre este desarrollo.</SystemNote>
           )}
@@ -311,12 +287,12 @@ function Output({
               ? 'Reintentar repite el paso que se cortó.'
               : 'La máquina que lo inició puede reintentarlo.'}
           </SystemNote>
-          {development.mine && <StoppedActions development={development} onHint={onHint} onRetried={onRetried} />}
+          {development.mine && <StoppedActions development={development} onHint={onHint} />}
         </>
       )
     case 'finished':
       return development.summary ? (
-        <Summary text={development.summary} events={activity} note={note} />
+        <Summary text={development.summary} events={activity} />
       ) : (
         <>
           {group}
@@ -335,17 +311,7 @@ function Output({
   }
 }
 
-function DeveloperMessage({
-  label,
-  text,
-  events,
-  note,
-}: {
-  label: string
-  text: string
-  events: AgentEvent[]
-  note?: string
-}) {
+function DeveloperMessage({ label, text, events }: { label: string; text: string; events: AgentEvent[] }) {
   const [open, setOpen] = useState(false)
   return (
     <article className="message">
@@ -358,7 +324,6 @@ function DeveloperMessage({
           <span>{label}</span>
           {events.length > 0 && <ActivityToggle count={events.length} open={open} onToggle={() => setOpen(!open)} />}
         </div>
-        {open && note && <ActivityNote>{note}</ActivityNote>}
         {open && <ActivityList events={events} bounded />}
         <div className="message__body">
           <Markdown>{text}</Markdown>
@@ -368,7 +333,7 @@ function DeveloperMessage({
   )
 }
 
-function Summary({ text, events, note }: { text: string; events: AgentEvent[]; note?: string }) {
+function Summary({ text, events }: { text: string; events: AgentEvent[] }) {
   const [open, setOpen] = useState(false)
   return (
     <div className="summary">
@@ -376,7 +341,6 @@ function Summary({ text, events, note }: { text: string; events: AgentEvent[]; n
         <h3 className="summary__title">Resumen</h3>
         {events.length > 0 && <ActivityToggle count={events.length} open={open} onToggle={() => setOpen(!open)} />}
       </div>
-      {open && note && <ActivityNote>{note}</ActivityNote>}
       {open && <ActivityList events={events} bounded />}
       <div className="message__body">
         <Markdown>{text}</Markdown>
@@ -385,15 +349,7 @@ function Summary({ text, events, note }: { text: string; events: AgentEvent[]; n
   )
 }
 
-function AnswerForm({
-  development,
-  onHint,
-  onAnswered,
-}: {
-  development: Development
-  onHint: Hint
-  onAnswered: (answer: string) => void
-}) {
+function AnswerForm({ development, onHint }: { development: Development; onHint: Hint }) {
   const send = useAnswer(development.task_key)
   const abandon = useAbandon(development.task_key)
   return (
@@ -404,22 +360,14 @@ function AnswerForm({
       abandoning={abandon.isPending}
       error={send.error ?? abandon.error}
       abandonQuestion={abandonQuestion(development.task_key)}
-      onSend={(text) => send.mutate(text, { onSuccess: () => onAnswered(text) })}
+      onSend={(text) => send.mutate(text)}
       onAbandon={() => abandon.mutate()}
       onHint={(action) => onHint(action === 'approve' ? 'answer' : action)}
     />
   )
 }
 
-function StoppedActions({
-  development,
-  onHint,
-  onRetried,
-}: {
-  development: Development
-  onHint: Hint
-  onRetried: () => void
-}) {
+function StoppedActions({ development, onHint }: { development: Development; onHint: Hint }) {
   const retry = useRetry(development.task_key)
   const abandon = useAbandon(development.task_key)
   return (
@@ -428,7 +376,7 @@ function StoppedActions({
       abandoning={abandon.isPending}
       error={retry.error ?? abandon.error}
       abandonQuestion={abandonQuestion(development.task_key)}
-      onRetry={() => retry.mutate(undefined, { onSuccess: onRetried })}
+      onRetry={() => retry.mutate()}
       onAbandon={() => abandon.mutate()}
       onHint={onHint}
     />

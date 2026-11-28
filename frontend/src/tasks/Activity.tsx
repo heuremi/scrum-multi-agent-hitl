@@ -52,16 +52,11 @@ export function ActivityToggle({
   )
 }
 
-export function ActivityNote({ children }: { children: string }) {
-  return <p className="activity-note">{children}</p>
-}
-
-export function ActivityGroup({ events, live = false, note }: { events: AgentEvent[]; live?: boolean; note?: string }) {
+export function ActivityGroup({ events, live = false }: { events: AgentEvent[]; live?: boolean }) {
   const [open, setOpen] = useState(live)
   return (
     <div className="activity-group">
       <ActivityToggle count={events.length} open={open} live={live} onToggle={() => setOpen(!open)} />
-      {open && note && <ActivityNote>{note}</ActivityNote>}
       {open && <ActivityList events={events} live={live} bounded />}
     </div>
   )
