@@ -1,11 +1,12 @@
 from abc import abstractmethod
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import date
 from typing import Protocol
 
-from agent_flow.domain.agent_run import AgentEvent, AgentResult
+from agent_flow.domain.agent_run import AgentResult
 from agent_flow.domain.backlog import Backlog
-from agent_flow.domain.development import Development
+from agent_flow.domain.development import Development, DevelopmentEvent, Stage
 from agent_flow.domain.planning import Planning
 from agent_flow.domain.records import Record
 from agent_flow.domain.sprint import Sprint
@@ -176,16 +177,19 @@ class TaskRepository(Protocol):
     def open_development_on(self, machine: str) -> Development | None: ...
 
 
-class AgentEventLog(Protocol):
-    """What the developer agent did in a development, as it happens."""
+class DevelopmentHistory(Protocol):
+    """What happened in each development, in order: the developer agent's work and its talk with the human."""
 
     @abstractmethod
     def follow(self, development_id: str) -> None:
-        """The next events belong to this development."""
+        """The developer agent's next events belong to this development."""
         ...
 
     @abstractmethod
-    def events(self, development_id: str, start: int = 0) -> list[AgentEvent]:
+    def add(self, development_id: str, event: DevelopmentEvent) -> None: ...
+
+    @abstractmethod
+    def events(self, development_id: str, start: int = 0) -> list[DevelopmentEvent]:
         """The events of the development from position start on."""
         ...
 
@@ -206,16 +210,16 @@ StepResult = WaitingForAnswer | Finished
 
 
 class DevelopmentWorkflow(Protocol):
-    """Runs the steps of a development; each call returns when the step ends."""
+    """Runs the steps of a development; each call returns when the step ends and calls on_stage when a stage begins."""
 
     @abstractmethod
-    def start(self, development_id: str, task_key: str) -> StepResult: ...
+    def start(self, development_id: str, task_key: str, on_stage: Callable[[Stage], None]) -> StepResult: ...
 
     @abstractmethod
-    def answer(self, development_id: str, answer: str) -> StepResult: ...
+    def answer(self, development_id: str, answer: str, on_stage: Callable[[Stage], None]) -> StepResult: ...
 
     @abstractmethod
-    def retry(self, development_id: str) -> StepResult:
+    def retry(self, development_id: str, on_stage: Callable[[Stage], None]) -> StepResult:
         """Repeat the step that was cut."""
         ...
 

@@ -1,9 +1,6 @@
-from typing import Literal
-
 from pydantic import BaseModel
 
-from agent_flow.domain.agent_run import AgentEvent
-from agent_flow.domain.development import Development, Status
+from agent_flow.domain.development import Development, DevelopmentEvent, EventKind, Stage, Status
 from agent_flow.domain.task import Task
 
 
@@ -11,6 +8,7 @@ class DevelopmentResponse(BaseModel):
     id: str
     task_key: str
     status: Status
+    stage: Stage | None  # where the flow is, also while the developer agent runs
     question: str | None
     outcome: str | None
     summary: str | None
@@ -22,6 +20,7 @@ class DevelopmentResponse(BaseModel):
             id=development.id,
             task_key=development.task_key,
             status=development.status,
+            stage=development.stage,
             question=development.question,
             outcome=development.outcome,
             summary=development.summary,
@@ -44,11 +43,11 @@ class AnswerRequest(BaseModel):
     answer: str
 
 
-class AgentEventResponse(BaseModel):
-    kind: Literal["text", "tool", "error"]
+class DevelopmentEventResponse(BaseModel):
+    kind: EventKind
     title: str  # one line
     detail: str
 
     @classmethod
-    def from_event(cls, event: AgentEvent) -> "AgentEventResponse":
+    def from_event(cls, event: DevelopmentEvent) -> "DevelopmentEventResponse":
         return cls(kind=event.kind, title=event.title, detail=event.detail)

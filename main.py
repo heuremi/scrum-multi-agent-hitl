@@ -26,11 +26,8 @@ from agent_flow.config import (
 from agent_flow.application.use_cases.sprint_planning import SprintPlanning
 from agent_flow.application.use_cases.task_development import TaskDevelopment
 from agent_flow.application.use_cases.user_stories import UserStories
-from agent_flow.infrastructure.agent_event_log.memory import MemoryAgentEventLog
 from agent_flow.infrastructure.agents.developer.opencode.developer import OpenCodeDeveloper
 from agent_flow.infrastructure.agents.product_owner.langchain.product_owner import LangChainProductOwner
-from agent_flow.infrastructure.backlog_repository.memory import MemoryBacklogRepository
-from agent_flow.infrastructure.backlog_repository.postgres import PostgresBacklogRepository
 from agent_flow.infrastructure.chat_model.openrouter import OpenRouterChatModel, build_openrouter_model
 from agent_flow.infrastructure.orchestration.langgraph.ceremonies.implementation import build_implementation_graph
 from agent_flow.infrastructure.orchestration.langgraph.checkpointer import open_checkpointer
@@ -42,11 +39,15 @@ from agent_flow.infrastructure.orchestration.langgraph.workflows.planning import
 from agent_flow.infrastructure.orchestration.langgraph.workflows.repo_preparation import build_repo_preparation_graph
 from agent_flow.infrastructure.orchestration.langgraph.workflows.user_stories import build_user_stories_graph
 from agent_flow.infrastructure.platform.machine_id import machine_id
-from agent_flow.infrastructure.sprint_repository.memory import MemorySprintRepository
-from agent_flow.infrastructure.sprint_repository.postgres import PostgresSprintRepository
+from agent_flow.infrastructure.repository.memory.backlog import MemoryBacklogRepository
+from agent_flow.infrastructure.repository.memory.development_history import MemoryDevelopmentHistory
+from agent_flow.infrastructure.repository.memory.sprint import MemorySprintRepository
+from agent_flow.infrastructure.repository.memory.task import MemoryTaskRepository
+from agent_flow.infrastructure.repository.postgres.backlog import PostgresBacklogRepository
+from agent_flow.infrastructure.repository.postgres.development_history import PostgresDevelopmentHistory
+from agent_flow.infrastructure.repository.postgres.sprint import PostgresSprintRepository
+from agent_flow.infrastructure.repository.postgres.task import PostgresTaskRepository
 from agent_flow.infrastructure.story_tracker.jira_mcp import JiraMcpClient, JiraMcpProductBacklog
-from agent_flow.infrastructure.task_repository.memory import MemoryTaskRepository
-from agent_flow.infrastructure.task_repository.postgres import PostgresTaskRepository
 from agent_flow.infrastructure.workdir.git import GitWorkdir
 from agent_flow.interfaces.cli import development as development_cli
 from agent_flow.interfaces.cli import planning as planning_cli
@@ -83,8 +84,8 @@ def build_product_owner():
     return LangChainProductOwner(model, jira=build_jira(), project_key=JIRA_PROJECT_KEY)
 
 
-def build_graph(checkpointer, workdir, event_log):
-    developer = build_developer(on_event=event_log.add)
+def build_graph(checkpointer, workdir, history):
+    developer = build_developer(on_event=history.add_agent_event)
     classifier = build_classifier()
     return build_implementation_graph(
         repo_preparation_graph=build_repo_preparation_graph(
@@ -101,6 +102,14 @@ def open_task_repository():
         tasks.setup()
         return tasks
     return MemoryTaskRepository()
+
+
+def open_development_history():
+    if CHECKPOINT_BACKEND == "postgres":
+        history = PostgresDevelopmentHistory(POSTGRES_URI)
+        history.setup()
+        return history
+    return MemoryDevelopmentHistory()
 
 
 def open_sprint_repository():
@@ -128,9 +137,9 @@ def run_now(job):
     job()
 
 
-def build_task_development(graph, event_log, run_in_background):
+def build_task_development(graph, history, run_in_background):
     workflow = LangGraphDevelopmentWorkflow(graph)
-    task_development = TaskDevelopment(open_task_repository(), workflow, event_log, machine_id(), run_in_background)
+    task_development = TaskDevelopment(open_task_repository(), workflow, history, machine_id(), run_in_background)
     task_development.recover()
     return task_development
 
@@ -193,17 +202,17 @@ def main(argv=None):
             if args.mode == "planning":
                 planning_cli.run(build_sprint_planning(checkpointer, run_now), args.options)
                 return
-            event_log = MemoryAgentEventLog()
-            graph = build_graph(checkpointer, workdir, event_log)
+            history = open_development_history()
+            graph = build_graph(checkpointer, workdir, history)
             if args.mode == "api":
                 app = create_app(
-                    task_development=build_task_development(graph, event_log, run_in_thread),
+                    task_development=build_task_development(graph, history, run_in_thread),
                     user_stories=build_user_stories(checkpointer, run_in_thread),
                     sprint_planning=build_sprint_planning(checkpointer, run_in_thread),
                 )
                 uvicorn.run(app, host=API_HOST, port=API_PORT, timeout_graceful_shutdown=API_SHUTDOWN_SECONDS)
             else:
-                development_cli.run(build_task_development(graph, event_log, run_now), args.options)
+                development_cli.run(build_task_development(graph, history, run_now), args.options)
     except psycopg.OperationalError as error:
         sys.exit(f"Could not connect to Postgres: {error}Is the database running (docker compose up -d)?")
 

@@ -4,7 +4,7 @@ from agent_flow.application.use_cases.user_stories import UserStories
 from agent_flow.domain.backlog import Backlog, BacklogExists, NoBacklog, RunInProgress, StoryNotFound
 from agent_flow.domain.story import APPROVED, NEEDS_HUMAN_VALIDATION, PENDING, REJECTED, new_story
 from agent_flow.domain.story_run import Flow, RunStatus, StoriesAlreadySaved, WrongRunStatus
-from agent_flow.infrastructure.backlog_repository.memory import MemoryBacklogRepository
+from agent_flow.infrastructure.repository.memory.backlog import MemoryBacklogRepository
 from tests.fakes import FakeStoryWorkflow, reviewed, waiting
 
 DRAFT = {

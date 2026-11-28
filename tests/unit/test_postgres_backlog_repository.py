@@ -3,7 +3,7 @@ import json
 from agent_flow.domain.backlog import Backlog
 from agent_flow.domain.story import new_story
 from agent_flow.domain.story_run import Flow
-from agent_flow.infrastructure.backlog_repository.postgres import as_row, to_backlog
+from agent_flow.infrastructure.repository.postgres.backlog import as_row, to_backlog
 
 DRAFT = {
     "as_a": "student",

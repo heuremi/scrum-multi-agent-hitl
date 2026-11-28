@@ -7,11 +7,11 @@ from fastapi.testclient import TestClient
 from agent_flow.application.use_cases.sprint_planning import SprintPlanning
 from agent_flow.application.use_cases.task_development import TaskDevelopment
 from agent_flow.application.use_cases.user_stories import UserStories
-from agent_flow.domain.agent_run import AgentEvent
-from agent_flow.infrastructure.agent_event_log.memory import MemoryAgentEventLog
-from agent_flow.infrastructure.backlog_repository.memory import MemoryBacklogRepository
-from agent_flow.infrastructure.sprint_repository.memory import MemorySprintRepository
-from agent_flow.infrastructure.task_repository.memory import MemoryTaskRepository
+from agent_flow.domain.development import DevelopmentEvent, EventKind
+from agent_flow.infrastructure.repository.memory.backlog import MemoryBacklogRepository
+from agent_flow.infrastructure.repository.memory.development_history import MemoryDevelopmentHistory
+from agent_flow.infrastructure.repository.memory.sprint import MemorySprintRepository
+from agent_flow.infrastructure.repository.memory.task import MemoryTaskRepository
 from agent_flow.interfaces.api.app import create_app
 from agent_flow.interfaces.api.routers import tasks as tasks_router
 from tests.fakes import FakeDevelopmentWorkflow, FakePlanningWorkflow, FakeProductBacklog, FakeStoryWorkflow, waiting
@@ -19,24 +19,25 @@ from tests.fakes import FakeDevelopmentWorkflow, FakePlanningWorkflow, FakeProdu
 MACHINE = "this-machine"
 DEVELOPMENT = "/api/tasks/SCRUM-1/development"
 EVENTS = f"{DEVELOPMENT}/events"
-READ = AgentEvent("tool", "read: a.py", "code")
-TEXT = AgentEvent("text", "Done.", "Done.")
+RUN = DevelopmentEvent(EventKind.RUN, "plan")
+READ = DevelopmentEvent(EventKind.TOOL, "read: a.py", "code")
+TEXT = DevelopmentEvent(EventKind.TEXT, "Done.", "Done.")
 
 
 class PublishingWorkflow(FakeDevelopmentWorkflow):
     """Each step publishes the events, like the Developer while it works, then waits for an answer."""
 
-    def __init__(self, log, events, pause=0.0):
+    def __init__(self, history, events, pause=0.0):
         super().__init__([waiting("Is the plan OK?")])
-        self.log = log
+        self.history = history
         self.events = events
         self.pause = pause
 
-    def start(self, development_id, task_key):
+    def start(self, development_id, task_key, on_stage):
         for event in self.events:
-            self.log.add(event)
+            self.history.add_agent_event(event)
             time.sleep(self.pause)
-        return super().start(development_id, task_key)
+        return super().start(development_id, task_key, on_stage)
 
 
 def run_now(job):
@@ -47,9 +48,10 @@ def run_in_thread(job):
     threading.Thread(target=job, daemon=True).start()
 
 
-def build_client(workflow=None, log=None, tasks=None, run_in_background=run_now):
-    log = log or MemoryAgentEventLog()
-    service = TaskDevelopment(tasks or MemoryTaskRepository(), workflow or FakeDevelopmentWorkflow([waiting()]), log, MACHINE, run_in_background)
+def build_client(workflow=None, history=None, tasks=None, run_in_background=run_now):
+    history = history or MemoryDevelopmentHistory()
+    workflow = workflow or FakeDevelopmentWorkflow([waiting()])
+    service = TaskDevelopment(tasks or MemoryTaskRepository(), workflow, history, MACHINE, run_in_background)
     user_stories = UserStories(MemoryBacklogRepository(), FakeStoryWorkflow(), MACHINE, run_now)
     sprint_planning = SprintPlanning(MemorySprintRepository(), FakeProductBacklog(), FakePlanningWorkflow(), MACHINE, run_now)
     return TestClient(create_app(task_development=service, user_stories=user_stories, sprint_planning=sprint_planning))
@@ -69,51 +71,57 @@ def read_stream(client, headers=None):
     return events
 
 
-def test_the_stream_sends_the_events_of_the_development_then_the_end_of_the_step():
-    log = MemoryAgentEventLog()
-    client = build_client(PublishingWorkflow(log, [READ, TEXT]), log)
+def test_the_stream_sends_the_history_of_the_development_then_the_end_of_the_step():
+    history = MemoryDevelopmentHistory()
+    client = build_client(PublishingWorkflow(history, [RUN, READ]), history)
     client.post(DEVELOPMENT)
 
     assert read_stream(client) == [
-        ("message", "0", {"kind": "tool", "title": "read: a.py", "detail": "code"}),
-        ("message", "1", {"kind": "text", "title": "Done.", "detail": "Done."}),
+        ("message", "0", {"kind": "run", "title": "plan", "detail": ""}),
+        ("message", "1", {"kind": "tool", "title": "read: a.py", "detail": "code"}),
+        ("message", "2", {"kind": "question", "title": "", "detail": "Is the plan OK?"}),
         ("end", None, {"status": "waiting"}),
     ]
 
 
 def test_the_stream_follows_a_running_step_until_it_ends(monkeypatch):
     monkeypatch.setattr(tasks_router, "EVENTS_POLL_SECONDS", 0.01)
-    log = MemoryAgentEventLog()
-    client = build_client(PublishingWorkflow(log, [READ, TEXT], pause=0.1), log, run_in_background=run_in_thread)
+    history = MemoryDevelopmentHistory()
+    client = build_client(PublishingWorkflow(history, [READ, TEXT], pause=0.1), history, run_in_background=run_in_thread)
     client.post(DEVELOPMENT)
 
     events = read_stream(client)
 
-    assert [(event, data.get("title"), data.get("status")) for event, _, data in events] == [
-        ("message", "read: a.py", None),
-        ("message", "Done.", None),
+    assert [(event, data.get("kind"), data.get("status")) for event, _, data in events] == [
+        ("message", "tool", None),
+        ("message", "text", None),
+        ("message", "question", None),
         ("end", None, "waiting"),
     ]
 
 
 def test_a_reconnection_continues_after_the_last_event_received():
-    log = MemoryAgentEventLog()
-    client = build_client(PublishingWorkflow(log, [READ, TEXT]), log)
+    history = MemoryDevelopmentHistory()
+    client = build_client(PublishingWorkflow(history, [READ, TEXT]), history)
     client.post(DEVELOPMENT)
 
     events = read_stream(client, headers={"Last-Event-ID": "0"})
 
-    assert [(event, event_id) for event, event_id, _ in events] == [("message", "1"), ("end", None)]
+    assert [(event, event_id) for event, event_id, _ in events] == [("message", "1"), ("message", "2"), ("end", None)]
 
 
-def test_the_development_of_another_machine_has_no_events():
+def test_the_development_of_another_machine_shows_its_history():
     tasks = MemoryTaskRepository()
-    log = MemoryAgentEventLog()
-    other = TaskDevelopment(tasks, PublishingWorkflow(log, [READ]), log, "other-machine", run_now)
+    history = MemoryDevelopmentHistory()
+    other = TaskDevelopment(tasks, PublishingWorkflow(history, [READ]), history, "other-machine", run_now)
     other.start("SCRUM-1")
-    client = build_client(log=log, tasks=tasks)
+    client = build_client(history=history, tasks=tasks)
 
-    assert read_stream(client) == [("end", None, {"status": "waiting"})]
+    assert [(event, data.get("kind")) for event, _, data in read_stream(client)] == [
+        ("message", "tool"),
+        ("message", "question"),
+        ("end", None),
+    ]
 
 
 def test_a_task_without_development_answers_404_before_the_stream():

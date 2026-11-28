@@ -8,7 +8,12 @@ from fastapi.sse import EventSourceResponse, ServerSentEvent
 
 from agent_flow.domain.development import Development, Status
 from agent_flow.interfaces.api.dependencies import TaskDevelopmentDep
-from agent_flow.interfaces.api.schemas.tasks import AgentEventResponse, AnswerRequest, DevelopmentResponse, TaskResponse
+from agent_flow.interfaces.api.schemas.tasks import (
+    AnswerRequest,
+    DevelopmentEventResponse,
+    DevelopmentResponse,
+    TaskResponse,
+)
 
 router = APIRouter(prefix="/tasks", tags=["tasks"])
 
@@ -65,16 +70,16 @@ async def events(
     service: TaskDevelopmentDep,
     last_event_id: Annotated[int | None, Header()] = None,
 ) -> AsyncIterable[ServerSentEvent]:
-    """What the Developer does: the events so far, then the new ones until the step ends with an "end" event."""
+    """The history of the development: the events so far, then the new ones until the step ends with an "end" event."""
     position = 0 if last_event_id is None else last_event_id + 1
     key = development.task_key
     while True:
         # The status is read before the events, so the last events of a step are sent before "end".
         development = await run_in_threadpool(service.current, key)
         for event in await run_in_threadpool(service.events, key, position):
-            yield ServerSentEvent(data=AgentEventResponse.from_event(event), id=str(position))
+            yield ServerSentEvent(data=DevelopmentEventResponse.from_event(event), id=str(position))
             position += 1
-        if development.status != Status.RUNNING or development.machine != service.machine:
+        if development.status != Status.RUNNING:
             yield ServerSentEvent(event="end", data={"status": development.status})
             return
         await asyncio.sleep(EVENTS_POLL_SECONDS)

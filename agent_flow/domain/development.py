@@ -15,6 +15,34 @@ class Status(StrEnum):
 OPEN = {Status.RUNNING, Status.WAITING, Status.STOPPED}
 
 
+class Stage(StrEnum):
+    """The part of the flow a development is in, in order."""
+
+    PREPARE_REPO = "prepare_repo"
+    PLAN = "plan"
+    CODE = "code"
+
+
+class EventKind(StrEnum):
+    RUN = "run"
+    TEXT = "text"
+    TOOL = "tool"
+    ERROR = "error"
+    QUESTION = "question"
+    ANSWER = "answer"
+    RETRY = "retry"
+    RESULT = "result"
+
+
+@dataclass(frozen=True)
+class DevelopmentEvent:
+    """One entry of a development's history: what the developer agent did or what it talked about with the human."""
+
+    kind: EventKind
+    title: str
+    detail: str = ""
+
+
 class NotOwner(Exception):
     def __init__(self, task_key: str):
         super().__init__(f"The development of {task_key} runs on another machine")
@@ -36,6 +64,7 @@ class Development:
     task_key: str
     machine: str
     status: Status = Status.RUNNING
+    stage: Stage | None = None
     question: str | None = None
     outcome: str | None = None
     summary: str | None = None
@@ -45,6 +74,9 @@ class Development:
 
     def is_completed(self) -> bool:
         return self.status == Status.FINISHED and self.outcome == COMPLETED
+
+    def enter(self, stage: Stage) -> None:
+        self.stage = stage
 
     def wait_for_answer(self, question: str) -> None:
         self.status = Status.WAITING

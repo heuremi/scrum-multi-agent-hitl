@@ -22,19 +22,18 @@ agent_flow/
 ├── config.py                      # lee .env; solo lo importan los puntos de entrada
 ├── domain/                        # entidades y reglas puras (Task y Development, Backlog y StoryRun, historias, Sprint y Planning), tipos de registros; sin frameworks
 ├── application/
-│   ├── ports.py                   # interfaces (Protocol): TaskRepository, DevelopmentWorkflow, BacklogRepository, StoryWorkflow, SprintRepository, PlanningWorkflow, Developer, AgentEventLog, ProductOwner, ChatModel, ProductBacklog, Workdir
+│   ├── ports.py                   # interfaces (Protocol): TaskRepository, DevelopmentWorkflow, BacklogRepository, StoryWorkflow, SprintRepository, PlanningWorkflow, Developer, DevelopmentHistory, ProductOwner, ChatModel, ProductBacklog, Workdir
 │   └── use_cases/                 # desarrollo de tareas (TaskDevelopment), historias de usuario (UserStories), sprint planning (SprintPlanning), clasificar la respuesta del humano
 ├── infrastructure/                # implementaciones: <rol>/<tecnología>
 │   ├── orchestration/langgraph/   # ceremonias, workflows (subgrafos), adaptadores de desarrollo, historias y planning, checkpointer: único lugar con LangGraph
 │   ├── agents/                    # roles del equipo Scrum que cumple la IA
-│   │   ├── developer/opencode/    # OpenCodeDeveloper; events.py convierte los eventos de OpenCode en AgentEvent
+│   │   ├── developer/opencode/    # OpenCodeDeveloper; events.py convierte los eventos de OpenCode en DevelopmentEvent
 │   │   └── product_owner/langchain/ # LangChainProductOwner: agente con tools de lectura y de Jira (jira_tools.py), schemas y prompts (INVEST/ISO)
 │   ├── chat_model/openrouter.py   # build_openrouter_model (ChatOpenAI) y OpenRouterChatModel
 │   ├── story_tracker/jira_mcp.py  # JiraMcpClient (llama al MCP de Atlassian) y JiraMcpProductBacklog
-│   ├── backlog_repository/        # el backlog de historias y sus ejecuciones: memory.py y postgres.py
-│   ├── sprint_repository/         # sprints y sus plannings: memory.py y postgres.py
-│   ├── task_repository/           # desarrollos de cada tarea: memory.py y postgres.py
-│   ├── agent_event_log/memory.py  # lo que hizo el Developer en el último desarrollo, para /events
+│   ├── repository/                # dónde se guardan los datos; un archivo por puerto: backlog.py, sprint.py, task.py y development_history.py
+│   │   ├── memory/                # en diccionarios; se pierden al cerrar el programa
+│   │   └── postgres/              # en la base del equipo; database.py abre la conexión y crea las tablas
 │   ├── workdir/git.py             # GitWorkdir: la carpeta de trabajo
 │   └── platform/                  # código técnico compartido (git, procesos, id de la máquina)
 └── interfaces/
@@ -202,14 +201,27 @@ Cada vez que se desarrolla una tarea de Jira se crea un *desarrollo*: corre el g
 | --- | --- |
 | `GET /api/tasks` | Tareas con su desarrollo actual |
 | `POST /api/tasks/{key}/development` | Inicia un desarrollo (202) |
-| `GET /api/tasks/{key}/development` | Estado, pregunta pendiente y resultado |
+| `GET /api/tasks/{key}/development` | Estado, etapa, pregunta pendiente y resultado |
 | `POST /api/tasks/{key}/development/answer` | Responde la pregunta: `{"answer": "..."}` (202) |
 | `POST /api/tasks/{key}/development/retry` | Repite el paso que se cortó (202) |
 | `POST /api/tasks/{key}/development/abandon` | Cierra el desarrollo sin terminarlo |
 | `GET /api/tasks/{key}/development/records` | Registros de un desarrollo terminado |
-| `GET /api/tasks/{key}/development/events` | Lo que hace el Developer, en vivo (SSE) |
+| `GET /api/tasks/{key}/development/events` | Historial del desarrollo, en vivo (SSE) |
 
-`/events` es un stream SSE (`text/event-stream`): envía los eventos del desarrollo hasta ahora y después los nuevos mientras el paso está `running`; cuando el paso termina envía `event: end` con el estado y cierra. Cada evento trae `{"kind": "text" | "tool" | "error", "title": "...", "detail": "..."}` y su posición como `id`; al reconectarse, el navegador manda `Last-Event-ID` y el stream sigue desde ahí. Los eventos se guardan en memoria en la máquina que corre el desarrollo: se pierden al cerrar la API y los desarrollos de otra máquina no tienen eventos.
+`stage` dice en qué parte del flujo va el desarrollo: `prepare_repo` (preparar el repositorio y la rama, con sus preguntas), `plan` (el plan y su revisión) o `code` (el código, su revisión y el commit). Cambia apenas empieza cada parte, también mientras el Developer trabaja; si el desarrollo se corta, termina o se abandona, queda la etapa donde pasó. Vale `null` solo antes de que empiece el primer paso.
+
+`/events` es un stream SSE (`text/event-stream`): envía el historial del desarrollo hasta ahora y después los eventos nuevos mientras el paso está `running`; cuando el paso termina envía `event: end` con el estado y cierra. Cada evento trae `{"kind": "...", "title": "...", "detail": "..."}` y su posición como `id`; al reconectarse, el navegador manda `Last-Event-ID` y el stream sigue desde ahí. Los tipos (`kind`), en el orden en que pasan:
+
+| `kind` | Qué es | `title` | `detail` |
+| --- | --- | --- | --- |
+| `run` | El Developer empieza una ejecución | `prepare_repo`, `plan`, `code` o `commit` | vacío |
+| `text`, `tool`, `error` | Lo que hace OpenCode | primera línea | texto completo |
+| `question` | Pregunta al terminar un paso | vacío | la pregunta |
+| `answer` | Respuesta del humano | vacío | la respuesta |
+| `retry` | El humano repite el paso que se cortó | vacío | vacío |
+| `result` | El desarrollo terminó | outcome | resumen |
+
+Con `CHECKPOINT_BACKEND=postgres` el historial se guarda en la tabla `development_events`: sobrevive al cierre de la API y el equipo ve el de todos. Con `memory` se pierde al cerrar la API.
 
 Reglas: una tarea no tiene dos desarrollos abiertos; si el último terminó mal o se abandonó se puede iniciar otro; uno terminado en `completed` cierra la tarea; cada máquina tiene un desarrollo abierto a la vez y solo esa máquina puede continuarlo, porque ahí están la carpeta de trabajo y la sesión de OpenCode. La máquina se identifica con un id que se genera la primera vez en `~/.agent_flow/machine_id`; si se borra ese archivo, los desarrollos abiertos de esa máquina ya no se pueden continuar.
 

@@ -4,10 +4,11 @@ from fastapi.testclient import TestClient
 from agent_flow.application.use_cases.sprint_planning import SprintPlanning
 from agent_flow.application.use_cases.task_development import TaskDevelopment
 from agent_flow.application.use_cases.user_stories import UserStories
-from agent_flow.infrastructure.agent_event_log.memory import MemoryAgentEventLog
-from agent_flow.infrastructure.backlog_repository.memory import MemoryBacklogRepository
-from agent_flow.infrastructure.sprint_repository.memory import MemorySprintRepository
-from agent_flow.infrastructure.task_repository.memory import MemoryTaskRepository
+from agent_flow.domain.development import Stage
+from agent_flow.infrastructure.repository.memory.backlog import MemoryBacklogRepository
+from agent_flow.infrastructure.repository.memory.development_history import MemoryDevelopmentHistory
+from agent_flow.infrastructure.repository.memory.sprint import MemorySprintRepository
+from agent_flow.infrastructure.repository.memory.task import MemoryTaskRepository
 from agent_flow.interfaces.api.app import create_app
 from tests.fakes import (
     FakeDevelopmentWorkflow,
@@ -26,16 +27,16 @@ def run_now(job):
     job()
 
 
-def build_client(*results, tasks=None):
-    workflow = FakeDevelopmentWorkflow(results, records=[{"kind": "agent_run"}])
-    service = TaskDevelopment(tasks or MemoryTaskRepository(), workflow, MemoryAgentEventLog(), MACHINE, run_now)
+def build_client(*results, tasks=None, stages=()):
+    workflow = FakeDevelopmentWorkflow(results, records=[{"kind": "agent_run"}], stages=stages)
+    service = TaskDevelopment(tasks or MemoryTaskRepository(), workflow, MemoryDevelopmentHistory(), MACHINE, run_now)
     user_stories = UserStories(MemoryBacklogRepository(), FakeStoryWorkflow(), MACHINE, run_now)
     sprint_planning = SprintPlanning(MemorySprintRepository(), FakeProductBacklog(), FakePlanningWorkflow(), MACHINE, run_now)
     return TestClient(create_app(task_development=service, user_stories=user_stories, sprint_planning=sprint_planning))
 
 
 def test_start_answers_202_and_the_step_runs_in_the_background():
-    client = build_client(waiting("Is the branch OK?"))
+    client = build_client(waiting("Is the branch OK?"), stages=[Stage.PREPARE_REPO])
 
     response = client.post(DEVELOPMENT)
 
@@ -44,6 +45,7 @@ def test_start_answers_202_and_the_step_runs_in_the_background():
     assert response.json()["mine"] is True
     current = client.get(DEVELOPMENT).json()
     assert current["status"] == "waiting"
+    assert current["stage"] == "prepare_repo"
     assert current["question"] == "Is the branch OK?"
 
 
@@ -84,7 +86,7 @@ def test_list_tasks():
 
 def test_development_of_another_machine_is_read_only():
     tasks = MemoryTaskRepository()
-    other = TaskDevelopment(tasks, FakeDevelopmentWorkflow([waiting()]), MemoryAgentEventLog(), "other-machine", run_now)
+    other = TaskDevelopment(tasks, FakeDevelopmentWorkflow([waiting()]), MemoryDevelopmentHistory(), "other-machine", run_now)
     other.start("SCRUM-1")
     client = build_client(tasks=tasks)
 

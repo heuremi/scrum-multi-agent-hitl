@@ -1,6 +1,6 @@
 from agent_flow.domain.backlog import Backlog
 from agent_flow.domain.story_run import Flow, RunStatus
-from agent_flow.infrastructure.backlog_repository.memory import MemoryBacklogRepository
+from agent_flow.infrastructure.repository.memory.backlog import MemoryBacklogRepository
 
 
 def backlog():

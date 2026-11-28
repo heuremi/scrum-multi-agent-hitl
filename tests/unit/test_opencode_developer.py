@@ -1,9 +1,11 @@
 import base64
 from datetime import date
 
+from agent_flow.domain.agent_run import AgentResult
+from agent_flow.domain.development import EventKind
 from agent_flow.domain.sprint_plan import MAX_TASK_HOURS
 from agent_flow.infrastructure.agents.developer.opencode import prompts
-from agent_flow.infrastructure.agents.developer.opencode.developer import jira_mcp_env
+from agent_flow.infrastructure.agents.developer.opencode.developer import OpenCodeDeveloper, jira_mcp_env
 
 
 def test_jira_mcp_env_encodes_the_credentials():
@@ -88,3 +90,26 @@ def test_publishing_again_asks_to_check_what_is_already_published():
     assert message.startswith(feedback)
     assert "so you create nothing twice" in message
     assert message.endswith(prompts.publication_format(["SCRUM-1"]))
+
+
+def test_each_development_step_publishes_its_start(monkeypatch, tmp_path):
+    events = []
+    developer = OpenCodeDeveloper(tmp_path, model="model", on_event=events.append)
+    monkeypatch.setattr(developer.runner, "run", lambda *args: AgentResult(True, "Done."))
+
+    developer.prepare_repo("SCRUM-1")
+    developer.plan("SCRUM-1")
+    developer.code("SCRUM-1")
+    developer.commit()
+
+    assert [event.title for event in events if event.kind == EventKind.RUN] == ["prepare_repo", "plan", "code", "commit"]
+
+
+def test_a_start_that_cannot_be_published_does_not_stop_the_step(monkeypatch, tmp_path):
+    def broken(event):
+        raise RuntimeError("The database is down")
+
+    developer = OpenCodeDeveloper(tmp_path, model="model", on_event=broken)
+    monkeypatch.setattr(developer.runner, "run", lambda *args: AgentResult(True, "Done."))
+
+    assert developer.plan("SCRUM-1").output == "Done."

@@ -1,5 +1,5 @@
 from dataclasses import dataclass
-from typing import Literal, TypedDict
+from typing import TypedDict
 
 
 class Usage(TypedDict):
@@ -21,12 +21,3 @@ class AgentResult[T = str]:
     session: str | None = None
     model: str | None = None
     usage: Usage | None = None
-
-
-@dataclass(frozen=True)
-class AgentEvent:
-    """Something the agent did while it worked: wrote a text, used a tool or hit an error."""
-
-    kind: Literal["text", "tool", "error"]
-    title: str
-    detail: str = ""
