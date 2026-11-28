@@ -1,6 +1,7 @@
 from typing import NotRequired, TypedDict
 
 from agent_flow.domain.agent_run import Usage
+from agent_flow.domain.story import APPROVED, REJECTED
 
 # Values of Record["kind"].
 AGENT_RUN = "agent_run"
@@ -29,6 +30,16 @@ class HumanReview(Record):
     feedback: str
 
 
+class StoryReview(HumanReview):
+    """The human's review of one user story (stage "story").
+
+    status is the one the story got, or None when the human sent it back to refine with feedback.
+    """
+
+    story: str
+    status: str | None
+
+
 class AgentProposal(Record):
     """What an agent proposed in one round of a step, and the problems the rules found in it."""
 
@@ -42,6 +53,19 @@ class AgentProposal(Record):
 
 def review_record(stage: str, at: str, approved: bool, feedback: str) -> HumanReview:
     return {"kind": HUMAN_REVIEW, "at": at, "stage": stage, "approved": approved, "feedback": feedback}
+
+
+def story_review_record(story: str, status: str | None, reply: str, at: str) -> StoryReview:
+    """The reply is kept as feedback unless it only approved or rejected the story."""
+    return {
+        "kind": HUMAN_REVIEW,
+        "at": at,
+        "stage": "story",
+        "approved": status == APPROVED,
+        "feedback": "" if status in (APPROVED, REJECTED) else reply,
+        "story": story,
+        "status": status,
+    }
 
 
 def proposal_record(

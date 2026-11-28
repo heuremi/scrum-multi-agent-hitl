@@ -1,6 +1,7 @@
 from langgraph.types import interrupt
 
 from agent_flow.application.ports import ProductOwner
+from agent_flow.domain.records import story_review_record
 from agent_flow.domain.story import (
     APPROVED,
     NEEDS_HUMAN_VALIDATION,
@@ -14,7 +15,7 @@ from agent_flow.domain.story import (
     review_decision,
     update_story,
 )
-from agent_flow.infrastructure.orchestration.langgraph.records import run_agent
+from agent_flow.infrastructure.orchestration.langgraph.records import now, run_agent
 from agent_flow.infrastructure.orchestration.langgraph.workflows.user_stories import prompts
 from agent_flow.infrastructure.orchestration.langgraph.workflows.user_stories.state import (
     AddState,
@@ -76,16 +77,23 @@ def make_review_story(max_refinements):
         index = state["current_index"]
         story = state["in_review"][index]
         reply = interrupt(prompts.review_message(story, index + 1, len(state["in_review"])))
+        answered_at = now()
         feedback_history = story["feedback_history"] + [reply]
 
         status = review_decision(reply, story["refinements"], max_refinements)
+        record = story_review_record(story["id"], status, reply, answered_at)
         if status is None:
-            return {"in_review": update_story(state["in_review"], index, {"feedback_history": feedback_history})}
+            changes = {"feedback_history": feedback_history}
+            return {"in_review": update_story(state["in_review"], index, changes), "records": [record]}
 
         changes = {"status": status}
         if status == NEEDS_HUMAN_VALIDATION:
             changes["feedback_history"] = feedback_history
-        return {"in_review": update_story(state["in_review"], index, changes), "current_index": index + 1}
+        return {
+            "in_review": update_story(state["in_review"], index, changes),
+            "current_index": index + 1,
+            "records": [record],
+        }
 
     return review_story
 
