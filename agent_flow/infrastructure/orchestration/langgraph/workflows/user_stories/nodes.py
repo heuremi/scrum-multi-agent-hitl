@@ -14,6 +14,7 @@ from agent_flow.domain.story import (
     review_decision,
     update_story,
 )
+from agent_flow.infrastructure.orchestration.langgraph.records import run_agent
 from agent_flow.infrastructure.orchestration.langgraph.workflows.user_stories import prompts
 from agent_flow.infrastructure.orchestration.langgraph.workflows.user_stories.state import (
     AddState,
@@ -22,10 +23,17 @@ from agent_flow.infrastructure.orchestration.langgraph.workflows.user_stories.st
     UserStoriesState,
 )
 
+PRODUCT_OWNER = "product_owner"
+
 
 def make_analyze_context(product_owner: ProductOwner):
     def analyze_context(state: GenerateState):
-        return {"questions": product_owner.analyze_context(state["instruction"], state["context"]).output}
+        result, run = run_agent(
+            PRODUCT_OWNER,
+            "analyze_context",
+            lambda: product_owner.analyze_context(state["instruction"], state["context"]),
+        )
+        return {"questions": result.output, "records": [run]}
 
     return analyze_context
 
@@ -37,8 +45,13 @@ def ask_human(state: GenerateState):
 
 def make_generate_stories(product_owner: ProductOwner):
     def generate_stories(state: GenerateState):
-        drafts = product_owner.generate_stories(state["instruction"], state["context"]).output
-        return {"in_review": [new_story(number, draft) for number, draft in enumerate(drafts, start=1)]}
+        result, run = run_agent(
+            PRODUCT_OWNER,
+            "generate_stories",
+            lambda: product_owner.generate_stories(state["instruction"], state["context"]),
+        )
+        stories = [new_story(number, draft) for number, draft in enumerate(result.output, start=1)]
+        return {"in_review": stories, "records": [run]}
 
     return generate_stories
 
@@ -85,9 +98,14 @@ def make_refine_story(product_owner: ProductOwner):
         new_answers = story["answers"][story["applied_answers"]:]
         new_feedback = story["feedback_history"][-1] if has_new_feedback(story) else ""
 
-        draft = product_owner.refine_story(
-            state["instruction"], state["context"], story, approved, new_answers, new_feedback
-        ).output
+        result, run = run_agent(
+            PRODUCT_OWNER,
+            "refine_story",
+            lambda: product_owner.refine_story(
+                state["instruction"], state["context"], story, approved, new_answers, new_feedback
+            ),
+        )
+        draft = result.output
         open_questions = [q for q in draft["open_questions"] if not is_client_question(q, story["client_questions"])]
         changes = {
             **draft,
@@ -95,7 +113,7 @@ def make_refine_story(product_owner: ProductOwner):
             "refinements": story["refinements"] + (1 if has_new_feedback(story) else 0),
             "applied_answers": len(story["answers"]),
         }
-        return {"in_review": update_story(state["in_review"], index, changes)}
+        return {"in_review": update_story(state["in_review"], index, changes), "records": [run]}
 
     return refine_story
 
@@ -103,8 +121,12 @@ def make_refine_story(product_owner: ProductOwner):
 def make_add_story(product_owner: ProductOwner):
     def add_story(state: AddState):
         approved = approved_context(state["existing_stories"], state["in_review"])
-        draft = product_owner.add_story(state["instruction"], state["context"], approved, state["request"]).output
-        return {"in_review": [new_story(next_story_number(state["existing_stories"]), draft)]}
+        result, run = run_agent(
+            PRODUCT_OWNER,
+            "add_story",
+            lambda: product_owner.add_story(state["instruction"], state["context"], approved, state["request"]),
+        )
+        return {"in_review": [new_story(next_story_number(state["existing_stories"]), result.output)], "records": [run]}
 
     return add_story
 
@@ -116,9 +138,10 @@ def make_publish_stories(product_owner: ProductOwner):
         stories = stories_to_publish(state["existing_stories"], state["in_review"])
         if not stories:
             return {"published": {}}
-        keys = product_owner.publish_stories(stories).output
+        result, run = run_agent(PRODUCT_OWNER, "publish_stories", lambda: product_owner.publish_stories(stories))
         asked = {story["id"] for story in stories}
-        return {"published": {story_id: key for story_id, key in keys.items() if story_id in asked}}
+        published = {story_id: key for story_id, key in result.output.items() if story_id in asked}
+        return {"published": published, "records": [run]}
 
     return publish_stories
 

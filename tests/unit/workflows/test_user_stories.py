@@ -6,6 +6,7 @@ from agent_flow.infrastructure.orchestration.langgraph.workflows.user_stories im
     build_add_graph,
     build_generate_graph,
     build_refine_graph,
+    build_user_stories_graph,
     initial_add_state,
     initial_generate_state,
     initial_refine_state,
@@ -124,3 +125,36 @@ def test_refine_does_not_show_the_old_version_as_an_approved_story():
     run_with_replies(graph, state, ["aprobar"])
 
     assert [s["id"] for s in product_owner.approved_seen] == ["US-2"]
+
+
+def actions(records):
+    return [(record["kind"], record["agent"], record["action"]) for record in records]
+
+
+def test_each_product_owner_run_is_recorded_once():
+    """The generate flow nests two subgraphs: none of them gives back the records of the graph above."""
+    refined = {**DRAFT, "i_want": "to log in with Google"}
+    product_owner = FakeProductOwner(questions=["Who are the users?"], stories=[DRAFT], refined=[refined])
+    graph = build_user_stories_graph(product_owner, 3, checkpointer=InMemorySaver())
+
+    result, _ = run_with_replies(graph, initial_generate_state(backlog()), ["1. Students", "use Google", "aprobar"])
+
+    assert actions(result["records"]) == [
+        ("agent_run", "product_owner", "analyze_context"),
+        ("agent_run", "product_owner", "generate_stories"),
+        ("agent_run", "product_owner", "refine_story"),
+        ("agent_run", "product_owner", "publish_stories"),
+    ]
+    assert result["records"][0]["model"] == "fake-model"
+
+
+def test_the_add_flow_records_its_product_owner_runs():
+    product_owner = FakeProductOwner(added=[DRAFT])
+    graph = build_user_stories_graph(product_owner, 3, checkpointer=InMemorySaver())
+
+    result, _ = run_with_replies(graph, initial_add_state(backlog(), "log in"), ["aprobar"])
+
+    assert actions(result["records"]) == [
+        ("agent_run", "product_owner", "add_story"),
+        ("agent_run", "product_owner", "publish_stories"),
+    ]

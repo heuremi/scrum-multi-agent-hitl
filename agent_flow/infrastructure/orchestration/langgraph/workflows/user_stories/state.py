@@ -3,9 +3,10 @@ from typing import TypedDict
 from agent_flow.domain.backlog import Backlog
 from agent_flow.domain.story import UserStory
 from agent_flow.domain.story_run import Flow
+from agent_flow.infrastructure.orchestration.langgraph.records import Recorded
 
 
-class ReviewState(TypedDict):
+class ReviewInput(TypedDict):
     instruction: str
     context: str
     existing_stories: list[UserStory]
@@ -13,17 +14,29 @@ class ReviewState(TypedDict):
     current_index: int
 
 
-class GenerateState(ReviewState):
+class GenerateInput(ReviewInput):
     questions: list[str]
 
 
-class AddState(ReviewState):
+class AddInput(ReviewInput):
     request: str
+
+
+class ReviewState(ReviewInput, Recorded):
+    pass
+
+
+class GenerateState(GenerateInput, Recorded):
+    pass
+
+
+class AddState(AddInput, Recorded):
+    pass
 
 
 class UserStoriesState(GenerateState, AddState):
     flow: Flow
-    published: dict[str, str] 
+    published: dict[str, str]
 
 
 def initial_review_state(backlog: Backlog, in_review: list[UserStory] | None = None):
@@ -33,6 +46,7 @@ def initial_review_state(backlog: Backlog, in_review: list[UserStory] | None = N
         "existing_stories": backlog.stories,
         "in_review": in_review or [],
         "current_index": 0,
+        "records": [],
     }
 
 

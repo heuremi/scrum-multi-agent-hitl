@@ -18,8 +18,11 @@ from agent_flow.infrastructure.orchestration.langgraph.workflows.user_stories.ro
     review_route,
 )
 from agent_flow.infrastructure.orchestration.langgraph.workflows.user_stories.state import (
+    AddInput,
     AddState,
+    GenerateInput,
     GenerateState,
+    ReviewInput,
     ReviewState,
     UserStoriesState,
 )
@@ -30,7 +33,7 @@ PUBLISH = "publish"
 
 def build_review_graph(product_owner: ProductOwner, max_refinements: int):
     """For each story of the run, in order: the human answers its questions, then approves, rejects or refines it."""
-    builder = StateGraph(ReviewState)
+    builder = StateGraph(ReviewState, input_schema=ReviewInput)
 
     builder.add_node("answer_question", answer_question)
     builder.add_node("refine_story", make_refine_story(product_owner))
@@ -44,7 +47,7 @@ def build_review_graph(product_owner: ProductOwner, max_refinements: int):
 
 
 def build_generate_graph(product_owner: ProductOwner, max_refinements: int, checkpointer=None):
-    builder = StateGraph(GenerateState)
+    builder = StateGraph(GenerateState, input_schema=GenerateInput)
 
     builder.add_node("analyze_context", make_analyze_context(product_owner))
     builder.add_node("ask_human", ask_human)
@@ -61,7 +64,7 @@ def build_generate_graph(product_owner: ProductOwner, max_refinements: int, chec
 
 
 def build_add_graph(product_owner: ProductOwner, max_refinements: int, checkpointer=None):
-    builder = StateGraph(AddState)
+    builder = StateGraph(AddState, input_schema=AddInput)
 
     builder.add_node("add_story", make_add_story(product_owner))
     builder.add_node("review_stories", build_review_graph(product_owner, max_refinements))
@@ -75,7 +78,7 @@ def build_add_graph(product_owner: ProductOwner, max_refinements: int, checkpoin
 
 def build_refine_graph(product_owner: ProductOwner, max_refinements: int, checkpointer=None):
     """The story comes reopened with the human's feedback, so the review refines it first."""
-    builder = StateGraph(ReviewState)
+    builder = StateGraph(ReviewState, input_schema=ReviewInput)
 
     builder.add_node("review_stories", build_review_graph(product_owner, max_refinements))
 
