@@ -143,7 +143,8 @@ def read_usage(messages) -> tuple[str | None, Usage | None]:
 def add_tokens(usage, tokens):
     """Add the tokens of one model call to the run's total, counting each token once, as the Developer does.
 
-    LangChain counts the cache tokens in the input and the reasoning tokens in the output, so they are taken out.
+    LangChain counts the cache tokens in the input and the reasoning tokens in the output, so they are taken out,
+    never below 0, in case a provider reports them some other way.
     """
     usage = usage or {
         "input_tokens": 0,
@@ -157,8 +158,8 @@ def add_tokens(usage, tokens):
     cache_write = input_details.get("cache_creation") or 0
     reasoning = (tokens.get("output_token_details") or {}).get("reasoning") or 0
     return {
-        "input_tokens": usage["input_tokens"] + tokens["input_tokens"] - cache_read - cache_write,
-        "output_tokens": usage["output_tokens"] + tokens["output_tokens"] - reasoning,
+        "input_tokens": usage["input_tokens"] + max(0, tokens["input_tokens"] - cache_read - cache_write),
+        "output_tokens": usage["output_tokens"] + max(0, tokens["output_tokens"] - reasoning),
         "reasoning_tokens": usage["reasoning_tokens"] + reasoning,
         "cache_read_tokens": usage["cache_read_tokens"] + cache_read,
         "cache_write_tokens": usage["cache_write_tokens"] + cache_write,

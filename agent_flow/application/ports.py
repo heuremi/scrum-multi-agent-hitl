@@ -328,6 +328,7 @@ class StoryWorkflow(Protocol):
     def records(self, run_id: str) -> list[Record]:
         """What the Product Owner and the human did in the run.
 
+        Complete only once the run ended: the records of a step reach the run when its part of the flow ends.
         A run older than the records has none, or only the ones of the steps it ran after they existed.
         """
         ...

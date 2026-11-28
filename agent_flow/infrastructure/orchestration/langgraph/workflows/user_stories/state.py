@@ -60,6 +60,9 @@ def initial_add_state(backlog: Backlog, request: str):
 
 
 def initial_refine_state(backlog: Backlog, story: UserStory):
-    """The story comes reopened with the human's feedback: asking for the refine is the review that sends it back."""
+    """The story comes reopened with the human's feedback: asking for the refine is the review that sends it back.
+
+    It is the input of the user stories graph: the refine graph alone takes no records as input.
+    """
     sent_back = story_review_record(story["id"], None, story["feedback_history"][-1], now())
     return {**initial_review_state(backlog, [story]), "flow": Flow.REFINE, "records": [sent_back]}
