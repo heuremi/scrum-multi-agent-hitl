@@ -1,18 +1,19 @@
 from typing import NotRequired, TypedDict
 
 from agent_flow.domain.agent_run import Usage
-from agent_flow.domain.story import APPROVED, REJECTED
+from agent_flow.domain.story import APPROVED, REJECTED, is_unknown_answer
 
 # Values of Record["kind"].
 AGENT_RUN = "agent_run"
 HUMAN_REVIEW = "human_review"
 AGENT_PROPOSAL = "agent_proposal"
+HUMAN_ANSWER = "human_answer"
 
 
 class Record(TypedDict):
     kind: str
     at: str  # ISO 8601, UTC
-    workflow: NotRequired[str]  # set by the ceremony when the workflow ends
+    workflow: NotRequired[str]
     run: NotRequired[str]  # set when the records of several story runs are given together
 
 
@@ -41,6 +42,19 @@ class StoryReview(HumanReview):
     status: str | None
 
 
+class HumanAnswer(Record):
+    """The human's answer to questions of the Product Owner; one reply can answer several questions.
+
+    story is None for the questions about the context, asked before writing the stories.
+    unknown is True when the human did not know the answer, so the question is left for the client.
+    """
+
+    story: str | None
+    questions: list[str]
+    answer: str
+    unknown: bool
+
+
 class AgentProposal(Record):
     """What an agent proposed in one round of a step, and the problems the rules found in it."""
 
@@ -66,6 +80,17 @@ def story_review_record(story: str, status: str | None, reply: str, at: str) -> 
         "feedback": "" if status in (APPROVED, REJECTED) else reply,
         "story": story,
         "status": status,
+    }
+
+
+def answer_record(story: str | None, questions: list[str], answer: str, at: str) -> HumanAnswer:
+    return {
+        "kind": HUMAN_ANSWER,
+        "at": at,
+        "story": story,
+        "questions": questions,
+        "answer": answer,
+        "unknown": is_unknown_answer(answer),
     }
 
 

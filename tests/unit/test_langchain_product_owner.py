@@ -8,6 +8,7 @@ from agent_flow.infrastructure.agents.product_owner.langchain.product_owner impo
     TASKS,
     AgentDidNotAnswer,
     LangChainProductOwner,
+    add_tokens,
 )
 from agent_flow.infrastructure.agents.product_owner.langchain.tools import list_approved_stories, list_sections, read_section
 from agent_flow.infrastructure.story_tracker.jira_mcp import JiraMcpClient
@@ -261,3 +262,16 @@ def test_the_candidates_cannot_be_empty():
 
     assert candidates == ["SCRUM-1"]
     assert "choose at least one story" in tool_results(model)[0]
+
+
+def test_the_token_counts_never_go_below_zero():
+    tokens = {
+        "input_tokens": 10,
+        "output_tokens": 5,
+        "input_token_details": {"cache_read": 20},
+        "output_token_details": {"reasoning": 8},
+    }
+
+    usage = add_tokens(None, tokens)
+
+    assert (usage["input_tokens"], usage["output_tokens"]) == (0, 0)

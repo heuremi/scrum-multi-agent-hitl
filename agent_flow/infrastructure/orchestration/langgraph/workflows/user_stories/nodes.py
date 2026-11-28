@@ -1,7 +1,7 @@
 from langgraph.types import interrupt
 
 from agent_flow.application.ports import ProductOwner
-from agent_flow.domain.records import story_review_record
+from agent_flow.domain.records import answer_record, story_review_record
 from agent_flow.domain.story import (
     APPROVED,
     NEEDS_HUMAN_VALIDATION,
@@ -41,7 +41,8 @@ def make_analyze_context(product_owner: ProductOwner):
 
 def ask_human(state: GenerateState):
     answers = interrupt(prompts.questions_message(state["questions"]))
-    return {"context": state["context"] + prompts.answers_section(state["questions"], answers)}
+    record = answer_record(None, state["questions"], answers, now())
+    return {"context": state["context"] + prompts.answers_section(state["questions"], answers), "records": [record]}
 
 
 def make_generate_stories(product_owner: ProductOwner):
@@ -62,6 +63,7 @@ def answer_question(state: ReviewState):
     story = state["in_review"][index]
     question = story["open_questions"][0]
     reply = interrupt(prompts.question_message(story, question))
+    record = answer_record(story["id"], [question], reply, now())
     remaining = story["open_questions"][1:]
 
     if is_unknown_answer(reply):
@@ -69,7 +71,7 @@ def answer_question(state: ReviewState):
     else:
         changes = {"open_questions": remaining, "answers": story["answers"] + [f"Q: {question}\nA: {reply}"]}
 
-    return {"in_review": update_story(state["in_review"], index, changes)}
+    return {"in_review": update_story(state["in_review"], index, changes), "records": [record]}
 
 
 def make_review_story(max_refinements):
