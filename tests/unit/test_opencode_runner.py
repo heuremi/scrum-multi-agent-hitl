@@ -96,3 +96,22 @@ def test_opencode_is_killed_after_the_timeout_and_keeps_the_events_until_then(mo
     assert result.output == "OpenCode did not finish within 0.1 seconds."
     assert result.session == "ses-1"
     assert published == [TEXT]
+
+
+def test_the_tokens_of_every_step_are_added_up():
+    steps = [
+        {"input": 100, "output": 30, "reasoning": 20, "cache": {"read": 50, "write": 10}},
+        {"input": 40, "output": 5},
+    ]
+
+    usage = None
+    for tokens in steps:
+        usage = runner.add_tokens(usage, tokens)
+
+    assert usage == {
+        "input_tokens": 140,
+        "output_tokens": 35,
+        "reasoning_tokens": 20,
+        "cache_read_tokens": 50,
+        "cache_write_tokens": 10,
+    }

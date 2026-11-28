@@ -1,19 +1,22 @@
 from dataclasses import dataclass
-from typing import TypedDict
+from typing import NotRequired, TypedDict
 
 
 class Usage(TypedDict):
-    input_tokens: int  # without the tokens read from cache
-    output_tokens: int
+    """The tokens of an agent run; each one is counted in a single field, so they can be added up."""
+
+    input_tokens: int  # without the tokens read from or written to the cache
+    output_tokens: int  # without the reasoning tokens
     reasoning_tokens: int
     cache_read_tokens: int
+    cache_write_tokens: NotRequired[int]
 
 
 @dataclass(frozen=True)
-class AgentResult[T = str]:
+class AgentResult[T]:
     """What an agent returns: its output, the model and the tokens it used to get it.
 
-    The Developer's output is its text (str); the Product Owner's is its validated answer.
+    The Developer's output is its text (AgentResult[str]); the Product Owner's is its validated answer.
     """
 
     success: bool

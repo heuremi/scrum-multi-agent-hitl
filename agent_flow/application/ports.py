@@ -47,28 +47,28 @@ class BacklogRepository(Protocol):
 
 class Developer(Protocol):
     @abstractmethod
-    def prepare_repo(self, task: str, feedback: str = "", session: str | None = None) -> AgentResult: ...
+    def prepare_repo(self, task: str, feedback: str = "", session: str | None = None) -> AgentResult[str]: ...
 
     @abstractmethod
-    def plan(self, task: str, feedback: str = "", session: str | None = None) -> AgentResult: ...
+    def plan(self, task: str, feedback: str = "", session: str | None = None) -> AgentResult[str]: ...
 
     @abstractmethod
-    def code(self, task: str, feedback: str = "", session: str | None = None) -> AgentResult: ...
+    def code(self, task: str, feedback: str = "", session: str | None = None) -> AgentResult[str]: ...
 
     @abstractmethod
-    def commit(self, session: str | None = None) -> AgentResult: ...
+    def commit(self, session: str | None = None) -> AgentResult[str]: ...
 
     @abstractmethod
     def estimate(
         self, goal: str, candidates: list[BacklogItem], capacity: int, feedback: str = "", session: str | None = None
-    ) -> AgentResult:
+    ) -> AgentResult[str]:
         """Give story points to the candidates and select the ones that fit; the output ends with a Selection as JSON."""
         ...
 
     @abstractmethod
     def break_down(
         self, story: BacklogItem, story_points: float, feedback: str = "", session: str | None = None
-    ) -> AgentResult:
+    ) -> AgentResult[str]:
         """Break the story into tasks; the output ends with {"tasks": [TaskDraft, ...]} as JSON."""
         ...
 
@@ -81,7 +81,7 @@ class Developer(Protocol):
         sprint_end: date,
         feedback: str = "",
         session: str | None = None,
-    ) -> AgentResult:
+    ) -> AgentResult[str]:
         """Publish the approved plan in the story tracker; the output ends with the sprint id and the task keys as JSON."""
         ...
 
@@ -326,5 +326,8 @@ class StoryWorkflow(Protocol):
 
     @abstractmethod
     def records(self, run_id: str) -> list[Record]:
-        """What the Product Owner and the human did in the run (empty for a run older than the records)."""
+        """What the Product Owner and the human did in the run.
+
+        A run older than the records has none, or only the ones of the steps it ran after they existed.
+        """
         ...

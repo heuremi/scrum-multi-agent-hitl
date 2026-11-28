@@ -52,7 +52,7 @@ def scripted(*answers):
     return ScriptedChatModel(messages=iter(answers))
 
 
-def used(message, input_tokens, output_tokens, cache_read=0, reasoning=0):
+def used(message, input_tokens, output_tokens, cache_read=0, cache_write=0, reasoning=0):
     """The message with the model and the tokens the provider reports, as LangChain gives them."""
     return message.model_copy(
         update={
@@ -61,7 +61,7 @@ def used(message, input_tokens, output_tokens, cache_read=0, reasoning=0):
                 "input_tokens": input_tokens,
                 "output_tokens": output_tokens,
                 "total_tokens": input_tokens + output_tokens,
-                "input_token_details": {"cache_read": cache_read},
+                "input_token_details": {"cache_read": cache_read, "cache_creation": cache_write},
                 "output_token_details": {"reasoning": reasoning},
             },
         }
@@ -149,15 +149,23 @@ def test_an_api_error_reaches_the_flow_as_it_is():
 def test_the_answer_comes_with_the_model_and_the_tokens_of_all_its_calls():
     model = scripted(
         used(call("list_sections", "1"), input_tokens=100, output_tokens=10, reasoning=4),
-        used(call("Generation", "2", stories=[DRAFT]), input_tokens=300, output_tokens=50, cache_read=80),
+        used(
+            call("Generation", "2", stories=[DRAFT]), input_tokens=300, output_tokens=50, cache_read=80, cache_write=20
+        ),
     )
 
     result = LangChainProductOwner(model).generate_stories("Write the stories", DOCUMENT)
 
     assert result.success
     assert result.model == "openai/gpt-test"
-    # input_tokens leaves out the cached ones: 100 + (300 - 80)
-    assert result.usage == {"input_tokens": 320, "output_tokens": 60, "reasoning_tokens": 4, "cache_read_tokens": 80}
+    # each token counted once, as OpenCode does: input 100 + (300 - 80 - 20), output (10 - 4) + 50
+    assert result.usage == {
+        "input_tokens": 300,
+        "output_tokens": 56,
+        "reasoning_tokens": 4,
+        "cache_read_tokens": 80,
+        "cache_write_tokens": 20,
+    }
 
 
 def test_without_reported_tokens_the_usage_is_none():
