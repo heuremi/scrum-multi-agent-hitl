@@ -323,3 +323,8 @@ class StoryWorkflow(Protocol):
     def retry(self, run_id: str) -> StoryStep:
         """Repeat the step that was cut; a run that already ended returns its result again."""
         ...
+
+    @abstractmethod
+    def records(self, run_id: str) -> list[Record]:
+        """What the Product Owner and the human did in the run (empty for a run older than the records)."""
+        ...

@@ -13,6 +13,7 @@ class Record(TypedDict):
     kind: str
     at: str  # ISO 8601, UTC
     workflow: NotRequired[str]  # set by the ceremony when the workflow ends
+    run: NotRequired[str]  # set when the records of several story runs are given together
 
 
 class AgentRun(Record):

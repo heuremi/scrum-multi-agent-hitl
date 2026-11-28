@@ -268,10 +268,14 @@ class FakePlanningWorkflow(PlanningWorkflow):
 
 
 class FakeStoryWorkflow(StoryWorkflow):
-    """Returns the scripted steps in order; a scripted exception is raised instead."""
+    """Returns the scripted steps in order; a scripted exception is raised instead.
 
-    def __init__(self, steps=()):
+    Every run has the same scripted records.
+    """
+
+    def __init__(self, steps=(), records=()):
         self.steps = list(steps)
+        self.recorded = list(records)
         self.calls = []
 
     def _next(self):
@@ -299,6 +303,10 @@ class FakeStoryWorkflow(StoryWorkflow):
     def retry(self, run_id):
         self.calls.append(("retry", run_id))
         return self._next()
+
+    def records(self, run_id):
+        self.calls.append(("records", run_id))
+        return list(self.recorded)
 
 
 def reviewed(new=(), refined=(), context="Context", published=None):

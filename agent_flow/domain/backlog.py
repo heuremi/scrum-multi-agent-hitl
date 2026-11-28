@@ -1,7 +1,7 @@
 from dataclasses import dataclass, field
 
 from agent_flow.domain.story import APPROVED, UserStory, next_story_number, story_id
-from agent_flow.domain.story_run import Flow, StoryRun
+from agent_flow.domain.story_run import Flow, RunStatus, StoryRun
 
 
 class StoryNotFound(Exception):
@@ -54,6 +54,10 @@ class Backlog:
         if not self.runs:
             raise NoRun()
         return self.runs[-1]
+
+    def finished_runs(self) -> list[StoryRun]:
+        """The runs that saved their stories, in order; the abandoned and the open ones are left out."""
+        return [run for run in self.runs if run.status == RunStatus.FINISHED]
 
     def story(self, story_id: str) -> UserStory:
         for story in self.stories:

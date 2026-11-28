@@ -40,8 +40,8 @@ def approved(number):
     return {**new_story(number, DRAFT), "status": APPROVED}
 
 
-def build_client(*steps, backlogs=None, machine=MACHINE, run_in_background=run_now):
-    workflow = FakeStoryWorkflow(steps)
+def build_client(*steps, backlogs=None, machine=MACHINE, run_in_background=run_now, records=()):
+    workflow = FakeStoryWorkflow(steps, records)
     user_stories = UserStories(backlogs or MemoryBacklogRepository(), workflow, machine, run_in_background)
     task_development = TaskDevelopment(MemoryTaskRepository(), FakeDevelopmentWorkflow(), MemoryDevelopmentHistory(), machine, run_now)
     sprint_planning = SprintPlanning(MemorySprintRepository(), FakeProductBacklog(), FakePlanningWorkflow(), machine, run_now)
@@ -140,6 +140,7 @@ def test_before_generating_there_is_no_backlog():
 
     assert client.get("/api/backlog").status_code == 404
     assert client.post("/api/backlog/stories", json={"request": "log out"}).status_code == 404
+    assert client.get("/api/backlog/records").status_code == 404
 
 
 @pytest.mark.parametrize(
@@ -168,3 +169,14 @@ def test_openapi_describes_the_backlog_routes():
 
     assert "/api/backlog/stories/{story_id}/refine" in paths
     assert "/api/backlog/run/answer" in paths
+    assert "/api/backlog/records" in paths
+
+
+def test_records_of_the_finished_runs_with_their_flow():
+    client = build_client(reviewed(), waiting(), records=[{"kind": "agent_run", "at": "now"}])
+    client.post("/api/backlog", json=GENERATE)
+    client.post("/api/backlog/stories", json={"request": "log out"})  # still waiting: left out
+
+    records = client.get("/api/backlog/records").json()
+
+    assert [(r["kind"], r["workflow"]) for r in records] == [("agent_run", "generate")]

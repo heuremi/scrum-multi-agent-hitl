@@ -202,3 +202,18 @@ def test_retry_of_an_ended_run_returns_its_result_again():
     ended = stories.answer("run-1", "aprobar")
 
     assert stories.retry("run-1") == ended
+
+
+def test_the_records_of_a_run_come_from_its_state():
+    stories = workflow(FakeProductOwner(stories=[DRAFT]))
+
+    stories.generate("run-1", backlog())
+    stories.answer("run-1", "aprobar")
+
+    kinds = [record["kind"] for record in stories.records("run-1")]
+    assert kinds == ["agent_run", "agent_run", "human_review", "agent_run"]
+
+
+def test_a_run_without_records_gives_none():
+    """Like a run saved before the records existed."""
+    assert workflow(FakeProductOwner()).records("old-run") == []
