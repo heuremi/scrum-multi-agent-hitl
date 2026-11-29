@@ -53,9 +53,10 @@ class LangGraphStoryWorkflow(StoryWorkflow):
         if not snapshot.next:
             values = snapshot.values
             reviewed, published = values["in_review"], values.get("published", {})
+            product_goal = values.get("product_goal", "")
             if values["flow"] == Flow.REFINE:
-                return StoriesReviewed(values["context"], [], reviewed, published)
-            return StoriesReviewed(values["context"], reviewed, [], published)
+                return StoriesReviewed(values["context"], [], reviewed, published, product_goal)
+            return StoriesReviewed(values["context"], reviewed, [], published, product_goal)
         interrupt = pending_interrupt(snapshot)
         if interrupt is None:
             raise RuntimeError(f"Run {run_id!r} stopped without a question")

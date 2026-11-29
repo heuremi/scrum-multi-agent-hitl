@@ -18,7 +18,13 @@ STEP_NODES = {
 def questions_route(state: GenerateState):
     if state["questions"]:
         return "ask_human"
-    return "generate_stories"
+    return "propose_product_goal"
+
+
+def product_goal_route(state: GenerateState):
+    if state["product_goal_approved"]:
+        return "generate_stories"
+    return "propose_product_goal"
 
 
 def review_route(state: ReviewState):

@@ -151,6 +151,7 @@ class UserStories:
         Approved stories that a previous run left without a key are recorded too.
         """
         backlog.context = reviewed.context
+        backlog.product_goal = reviewed.product_goal
         kept, lines = [], []
         for story in reviewed.new_stories:
             kept.append(backlog.add(story)["id"])

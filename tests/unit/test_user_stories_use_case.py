@@ -86,6 +86,7 @@ def test_generate_saves_every_story_with_the_key_the_product_owner_published():
             new=[story(1, status=APPROVED), story(2, status=REJECTED)],
             context="Context + answers",
             published={"US-1": "FAKE-1"},
+            product_goal="Students follow their courses.",
         )
     )
 
@@ -93,6 +94,7 @@ def test_generate_saves_every_story_with_the_key_the_product_owner_published():
 
     backlog = backlogs.get()
     assert backlog.context == "Context + answers"
+    assert backlog.product_goal == "Students follow their courses."
     assert [(s["id"], s["status"], s["tracker_key"]) for s in backlog.stories] == [
         ("US-1", APPROVED, "FAKE-1"),
         ("US-2", REJECTED, ""),

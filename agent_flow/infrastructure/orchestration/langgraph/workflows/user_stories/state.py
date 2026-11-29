@@ -10,6 +10,7 @@ from agent_flow.infrastructure.orchestration.langgraph.records import Recorded, 
 class ReviewInput(TypedDict):
     instruction: str
     context: str
+    product_goal: str
     existing_stories: list[UserStory]
     in_review: list[UserStory]
     current_index: int
@@ -17,6 +18,9 @@ class ReviewInput(TypedDict):
 
 class GenerateInput(ReviewInput):
     questions: list[str]
+    product_goal_feedback: str
+    product_goal_refinements: int
+    product_goal_approved: bool
 
 
 class AddInput(ReviewInput):
@@ -44,6 +48,7 @@ def initial_review_state(backlog: Backlog, in_review: list[UserStory] | None = N
     return {
         "instruction": backlog.instruction,
         "context": backlog.context,
+        "product_goal": backlog.product_goal,
         "existing_stories": backlog.stories,
         "in_review": in_review or [],
         "current_index": 0,
@@ -52,7 +57,14 @@ def initial_review_state(backlog: Backlog, in_review: list[UserStory] | None = N
 
 
 def initial_generate_state(backlog: Backlog):
-    return {**initial_review_state(backlog), "flow": Flow.GENERATE, "questions": []}
+    return {
+        **initial_review_state(backlog),
+        "flow": Flow.GENERATE,
+        "questions": [],
+        "product_goal_feedback": "",
+        "product_goal_refinements": 0,
+        "product_goal_approved": False,
+    }
 
 
 def initial_add_state(backlog: Backlog, request: str):

@@ -98,8 +98,13 @@ class FakeChatModel(ChatModel):
         return self.default
 
 
+DEFAULT_PRODUCT_GOAL = "Students follow their courses in one place."
+
+
 class FakeProductOwner(ProductOwner):
     """Returns the scripted answers; refined and added drafts, goals and candidate lists are used in order.
+
+    The product goals too; when none is left, it proposes DEFAULT_PRODUCT_GOAL.
 
     publish_stories keeps the key of a story that has one and gives FAKE-1, FAKE-2... to the new ones;
     fail_publishing=True makes it raise instead.
@@ -136,7 +141,7 @@ class FakeProductOwner(ProductOwner):
 
     def propose_product_goal(self, instruction, context, previous, feedback):
         self.calls.append(("propose_product_goal", previous, feedback))
-        return self._result(self.product_goals.pop(0))
+        return self._result(self.product_goals.pop(0) if self.product_goals else DEFAULT_PRODUCT_GOAL)
 
     def generate_stories(self, instruction, context):
         self.calls.append(("generate_stories",))
@@ -324,8 +329,8 @@ class FakeStoryWorkflow(StoryWorkflow):
         return list(self.recorded)
 
 
-def reviewed(new=(), refined=(), context="Context", published=None):
-    return StoriesReviewed(context, list(new), list(refined), dict(published or {}))
+def reviewed(new=(), refined=(), context="Context", published=None, product_goal=""):
+    return StoriesReviewed(context, list(new), list(refined), dict(published or {}), product_goal)
 
 
 def waiting(question="Question?"):

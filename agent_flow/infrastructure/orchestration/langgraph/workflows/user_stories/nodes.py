@@ -1,7 +1,8 @@
 from langgraph.types import interrupt
 
 from agent_flow.application.ports import ProductOwner
-from agent_flow.domain.records import answer_record, story_review_record
+from agent_flow.domain.product_goal import PRODUCT_GOAL, GoalReview, product_goal_review
+from agent_flow.domain.records import answer_record, proposal_record, review_record, story_review_record
 from agent_flow.domain.story import (
     APPROVED,
     NEEDS_HUMAN_VALIDATION,
@@ -43,6 +44,38 @@ def ask_human(state: GenerateState):
     answers = interrupt(prompts.questions_message(state["questions"]))
     record = answer_record(None, state["questions"], answers, now())
     return {"context": state["context"] + prompts.answers_section(state["questions"], answers), "records": [record]}
+
+
+def make_propose_product_goal(product_owner: ProductOwner):
+    def propose_product_goal(state: GenerateState):
+        previous = state["product_goal"] or None
+        feedback = state["product_goal_feedback"]
+        result, run = run_agent(
+            PRODUCT_OWNER,
+            "propose_product_goal",
+            lambda: product_owner.propose_product_goal(state["instruction"], state["context"], previous, feedback),
+        )
+        refinements = state["product_goal_refinements"] + (0 if previous is None else 1)
+        proposal = proposal_record(
+            PRODUCT_OWNER, PRODUCT_GOAL, refinements + 1, None, {"product_goal": result.output}, [], now()
+        )
+        return {"product_goal": result.output, "product_goal_refinements": refinements, "records": [run, proposal]}
+
+    return propose_product_goal
+
+
+def review_product_goal(state: GenerateState):
+    """The human approves the goal or gives feedback; after the last refinement, a reply is the goal itself."""
+    reply = interrupt(prompts.product_goal_message(state["product_goal"], state["product_goal_refinements"]))
+    decision = product_goal_review(reply, state["product_goal_refinements"])
+    record = review_record(PRODUCT_GOAL, now(), decision == GoalReview.APPROVED, reply)
+    match decision:
+        case GoalReview.APPROVED:
+            return {"product_goal_approved": True, "records": [record]}
+        case GoalReview.WRITTEN_BY_HUMAN:
+            return {"product_goal": reply.strip(), "product_goal_approved": True, "records": [record]}
+        case GoalReview.REFINE:
+            return {"product_goal_feedback": reply, "records": [record]}
 
 
 def make_generate_stories(product_owner: ProductOwner):

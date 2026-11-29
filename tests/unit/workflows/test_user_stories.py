@@ -11,7 +11,7 @@ from agent_flow.infrastructure.orchestration.langgraph.workflows.user_stories im
     initial_generate_state,
     initial_refine_state,
 )
-from tests.fakes import FakeProductOwner
+from tests.fakes import DEFAULT_PRODUCT_GOAL, FakeProductOwner
 from tests.helpers import run_with_replies
 
 DRAFT = {
@@ -40,33 +40,58 @@ def generate(product_owner, replies, max_refinements=3):
 def test_generate_ends_with_every_story_reviewed():
     product_owner = FakeProductOwner(stories=[DRAFT, {**DRAFT, "i_want": "to log out"}])
 
-    result, questions = generate(product_owner, ["aprobar", "rechazar"])
+    result, questions = generate(product_owner, ["aprobar", "aprobar", "rechazar"])
 
-    assert "Story 1 of 2" in questions[0]
+    assert "Story 1 of 2" in questions[1]
     assert [s["status"] for s in result["in_review"]] == [APPROVED, REJECTED]
+    assert result["product_goal"] == DEFAULT_PRODUCT_GOAL
 
 
 def test_generate_asks_its_questions_before_writing():
     product_owner = FakeProductOwner(questions=["Who are the users?"], stories=[DRAFT])
 
-    result, questions = generate(product_owner, ["1. Students", "aprobar"])
+    result, questions = generate(product_owner, ["1. Students", "aprobar", "aprobar"])
 
     assert "1. Who are the users?" in questions[0]
+    assert questions[1].startswith("The Product Owner proposes this product goal:")
     assert "Students" in result["context"]
 
 
-def test_generate_without_stories_ends_without_asking():
-    result, _ = generate(FakeProductOwner(stories=[]), [])
+def test_generate_without_stories_ends_after_the_product_goal():
+    result, _ = generate(FakeProductOwner(stories=[]), ["aprobar"])
     assert result["in_review"] == []
+
+
+def test_the_product_goal_is_proposed_again_with_the_feedback_until_it_is_approved():
+    product_owner = FakeProductOwner(product_goals=["Everything.", "Teachers book rooms."], stories=[])
+
+    result, questions = generate(product_owner, ["Shorter", "aprobar"])
+
+    assert questions[0].startswith("The Product Owner proposes this product goal:\nEverything.")
+    assert ("propose_product_goal", None, "") in product_owner.calls
+    assert ("propose_product_goal", "Everything.", "Shorter") in product_owner.calls
+    assert (result["product_goal"], result["product_goal_refinements"]) == ("Teachers book rooms.", 1)
+
+
+def test_after_the_last_refinement_the_reply_is_the_product_goal():
+    product_owner = FakeProductOwner(product_goals=[f"Goal {n}" for n in range(6)], stories=[])
+    feedback = [f"Change {n}" for n in range(5)]
+
+    result, questions = generate(product_owner, [*feedback, "Teachers book rooms on their own."])
+
+    assert "This was the last proposal" in questions[5]
+    assert "This was the last proposal" not in questions[4]
+    assert [call[0] for call in product_owner.calls].count("propose_product_goal") == 6
+    assert result["product_goal"] == "Teachers book rooms on their own."
 
 
 def test_feedback_refines_the_story_before_it_is_reviewed_again():
     product_owner = FakeProductOwner(stories=[DRAFT], refined=[{**DRAFT, "i_want": "to log in with Google"}])
 
-    result, questions = generate(product_owner, ["use Google", "aprobar"])
+    result, questions = generate(product_owner, ["aprobar", "use Google", "aprobar"])
 
     assert ("refine_story", "US-1", [], "use Google") in product_owner.calls
-    assert "to log in with Google" in questions[1]
+    assert "to log in with Google" in questions[2]
     assert result["in_review"][0]["refinements"] == 1
     assert result["in_review"][0]["status"] == APPROVED
 
@@ -74,7 +99,7 @@ def test_feedback_refines_the_story_before_it_is_reviewed_again():
 def test_too_many_refinements_need_human_validation():
     product_owner = FakeProductOwner(stories=[DRAFT], refined=[DRAFT])
 
-    result, _ = generate(product_owner, ["shorter", "even shorter"], max_refinements=1)
+    result, _ = generate(product_owner, ["aprobar", "shorter", "even shorter"], max_refinements=1)
 
     assert result["in_review"][0]["status"] == NEEDS_HUMAN_VALIDATION
 
@@ -84,7 +109,7 @@ def test_reworded_client_questions_are_not_asked_again():
     refined = {**DRAFT, "open_questions": ["What's the budget?"]}
     product_owner = FakeProductOwner(stories=[draft], refined=[refined])
 
-    result, _ = generate(product_owner, ["no sé", "use Google", "aprobar"])
+    result, _ = generate(product_owner, ["aprobar", "no sé", "use Google", "aprobar"])
 
     assert result["in_review"][0]["client_questions"] == ["What is the budget?"]
     assert result["in_review"][0]["open_questions"] == []
@@ -131,6 +156,10 @@ def step(record):
     """The action of an agent run, the story and the status of a review, or the story of an answer."""
     if record["kind"] == "agent_run":
         return record["kind"], record["action"]
+    if record["kind"] == "agent_proposal":
+        return record["kind"], record["step"]
+    if record["kind"] == "human_review" and record["stage"] == "product_goal":
+        return record["kind"], record["stage"], record["approved"]
     if record["kind"] == "human_review":
         return record["kind"], record["story"], record["status"]
     return record["kind"], record["story"]
@@ -146,11 +175,18 @@ def test_each_record_is_kept_once():
     product_owner = FakeProductOwner(questions=["Who are the users?"], stories=[DRAFT], refined=[refined])
     graph = build_user_stories_graph(product_owner, 3, checkpointer=InMemorySaver())
 
-    result, _ = run_with_replies(graph, initial_generate_state(backlog()), ["1. Students", "use Google", "aprobar"])
+    replies = ["1. Students", "Shorter", "aprobar", "use Google", "aprobar"]
+    result, _ = run_with_replies(graph, initial_generate_state(backlog()), replies)
 
     assert steps(result["records"]) == [
         ("agent_run", "analyze_context"),
         ("human_answer", None),
+        ("agent_run", "propose_product_goal"),
+        ("agent_proposal", "product_goal"),
+        ("human_review", "product_goal", False),
+        ("agent_run", "propose_product_goal"),
+        ("agent_proposal", "product_goal"),
+        ("human_review", "product_goal", True),
         ("agent_run", "generate_stories"),
         ("human_review", "US-1", None),
         ("agent_run", "refine_story"),
@@ -193,22 +229,21 @@ def test_asking_for_a_refine_is_recorded_as_the_review_that_sends_the_story_back
 def test_each_story_review_keeps_the_status_it_gave_and_the_feedback():
     product_owner = FakeProductOwner(stories=[DRAFT, {**DRAFT, "i_want": "to log out"}], refined=[DRAFT])
 
-    result, _ = generate(product_owner, ["rechazar", "shorter", "even shorter"], max_refinements=1)
+    result, _ = generate(product_owner, ["aprobar", "rechazar", "shorter", "even shorter"], max_refinements=1)
 
-    reviews = [r for r in result["records"] if r["kind"] == "human_review"]
+    reviews = [r for r in result["records"] if r["kind"] == "human_review" and r["stage"] == "story"]
     assert [(r["story"], r["status"], r["approved"], r["feedback"]) for r in reviews] == [
         ("US-1", REJECTED, False, ""),
         ("US-2", None, False, "shorter"),
         ("US-2", NEEDS_HUMAN_VALIDATION, False, "even shorter"),
     ]
-    assert {r["stage"] for r in reviews} == {"story"}
 
 
 def test_each_answer_to_the_product_owner_is_recorded():
     with_questions = {**DRAFT, "open_questions": ["Which login?", "What is the budget?"]}
     product_owner = FakeProductOwner(questions=["Who are the users?"], stories=[with_questions], refined=[DRAFT])
 
-    result, _ = generate(product_owner, ["1. Students", "With Google", "no sé", "aprobar"])
+    result, _ = generate(product_owner, ["1. Students", "aprobar", "With Google", "no sé", "aprobar"])
 
     answers = [r for r in result["records"] if r["kind"] == "human_answer"]
     assert [(r["story"], r["questions"], r["answer"], r["unknown"]) for r in answers] == [

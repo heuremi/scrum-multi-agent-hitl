@@ -1,6 +1,16 @@
+from agent_flow.domain.product_goal import MAX_PRODUCT_GOAL_REFINEMENTS
 from agent_flow.domain.story import format_story, numbered
 
 REVIEW_OPTIONS = 'Reply "aprobar" to approve it, "rechazar" to reject it, or write your feedback to refine it.'
+PRODUCT_GOAL_OPTIONS = 'Reply "aprobar" to approve it, or write your feedback so the Product Owner proposes it again.'
+LAST_PRODUCT_GOAL_OPTIONS = (
+    'This was the last proposal. Reply "aprobar" to keep it, or write the product goal you want: your reply will be the product goal.'
+)
+
+
+def product_goal_message(goal, refinements):
+    options = LAST_PRODUCT_GOAL_OPTIONS if refinements >= MAX_PRODUCT_GOAL_REFINEMENTS else PRODUCT_GOAL_OPTIONS
+    return "The Product Owner proposes this product goal:\n" + goal + "\n\n" + options
 
 
 def questions_message(questions):

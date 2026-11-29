@@ -8,7 +8,7 @@ from agent_flow.domain.story import APPROVED, REJECTED, new_story, reopen
 from agent_flow.infrastructure.orchestration.langgraph.user_stories_workflow import LangGraphStoryWorkflow
 from agent_flow.infrastructure.orchestration.langgraph.workflows.user_stories import build_user_stories_graph
 from agent_flow.infrastructure.repository.memory.backlog import MemoryBacklogRepository
-from tests.fakes import FakeProductOwner
+from tests.fakes import DEFAULT_PRODUCT_GOAL, FakeProductOwner
 
 DRAFT = {
     "as_a": "student",
@@ -36,11 +36,15 @@ def test_generate_runs_until_every_story_is_reviewed():
     assert "Who are the users?" in step.question
 
     step = stories.answer("run-1", "1. Students")
+    assert step.question.startswith("The Product Owner proposes this product goal:")
+
+    step = stories.answer("run-1", "aprobar")
     assert "Story 1 of 1" in step.question
 
     step = stories.answer("run-1", "aprobar")
     assert isinstance(step, StoriesReviewed)
     assert "Students" in step.context
+    assert step.product_goal == DEFAULT_PRODUCT_GOAL
     assert [s["status"] for s in step.new_stories] == [APPROVED]
     assert step.refined_stories == []
     assert step.published == {"US-1": "FAKE-1"}
@@ -73,6 +77,7 @@ def test_runs_with_different_ids_do_not_mix():
     stories.generate("run-1", backlog())
     stories.add("run-2", backlog(new_story(1, DRAFT)), "log out")
 
+    stories.answer("run-1", "aprobar")
     assert stories.answer("run-1", "aprobar").new_stories[0]["i_want"] == "to log in"
     assert stories.answer("run-2", "aprobar").new_stories[0]["i_want"] == "to log out"
 
@@ -80,6 +85,7 @@ def test_runs_with_different_ids_do_not_mix():
 def test_answer_fails_when_the_run_is_not_waiting():
     stories = workflow(FakeProductOwner(stories=[]))
     stories.generate("run-1", backlog())
+    stories.answer("run-1", "aprobar")
 
     with pytest.raises(RuntimeError):
         stories.answer("run-1", "aprobar")
@@ -97,6 +103,8 @@ def test_the_three_flows_together_with_the_use_case():
 
     stories.generate("Write the stories", "A course platform")
     stories.answer("aprobar")
+    stories.answer("aprobar")
+    assert backlogs.get().product_goal == DEFAULT_PRODUCT_GOAL
 
     stories.add("log out")
     stories.answer("aprobar")
@@ -174,6 +182,7 @@ def test_retry_continues_a_run_cut_by_an_error_without_losing_the_reviews():
     stories = workflow(product_owner)
     stories.generate("run-1", backlog())
     stories.answer("run-1", "aprobar")
+    stories.answer("run-1", "aprobar")
 
     with pytest.raises(RuntimeError, match="API down"):
         stories.answer("run-1", "make it safer")
@@ -199,6 +208,7 @@ def test_retry_of_an_ended_run_returns_its_result_again():
     """The graph ended but the stories were not saved (the database failed): retry gives them back."""
     stories = workflow(FakeProductOwner(stories=[DRAFT]))
     stories.generate("run-1", backlog())
+    stories.answer("run-1", "aprobar")
     ended = stories.answer("run-1", "aprobar")
 
     assert stories.retry("run-1") == ended
@@ -209,9 +219,18 @@ def test_the_records_of_a_run_come_from_its_state():
 
     stories.generate("run-1", backlog())
     stories.answer("run-1", "aprobar")
+    stories.answer("run-1", "aprobar")
 
     kinds = [record["kind"] for record in stories.records("run-1")]
-    assert kinds == ["agent_run", "agent_run", "human_review", "agent_run"]
+    assert kinds == [
+        "agent_run",
+        "agent_run",
+        "agent_proposal",
+        "human_review",
+        "agent_run",
+        "human_review",
+        "agent_run",
+    ]
 
 
 def test_a_run_without_records_gives_none():

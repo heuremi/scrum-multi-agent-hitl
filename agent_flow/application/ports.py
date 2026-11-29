@@ -297,6 +297,7 @@ class StoriesReviewed:
     new_stories: list[UserStory]
     refined_stories: list[UserStory]
     published: dict[str, str] = field(default_factory=dict)  # story id -> its key in the story tracker
+    product_goal: str = ""
 
 
 StoryStep = WaitingForAnswer | StoriesReviewed
