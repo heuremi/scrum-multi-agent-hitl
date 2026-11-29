@@ -105,8 +105,19 @@ class FakeProductOwner(ProductOwner):
     fail_publishing=True makes it raise instead.
     """
 
-    def __init__(self, questions=(), stories=(), refined=(), added=(), goals=(), candidates=(), fail_publishing=False):
+    def __init__(
+        self,
+        questions=(),
+        stories=(),
+        refined=(),
+        added=(),
+        goals=(),
+        candidates=(),
+        fail_publishing=False,
+        product_goals=(),
+    ):
         self.questions = list(questions)
+        self.product_goals = list(product_goals)
         self.stories = list(stories)
         self.refined = list(refined)
         self.added = list(added)
@@ -122,6 +133,10 @@ class FakeProductOwner(ProductOwner):
     def analyze_context(self, instruction, context):
         self.calls.append(("analyze_context",))
         return self._result(self.questions)
+
+    def propose_product_goal(self, instruction, context, previous, feedback):
+        self.calls.append(("propose_product_goal", previous, feedback))
+        return self._result(self.product_goals.pop(0))
 
     def generate_stories(self, instruction, context):
         self.calls.append(("generate_stories",))

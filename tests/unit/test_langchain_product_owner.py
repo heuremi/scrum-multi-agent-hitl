@@ -96,6 +96,30 @@ def test_the_context_is_not_in_the_message():
     assert "Teachers book rooms" not in str(model.sent[0])
 
 
+def test_the_product_owner_proposes_the_product_goal_from_the_context():
+    model = scripted(
+        call("read_section", "1", title="Users"),
+        call("ProductGoalAnswer", "2", goal=" Teachers book rooms without the secretary. "),
+    )
+
+    goal = LangChainProductOwner(model).propose_product_goal("Write the stories", DOCUMENT, None, "").output
+
+    assert goal == "Teachers book rooms without the secretary."
+    assert tool_results(model) == ["- Teachers book rooms."]
+    message = model.sent[0][-1].content
+    assert message == "Instruction from the student:\nWrite the stories"
+
+
+def test_the_product_owner_sees_its_previous_product_goal_and_the_feedback():
+    model = scripted(call("ProductGoalAnswer", "1", goal="Teachers book rooms."))
+
+    LangChainProductOwner(model).propose_product_goal("Write the stories", DOCUMENT, "Everything.", "Shorter")
+
+    message = model.sent[0][-1].content
+    assert "Your previous product goal:\nEverything." in message
+    assert message.endswith("Feedback on your previous product goal:\nShorter")
+
+
 def test_the_agent_sees_the_approved_stories():
     approved = [new_story(1, DRAFT)]
     model = scripted(

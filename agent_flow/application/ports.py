@@ -98,6 +98,13 @@ class ProductOwner(Protocol):
         ...
 
     @abstractmethod
+    def propose_product_goal(
+        self, instruction: str, context: str, previous: str | None, feedback: str
+    ) -> AgentResult[str]:
+        """The Product Goal; previous and feedback are set when it proposes again."""
+        ...
+
+    @abstractmethod
     def generate_stories(self, instruction: str, context: str) -> AgentResult[list[StoryDraft]]: ...
 
     @abstractmethod

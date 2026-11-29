@@ -12,7 +12,13 @@ DRAFT = {
     "source": "Teachers book rooms.",
     "open_questions": [],
 }
-SYSTEMS = [prompts.ANALYZE_SYSTEM, prompts.GENERATE_SYSTEM, prompts.REFINE_SYSTEM, prompts.ADD_STORY_SYSTEM]
+SYSTEMS = [
+    prompts.ANALYZE_SYSTEM,
+    prompts.PROPOSE_PRODUCT_GOAL_SYSTEM,
+    prompts.GENERATE_SYSTEM,
+    prompts.REFINE_SYSTEM,
+    prompts.ADD_STORY_SYSTEM,
+]
 
 
 @pytest.mark.parametrize("system", [prompts.GENERATE_SYSTEM, prompts.REFINE_SYSTEM, prompts.ADD_STORY_SYSTEM])

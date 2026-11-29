@@ -22,6 +22,7 @@ from agent_flow.infrastructure.agents.product_owner.langchain.schemas import (
     CandidatesAnswer,
     DraftAnswer,
     Generation,
+    ProductGoalAnswer,
     PublishAnswer,
     SprintGoalAnswer,
 )
@@ -37,6 +38,7 @@ ALL_TOOLS = [*CONTEXT_TOOLS, list_approved_stories]
 
 TASKS = {
     "analyze": (prompts.ANALYZE_SYSTEM, CONTEXT_TOOLS, Analysis),
+    "propose_product_goal": (prompts.PROPOSE_PRODUCT_GOAL_SYSTEM, CONTEXT_TOOLS, ProductGoalAnswer),
     "generate": (prompts.GENERATE_SYSTEM, CONTEXT_TOOLS, Generation),
     "refine": (prompts.REFINE_SYSTEM, ALL_TOOLS, DraftAnswer),
     "add_story": (prompts.ADD_STORY_SYSTEM, ALL_TOOLS, DraftAnswer),
@@ -73,6 +75,10 @@ class LangChainProductOwner(ProductOwner):
     def analyze_context(self, instruction, context):
         message = prompts.task_message(instruction)
         return self._ask("analyze", message, PoContext(context), lambda analysis: analysis.questions)
+
+    def propose_product_goal(self, instruction, context, previous, feedback):
+        message = prompts.propose_product_goal_message(instruction, previous, feedback)
+        return self._ask("propose_product_goal", message, PoContext(context), lambda answer: answer.goal)
 
     def generate_stories(self, instruction, context):
         message = prompts.task_message(instruction)

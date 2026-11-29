@@ -33,6 +33,7 @@ class NoRun(Exception):
 class Backlog:
     """The user stories written for one instruction and its context, and the runs that wrote them.
 
+    The Product Goal is the objective the stories work toward; it is empty until the human approves one.
     Each group has one backlog, kept in its own database.
     """
 
@@ -41,6 +42,7 @@ class Backlog:
     context: str
     stories: list[UserStory] = field(default_factory=list)
     runs: list[StoryRun] = field(default_factory=list)
+    product_goal: str = ""
 
     def start_run(self, run_id: str, flow: Flow, machine: str) -> StoryRun:
         """One open run at a time: it must finish or be abandoned before the next one starts."""

@@ -135,6 +135,15 @@ def test_a_backlog_without_runs_has_no_current_run():
     assert (backlog.status_code, backlog.json()["run"]) == (200, None)
 
 
+def test_the_backlog_shows_its_product_goal():
+    backlogs = MemoryBacklogRepository()
+    backlogs.save(Backlog("b1", "Write the stories", "A course platform", product_goal="Students follow their courses."))
+
+    backlog = build_client(backlogs=backlogs).get("/api/backlog").json()
+
+    assert backlog["product_goal"] == "Students follow their courses."
+
+
 def test_before_generating_there_is_no_backlog():
     client = build_client()
 
