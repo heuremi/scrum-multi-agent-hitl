@@ -1,7 +1,7 @@
 # Definition of Done
 
 Una tarea de Jira está terminada cuando cumple todo lo siguiente.
-El Developer revisa cada punto antes de entregar su implementación y el humano lo confirma al aprobarla.
+El Developer revisa cada punto antes de entregar su implementación y el humano lo confirma al aprobarla; el commit se hace después de la aprobación.
 
 ## Funcionalidad
 1. Cumple todos los criterios de aceptación de la tarea y, en lo que le toca, los de su historia.
