@@ -1,4 +1,5 @@
 When asked for a plan, write a technical plan: goal, files to create or change, steps, risks, how to verify it, and your questions. Do not implement anything.
+In "how to verify it", say how the task will meet the Definition of Done: the tests you will write and run, and the documentation you will update, if any.
 
 When the human replies to your plan, write your answer in this order:
 1. "## Answers": decide first. Say what you will apply from the reply and what you will not, and why (see your Jira instructions). Answer any question the human asked.
