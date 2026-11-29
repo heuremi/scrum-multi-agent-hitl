@@ -285,7 +285,7 @@ Siguen las reglas de las sesiones de [Sprint planning](#sprint-planning): un pla
 | --- | --- |
 | `GET /api/definition-of-done` | La Definition of Done en Markdown: `{"markdown": "..."}` |
 
-La Definition of Done la sigue todo el equipo, agentes y humanos, y está en `agent_flow/domain/definition_of_done.md`. Para cambiarla basta con editar ese archivo: la API lo lee en cada pedido, así que no hace falta reiniciarla.
+La Definition of Done la sigue todo el equipo, agentes y humanos, y está en `agent_flow/domain/definition_of_done.md`. Para cambiarla basta con editar ese archivo: la API lo lee en cada pedido, así que no hace falta reiniciarla. Cada máquina corre la API desde su propia copia del repositorio, así que las demás ven el cambio recién cuando se commitea y ellas hacen pull.
 
 ### Tests y reglas de capas
 
