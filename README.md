@@ -235,7 +235,7 @@ Reglas: una tarea no tiene dos desarrollos abiertos; si el último terminó mal 
 | Método y ruta | Qué hace |
 | --- | --- |
 | `GET /api/backlog` | Product Goal, historias del backlog y su ejecución actual |
-| `POST /api/backlog` | Genera el backlog, una sola vez: `{"instruction": "...", "context": "..."}` (202) |
+| `POST /api/backlog` | Genera el backlog, una sola vez (o de nuevo si el anterior se abandonó): `{"instruction": "...", "context": "..."}` (202) |
 | `POST /api/backlog/stories` | Agrega una historia: `{"request": "..."}` (202) |
 | `POST /api/backlog/stories/{story_id}/refine` | Refina una historia: `{"feedback": "..."}` (202) |
 | `GET /api/backlog/run` | Estado y pregunta pendiente de la ejecución actual |
@@ -248,7 +248,7 @@ Cada paso de una ejecución (hasta la próxima pregunta o el final) corre en seg
 
 Al generar el backlog, después de las preguntas sobre el contexto, el PO propone el **Product Goal**: el estado futuro del producto hacia el que trabaja el equipo (Scrum Guide 2020). La pregunta empieza con "The Product Owner proposes this product goal:". El humano responde "aprobar" o da feedback, y el PO lo vuelve a proponer hasta 5 veces (`MAX_PRODUCT_GOAL_REFINEMENTS` en `domain/product_goal.py`). Después del último refinamiento, la pregunta lo avisa ("This was the last proposal"), y si el humano no aprueba, su respuesta queda como Product Goal; una respuesta vacía mantiene esa última propuesta. El goal aprobado se guarda en el backlog al terminar la ejecución, junto con las historias. Si el generate se abandona, el backlog queda sin historias ni goal, y se puede volver a generar (con otra instrucción o contexto, si hace falta); una vez que una ejecución terminó, ya no. Las historias de los tres flujos se escriben hacia él (si el humano pide una que no lo sirve, el PO la escribe y lo pregunta), y en el sprint planning el objetivo del sprint es un paso hacia él.
 
-En la terminal, las historias de usuario (Product Owner) se prueban por separado. Cada grupo tiene un solo backlog, guardado en su propia base de datos (tabla `backlogs`). Hay tres flujos: generar las historias del backlog, una sola vez (el humano revisa todas), y después, en cualquier momento, agregar una historia o refinar una. Las historias se guardan en el backlog, y el PO publica las aprobadas en Jira (ver más abajo):
+En la terminal, las historias de usuario (Product Owner) se prueban por separado. Cada grupo tiene un solo backlog, guardado en su propia base de datos (tabla `backlogs`). Hay tres flujos: generar las historias del backlog, una sola vez salvo que se abandone (el humano revisa todas), y después, en cualquier momento, agregar una historia o refinar una. Las historias se guardan en el backlog, y el PO publica las aprobadas en Jira (ver más abajo):
 
 ```powershell
 python -m agent_flow.infrastructure.orchestration.langgraph.workflows.user_stories generate --context <archivo> --instruction "<pedido>"
@@ -281,7 +281,7 @@ Al final de cada ejecución, el PO publica en Jira las historias aprobadas, sin 
 | `POST /api/sprint/planning/abandon` | Cierra el planning sin terminarlo |
 | `GET /api/sprint/planning/records?sprint=N` | Registros del último planning terminado del sprint (sin `sprint`, el actual) |
 
-Siguen las reglas de las sesiones de [Sprint planning](#sprint-planning): un planning abierto a la vez, y solo la máquina que lo empezó puede responderlo, repetirlo o cerrarlo (`mine`). Cada paso corre en segundo plano: se consulta con `GET /api/sprint/planning` hasta que deje de estar `running`. Después de aprobar las subtareas, el planning sigue `running` mientras el Developer publica el sprint en Jira; recién cuando termina como `completed`, `GET /api/sprint` muestra el id del sprint y las subtareas de cada historia. Si Jira falla al empezar, cuando se lee el backlog, la respuesta es 502. Pasa lo mismo si faltan las variables de Jira en `.env`: la API arranca igual, para que las demás rutas funcionen.
+Siguen las reglas de las sesiones de [Sprint planning](#sprint-planning): un planning abierto a la vez, y solo la máquina que lo empezó puede responderlo, repetirlo o cerrarlo (`mine`). Cada paso corre en segundo plano: se consulta con `GET /api/sprint/planning` hasta que deje de estar `running`. Después de aprobar las subtareas, el planning sigue `running` mientras el Developer publica el sprint en Jira; recién cuando termina como `completed`, `GET /api/sprint` muestra el id del sprint y las subtareas de cada historia. Si Jira falla al empezar, cuando se lee el backlog, la respuesta es 502. Pasa lo mismo si faltan las variables de Jira en `.env`: la API arranca igual, para que las demás rutas funcionen. Antes de actualizar a la versión con Product Goal, hay que cerrar con `abandon` el planning abierto, como las ejecuciones de historias.
 
 ### API: Definition of Done
 
