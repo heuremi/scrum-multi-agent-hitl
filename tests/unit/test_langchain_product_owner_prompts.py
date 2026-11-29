@@ -1,5 +1,6 @@
 import pytest
 
+from agent_flow.domain.definition_of_done import load_definition_of_done
 from agent_flow.domain.story import new_story
 from agent_flow.infrastructure.agents.product_owner.langchain import prompts
 
@@ -12,6 +13,12 @@ DRAFT = {
     "open_questions": [],
 }
 SYSTEMS = [prompts.ANALYZE_SYSTEM, prompts.GENERATE_SYSTEM, prompts.REFINE_SYSTEM, prompts.ADD_STORY_SYSTEM]
+
+
+@pytest.mark.parametrize("system", [prompts.GENERATE_SYSTEM, prompts.REFINE_SYSTEM, prompts.ADD_STORY_SYSTEM])
+def test_the_tasks_that_write_stories_know_the_definition_of_done(system):
+    assert load_definition_of_done().strip() in system
+    assert "{{" not in system
 
 
 @pytest.mark.parametrize("system", SYSTEMS)

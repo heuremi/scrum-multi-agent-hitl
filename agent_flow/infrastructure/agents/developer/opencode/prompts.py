@@ -49,7 +49,7 @@ def plan_message(task, feedback=""):
 
 def code_message(feedback=""):
     if feedback != "":
-        return "The human reviewed your implementation and asked for these changes:\n" + feedback + "\n\n" + SCOPE_REMINDER + " Apply the rest, then end with your summary."
+        return "The human reviewed your implementation and asked for these changes:\n" + feedback + "\n\n" + SCOPE_REMINDER + " Apply the rest, then end with your summary and the Definition of Done checklist, as your instructions say."
 
     return "The human approved the plan. Implement the task as agreed in your latest plan."
 

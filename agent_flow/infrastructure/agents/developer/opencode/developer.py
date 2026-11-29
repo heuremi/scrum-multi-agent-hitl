@@ -4,6 +4,7 @@ from pathlib import Path
 
 from agent_flow.application.ports import Developer
 from agent_flow.domain.agent_run import AgentResult
+from agent_flow.domain.definition_of_done import DEFINITION_OF_DONE_FILE
 from agent_flow.domain.development import DevelopmentEvent, EventKind
 from agent_flow.infrastructure.agents.developer.opencode import prompts
 from agent_flow.infrastructure.agents.developer.opencode.events import to_development_event
@@ -39,7 +40,7 @@ class OpenCodeDeveloper(Developer):
         jira_project_key=None,
         on_event=None,
     ):
-        env = jira_mcp_env(jira_email, jira_api_token)
+        env = {**jira_mcp_env(jira_email, jira_api_token), "AGENT_FLOW_DEFINITION_OF_DONE": DEFINITION_OF_DONE_FILE.as_posix()}
         self.on_event = on_event  # receives a DevelopmentEvent when a step starts and for each thing OpenCode does
         publish = self._publish if on_event else None
         self.runner = OpenCodeRunner(model=model, workdir=workdir, config=CONFIG, extra_env=env, on_event=publish)

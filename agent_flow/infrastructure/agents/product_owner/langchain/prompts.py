@@ -15,6 +15,7 @@ Sources of the quality rubric in system_prompts/story_rules.md:
 
 from pathlib import Path
 
+from agent_flow.domain.definition_of_done import load_definition_of_done
 from agent_flow.domain.sprint_plan import BacklogItem, format_backlog_item
 from agent_flow.domain.story import UserStory, format_story, numbered
 
@@ -26,7 +27,11 @@ def load_prompt(name: str) -> str:
 
 
 NOT_TO_ASK = load_prompt("not_to_ask").strip()
-STORY_RULES = load_prompt("story_rules").replace("{{NOT_TO_ASK}}", NOT_TO_ASK)
+STORY_RULES = (
+    load_prompt("story_rules")
+    .replace("{{NOT_TO_ASK}}", NOT_TO_ASK)
+    .replace("{{DEFINITION_OF_DONE}}", load_definition_of_done().strip())
+)
 
 READ_CONTEXT = (
     "- The context document is not in the message. Call list_sections, "
