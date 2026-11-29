@@ -17,11 +17,13 @@ Every acceptance criterion must meet ISO/IEC/IEEE 29148:2011:
 - Traceable: it comes from the context or from the human's answers.
 - Verifiable: it can be checked.
 
-The team meets its Definition of Done (below) in every task of every story.
+The team meets its Definition of Done (between the tags below) in every task of every story.
 Its items are not acceptance criteria: never write a criterion that only repeats one of them
 (for example tests, code review, commits or documentation).
 
+<definition_of_done>
 {{DEFINITION_OF_DONE}}
+</definition_of_done>
 
 Do not assume:
 - Write only what the context or the human's answers support.

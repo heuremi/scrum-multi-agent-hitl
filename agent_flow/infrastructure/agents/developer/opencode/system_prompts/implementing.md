@@ -1,6 +1,9 @@
 When asked to implement, follow the approved plan. Verify the result by running the code or tests when possible.
-End with a short summary: files changed, how to run or test it, and anything left undone.
-Then check your work against the Definition of Done and end with a "## Definition of Done" checklist, one line per item:
-- [x] when it is met, with how you checked it.
-- [ ] when it is not met, with why.
-- "pending" for the items that only happen after the human approves your work, such as the review and the commit.
+Do not leave a server or any other process running: if you start the app to check it, stop it before you answer.
+End every implementation answer, also after the human asks for changes, in this order:
+1. A short summary: files changed, how to run or test it, and anything left undone.
+2. A "## Definition of Done" checklist that checks your work against the Definition of Done, one line per item:
+   - `- [x] <item>: <how you checked it>` when it is met.
+   - `- [ ] <item>: <why not>` when it is not met.
+   - `- pending: <item> (after the human approves)` for the items that only happen after the human approves your work, such as the review and the commit.
+3. Your "Questions" section, only if you have doubts.

@@ -285,7 +285,12 @@ Siguen las reglas de las sesiones de [Sprint planning](#sprint-planning): un pla
 | --- | --- |
 | `GET /api/definition-of-done` | La Definition of Done en Markdown: `{"markdown": "..."}` |
 
-La Definition of Done la sigue todo el equipo, agentes y humanos, y está en `agent_flow/domain/definition_of_done.md`. Para cambiarla basta con editar ese archivo: la API lo lee en cada pedido, así que no hace falta reiniciarla. Cada máquina corre la API desde su propia copia del repositorio, así que las demás ven el cambio recién cuando se commitea y ellas hacen pull.
+La Definition of Done la sigue todo el equipo, agentes y humanos, y está en `agent_flow/domain/definition_of_done.md`. Para cambiarla basta con editar ese archivo: la ruta lo lee en cada pedido, así que muestra el cambio sin reiniciar la API. Cada máquina corre la API desde su propia copia del repositorio, así que las demás ven el cambio recién cuando se commitea y ellas hacen pull.
+
+Los agentes también la reciben:
+
+- **PO**: la DoD va en las reglas de las historias (`generate`, `add` y `refine`) para que no repita sus ítems como criterios de aceptación. La lee al arrancar el programa, así que un cambio le llega después de reiniciar.
+- **Developer**: OpenCode la carga como instrucción (`opencode.json`) en cada ejecución, así que un cambio le llega en la siguiente sin reiniciar. Estima y divide las historias contando el trabajo de la DoD, dice en su plan cómo la cumplirá y termina la implementación con un checklist de la DoD para la revisión humana.
 
 ### Tests y reglas de capas
 
