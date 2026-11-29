@@ -26,6 +26,7 @@
   },
   "instructions": [
     "{env:AGENT_FLOW_CONFIG_DIR}/system_prompts/role.md",
+    "{env:AGENT_FLOW_DEFINITION_OF_DONE}",
     "{env:AGENT_FLOW_CONFIG_DIR}/system_prompts/planning.md",
     "{env:AGENT_FLOW_CONFIG_DIR}/system_prompts/sprint_planning.md",
     "{env:AGENT_FLOW_CONFIG_DIR}/system_prompts/publish_sprint.md",

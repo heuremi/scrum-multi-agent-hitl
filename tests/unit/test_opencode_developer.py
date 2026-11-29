@@ -1,11 +1,14 @@
 import base64
+import json
 from datetime import date
+from pathlib import Path
 
 from agent_flow.domain.agent_run import AgentResult
+from agent_flow.domain.definition_of_done import DEFINITION_OF_DONE_FILE
 from agent_flow.domain.development import EventKind
 from agent_flow.domain.sprint_plan import MAX_TASK_HOURS
 from agent_flow.infrastructure.agents.developer.opencode import prompts
-from agent_flow.infrastructure.agents.developer.opencode.developer import OpenCodeDeveloper, jira_mcp_env
+from agent_flow.infrastructure.agents.developer.opencode.developer import CONFIG, OpenCodeDeveloper, jira_mcp_env
 
 
 def test_jira_mcp_env_encodes_the_credentials():
@@ -16,6 +19,14 @@ def test_jira_mcp_env_encodes_the_credentials():
 def test_jira_mcp_env_is_empty_without_credentials():
     assert jira_mcp_env(None, "token") == {}
     assert jira_mcp_env("ana@example.com", "") == {}
+
+
+def test_opencode_gets_the_definition_of_done_as_an_instruction(tmp_path):
+    developer = OpenCodeDeveloper(tmp_path, model="model")
+    instructions = json.loads(CONFIG.read_text(encoding="utf-8"))["instructions"]
+
+    assert "{env:AGENT_FLOW_DEFINITION_OF_DONE}" in instructions
+    assert Path(developer.runner.extra_env["AGENT_FLOW_DEFINITION_OF_DONE"]) == DEFINITION_OF_DONE_FILE
 
 
 STORY = {"key": "SCRUM-1", "summary": "Log in", "description": "As a user I want to log in.", "story_points": None}
