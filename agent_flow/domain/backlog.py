@@ -44,6 +44,17 @@ class Backlog:
     runs: list[StoryRun] = field(default_factory=list)
     product_goal: str = ""
 
+    def generate_again(self, instruction: str, context: str) -> None:
+        """Take a new instruction and context when no run has saved anything yet.
+
+        An abandoned generate leaves the backlog without stories and without a product goal,
+        so it can be generated again; a backlog with saved stories or a finished run cannot.
+        """
+        if not self.runs or self.stories or self.finished_runs():
+            raise BacklogExists()
+        self.instruction = instruction
+        self.context = context
+
     def start_run(self, run_id: str, flow: Flow, machine: str) -> StoryRun:
         """One open run at a time: it must finish or be abandoned before the next one starts."""
         if self.runs and self.current_run().is_open():

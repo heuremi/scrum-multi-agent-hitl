@@ -4,10 +4,12 @@ import pytest
 
 from agent_flow.application.ports import PublishedSprint
 from agent_flow.application.use_cases.sprint_planning import SprintPlanning
+from agent_flow.domain.backlog import Backlog
 from agent_flow.domain.development import Status
 from agent_flow.domain.outcomes import COMPLETED, PLANNING_LIMIT_REACHED
 from agent_flow.domain.planning import NotOwner, WrongStatus
 from agent_flow.domain.sprint import EmptyBacklog, NoPlanning, PlanningInProgress
+from agent_flow.infrastructure.repository.memory.backlog import MemoryBacklogRepository
 from agent_flow.infrastructure.repository.memory.sprint import MemorySprintRepository
 from tests.fakes import FakePlanningWorkflow, FakeProductBacklog, finished, waiting
 
@@ -27,10 +29,21 @@ def run_now(job):
     job()
 
 
-def build(*results, backlog=BACKLOG, sprints=None, machine=MACHINE, run_in_background=run_now, published=PUBLISHED):
+def build(
+    *results,
+    backlog=BACKLOG,
+    sprints=None,
+    machine=MACHINE,
+    run_in_background=run_now,
+    published=PUBLISHED,
+    backlogs=None,
+):
     workflow = FakePlanningWorkflow(results, published=published, records=[{"kind": "agent_proposal"}])
     sprints = sprints or MemorySprintRepository()
-    service = SprintPlanning(sprints, FakeProductBacklog(backlog), workflow, machine, run_in_background, today=lambda: TODAY)
+    backlogs = backlogs or MemoryBacklogRepository()
+    service = SprintPlanning(
+        sprints, FakeProductBacklog(backlog), backlogs, workflow, machine, run_in_background, today=lambda: TODAY
+    )
     return service, workflow
 
 
@@ -44,6 +57,24 @@ def test_start_runs_the_first_step_with_the_backlog_and_waits_for_the_answer():
     current = service.current()
     assert current.status == Status.WAITING
     assert current.question == "Is the goal OK?"
+
+
+def test_the_planning_gets_the_product_goal_of_the_backlog():
+    backlogs = MemoryBacklogRepository()
+    backlogs.save(Backlog("b1", "Write the stories", "Context", product_goal="Teachers book rooms on their own."))
+    service, workflow = build(waiting(), backlogs=backlogs)
+
+    service.start(capacity=20, weeks=2)
+
+    assert workflow.product_goal == "Teachers book rooms on their own."
+
+
+def test_without_a_backlog_the_planning_has_no_product_goal():
+    service, workflow = build(waiting())
+
+    service.start(capacity=20, weeks=2)
+
+    assert workflow.product_goal == ""
 
 
 def test_an_empty_backlog_starts_nothing():

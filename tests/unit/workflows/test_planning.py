@@ -42,10 +42,10 @@ def product_owner(goals=(GOAL,), candidates=(CANDIDATES,)):
     return FakeProductOwner(goals=goals, candidates=candidates)
 
 
-def run(product_owner, developer, replies, max_iterations=3, capacity=5):
+def run(product_owner, developer, replies, max_iterations=3, capacity=5, product_goal=""):
     classifier = FakeChatModel(default="CHANGES")
     graph = build_planning_graph(product_owner, developer, classifier, max_iterations, checkpointer=InMemorySaver())
-    state = initial_planning_state(BACKLOG, capacity, "Sprint 1", "2026-11-24", "2026-12-08")
+    state = initial_planning_state(BACKLOG, capacity, "Sprint 1", "2026-11-24", "2026-12-08", product_goal)
     return run_with_replies(graph, state, replies)
 
 
@@ -150,6 +150,15 @@ def test_the_developer_keeps_one_session_for_the_whole_planning():
     run(product_owner(), developer, APPROVE_ALL)
 
     assert [call[-1] for call in developer.calls] == [None, "developer-session", "developer-session", "developer-session"]
+
+
+def test_the_product_owner_proposes_the_sprint_goal_toward_the_product_goal():
+    owner = product_owner()
+    developer = FakeDeveloper(estimates=[SELECTION], breakdowns=[tasks("Form", "API"), tasks("Button")])
+
+    run(owner, developer, APPROVE_ALL, product_goal="Teachers book rooms on their own.")
+
+    assert owner.product_goal_seen == "Teachers book rooms on their own."
 
 
 def test_feedback_on_the_goal_asks_the_product_owner_for_another_goal():

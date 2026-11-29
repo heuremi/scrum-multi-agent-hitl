@@ -80,22 +80,22 @@ class LangChainProductOwner(ProductOwner):
         message = prompts.propose_product_goal_message(instruction, previous, feedback)
         return self._ask("propose_product_goal", message, PoContext(context), lambda answer: answer.goal)
 
-    def generate_stories(self, instruction, context):
-        message = prompts.task_message(instruction)
+    def generate_stories(self, instruction, context, product_goal):
+        message = prompts.task_message(instruction, product_goal)
         return self._ask(
             "generate", message, PoContext(context), lambda generation: [d.model_dump() for d in generation.stories]
         )
 
-    def refine_story(self, instruction, context, story, approved, new_answers, new_feedback):
-        message = prompts.refine_message(instruction, story, new_answers, new_feedback)
+    def refine_story(self, instruction, context, product_goal, story, approved, new_answers, new_feedback):
+        message = prompts.refine_message(instruction, product_goal, story, new_answers, new_feedback)
         return self._ask("refine", message, PoContext(context, approved), lambda draft: draft.model_dump())
 
-    def add_story(self, instruction, context, approved, request):
-        message = prompts.add_story_message(instruction, request)
+    def add_story(self, instruction, context, product_goal, approved, request):
+        message = prompts.add_story_message(instruction, product_goal, request)
         return self._ask("add_story", message, PoContext(context, approved), lambda draft: draft.model_dump())
 
-    def propose_goal(self, backlog, capacity, previous, feedback):
-        message = prompts.propose_goal_message(backlog, capacity, previous, feedback)
+    def propose_goal(self, backlog, capacity, product_goal, previous, feedback):
+        message = prompts.propose_goal_message(backlog, capacity, product_goal, previous, feedback)
         return self._ask("propose_goal", message, PoContext(""), lambda answer: answer.goal)
 
     def propose_candidates(self, backlog, goal, capacity, previous, feedback):

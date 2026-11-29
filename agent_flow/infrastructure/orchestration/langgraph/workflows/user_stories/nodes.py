@@ -68,7 +68,8 @@ def review_product_goal(state: GenerateState):
     """The human approves the goal or gives feedback; after the last refinement, a reply is the goal itself."""
     reply = interrupt(prompts.product_goal_message(state["product_goal"], state["product_goal_refinements"]))
     decision = product_goal_review(reply, state["product_goal_refinements"])
-    record = review_record(PRODUCT_GOAL, now(), decision == GoalReview.APPROVED, reply)
+    approved = decision == GoalReview.APPROVED
+    record = review_record(PRODUCT_GOAL, now(), approved, "" if approved else reply)
     match decision:
         case GoalReview.APPROVED:
             return {"product_goal_approved": True, "records": [record]}
@@ -83,7 +84,7 @@ def make_generate_stories(product_owner: ProductOwner):
         result, run = run_agent(
             PRODUCT_OWNER,
             "generate_stories",
-            lambda: product_owner.generate_stories(state["instruction"], state["context"]),
+            lambda: product_owner.generate_stories(state["instruction"], state["context"], state["product_goal"]),
         )
         stories = [new_story(number, draft) for number, draft in enumerate(result.output, start=1)]
         return {"in_review": stories, "records": [run]}
@@ -145,7 +146,13 @@ def make_refine_story(product_owner: ProductOwner):
             PRODUCT_OWNER,
             "refine_story",
             lambda: product_owner.refine_story(
-                state["instruction"], state["context"], story, approved, new_answers, new_feedback
+                state["instruction"],
+                state["context"],
+                state["product_goal"],
+                story,
+                approved,
+                new_answers,
+                new_feedback,
             ),
         )
         draft = result.output
@@ -167,7 +174,9 @@ def make_add_story(product_owner: ProductOwner):
         result, run = run_agent(
             PRODUCT_OWNER,
             "add_story",
-            lambda: product_owner.add_story(state["instruction"], state["context"], approved, state["request"]),
+            lambda: product_owner.add_story(
+                state["instruction"], state["context"], state["product_goal"], approved, state["request"]
+            ),
         )
         return {"in_review": [new_story(next_story_number(state["existing_stories"]), result.output)], "records": [run]}
 

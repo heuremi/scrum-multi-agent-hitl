@@ -44,7 +44,7 @@ def build_client(*steps, backlogs=None, machine=MACHINE, run_in_background=run_n
     workflow = FakeStoryWorkflow(steps, records)
     user_stories = UserStories(backlogs or MemoryBacklogRepository(), workflow, machine, run_in_background)
     task_development = TaskDevelopment(MemoryTaskRepository(), FakeDevelopmentWorkflow(), MemoryDevelopmentHistory(), machine, run_now)
-    sprint_planning = SprintPlanning(MemorySprintRepository(), FakeProductBacklog(), FakePlanningWorkflow(), machine, run_now)
+    sprint_planning = SprintPlanning(MemorySprintRepository(), FakeProductBacklog(), MemoryBacklogRepository(), FakePlanningWorkflow(), machine, run_now)
     return TestClient(
         create_app(task_development=task_development, user_stories=user_stories, sprint_planning=sprint_planning)
     )

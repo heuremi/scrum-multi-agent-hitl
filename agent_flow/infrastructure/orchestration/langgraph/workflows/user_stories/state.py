@@ -57,10 +57,12 @@ def initial_review_state(backlog: Backlog, in_review: list[UserStory] | None = N
 
 
 def initial_generate_state(backlog: Backlog):
+    """The backlog is new: the Product Owner proposes its product goal before writing the stories."""
     return {
         **initial_review_state(backlog),
         "flow": Flow.GENERATE,
         "questions": [],
+        "product_goal": "",
         "product_goal_feedback": "",
         "product_goal_refinements": 0,
         "product_goal_approved": False,

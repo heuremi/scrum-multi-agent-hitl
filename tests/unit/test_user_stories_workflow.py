@@ -109,10 +109,13 @@ def test_the_three_flows_together_with_the_use_case():
     stories.add("log out")
     stories.answer("aprobar")
     assert stories.current_run().summary == "US-2: saved as FAKE-2"
+    assert product_owner.product_goal_seen == DEFAULT_PRODUCT_GOAL
 
     stories.refine("US-1", "Add SSO")
     stories.answer("aprobar")
     assert stories.current_run().summary == "US-1: updated FAKE-1"
+    assert product_owner.product_goal_seen == DEFAULT_PRODUCT_GOAL
+    assert backlogs.get().product_goal == DEFAULT_PRODUCT_GOAL
 
     saved = backlogs.get()
     assert [(s["id"], s["i_want"], s["tracker_key"]) for s in saved.stories] == [
@@ -159,6 +162,32 @@ def test_retry_publishes_again_after_the_product_owner_failed():
 
     assert step.published == {"US-1": "FAKE-1"}
     assert [s["status"] for s in step.new_stories] == [APPROVED]
+
+
+class ProductOwnerFailingOnTheSecondGoal(FakeProductOwner):
+    """The model API fails the second time the Product Owner proposes the product goal."""
+
+    def propose_product_goal(self, instruction, context, previous, feedback):
+        if previous is not None and not getattr(self, "failed", False):
+            self.failed = True
+            raise RuntimeError("API down")
+        return super().propose_product_goal(instruction, context, previous, feedback)
+
+
+def test_retry_proposes_the_product_goal_again_after_the_product_owner_failed():
+    product_owner = ProductOwnerFailingOnTheSecondGoal(product_goals=["Everything.", "Teachers book rooms."], stories=[])
+    stories = workflow(product_owner)
+    stories.generate("run-1", backlog())
+
+    with pytest.raises(RuntimeError, match="API down"):
+        stories.answer("run-1", "Shorter")
+
+    step = stories.retry("run-1")
+    assert step.question.startswith("The Product Owner proposes this product goal:\nTeachers book rooms.")
+
+    step = stories.answer("run-1", "aprobar")
+    assert step.product_goal == "Teachers book rooms."
+    assert [r["round"] for r in stories.records("run-1") if r["kind"] == "agent_proposal"] == [1, 2]
 
 
 class ProductOwnerFailingOnce(FakeProductOwner):

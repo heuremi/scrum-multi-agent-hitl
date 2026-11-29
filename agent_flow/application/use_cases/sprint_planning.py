@@ -4,6 +4,7 @@ from datetime import date
 from uuid import uuid4
 
 from agent_flow.application.ports import (
+    BacklogRepository,
     Finished,
     PlanningWorkflow,
     ProductBacklog,
@@ -30,6 +31,7 @@ class SprintPlanning:
         self,
         sprints: SprintRepository,
         product_backlog: ProductBacklog,
+        backlogs: BacklogRepository,
         workflow: PlanningWorkflow,
         machine: str,
         run_in_background: Callable[[Job], None],
@@ -37,6 +39,7 @@ class SprintPlanning:
     ):
         self.sprints = sprints
         self.product_backlog = product_backlog
+        self.backlogs = backlogs
         self.workflow = workflow
         self.machine = machine
         self.run_in_background = run_in_background
@@ -48,11 +51,17 @@ class SprintPlanning:
         backlog = self.product_backlog.items()
         if not backlog:
             raise EmptyBacklog()
+        product_goal = self._product_goal()
         self.sprints.save(sprint)
         name = f"Sprint {sprint.number}"
         start, end = sprint_dates(self.today(), weeks)
-        self._run_step(lambda: self.workflow.start(planning.id, backlog, capacity, name, start, end))
+        self._run_step(lambda: self.workflow.start(planning.id, backlog, capacity, name, start, end, product_goal))
         return planning
+
+    def _product_goal(self) -> str:
+        """The Product Goal of the group's backlog; empty when the stories were not written with this system."""
+        backlog = self.backlogs.get()
+        return backlog.product_goal if backlog else ""
 
     def answer(self, answer: str) -> Planning:
         sprint, planning = self._current()

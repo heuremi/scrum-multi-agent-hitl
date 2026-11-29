@@ -29,7 +29,7 @@ def story(number, **changes):
 
 
 def backlog(*stories):
-    return Backlog("b1", "Write the stories", "A course platform", list(stories))
+    return Backlog("b1", "Write the stories", "A course platform", list(stories), product_goal="Students follow their courses.")
 
 
 def generate(product_owner, replies, max_refinements=3):
@@ -83,6 +83,23 @@ def test_after_the_last_refinement_the_reply_is_the_product_goal():
     assert "This was the last proposal" not in questions[4]
     assert [call[0] for call in product_owner.calls].count("propose_product_goal") == 6
     assert result["product_goal"] == "Teachers book rooms on their own."
+    last_review = [r for r in result["records"] if r.get("stage") == "product_goal"][-1]
+    assert (last_review["approved"], last_review["feedback"]) == (False, "Teachers book rooms on their own.")
+
+
+def test_approving_the_product_goal_records_no_feedback():
+    result, _ = generate(FakeProductOwner(stories=[]), ["aprobar"])
+
+    review = [r for r in result["records"] if r.get("stage") == "product_goal"][-1]
+    assert (review["stage"], review["approved"], review["feedback"]) == ("product_goal", True, "")
+
+
+def test_the_stories_are_written_toward_the_approved_product_goal():
+    product_owner = FakeProductOwner(product_goals=["Teachers book rooms."], stories=[DRAFT])
+
+    generate(product_owner, ["aprobar", "aprobar"])
+
+    assert product_owner.product_goal_seen == "Teachers book rooms."
 
 
 def test_feedback_refines_the_story_before_it_is_reviewed_again():
@@ -123,6 +140,7 @@ def test_add_writes_one_story_and_reviews_it():
     result, questions = run_with_replies(graph, state, ["aprobar"])
 
     assert ("add_story", "password reset") in product_owner.calls
+    assert product_owner.product_goal_seen == "Students follow their courses."
     assert "Story 1 of 1" in questions[0]
     assert [(s["id"], s["status"]) for s in result["in_review"]] == [("US-3", APPROVED)]
 

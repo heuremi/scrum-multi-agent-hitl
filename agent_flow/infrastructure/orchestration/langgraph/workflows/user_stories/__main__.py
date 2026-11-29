@@ -124,6 +124,8 @@ def report(run: StoryRun) -> None:
 
 def show(backlog: Backlog):
     print(f"Backlog: {backlog.instruction}")
+    if backlog.product_goal:
+        print(f"Product goal: {backlog.product_goal}")
     for story in backlog.stories:
         print(f"\n--- {story['status']} {story['tracker_key']}".rstrip())
         print(format_story(story))

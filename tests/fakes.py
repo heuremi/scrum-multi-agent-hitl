@@ -143,20 +143,24 @@ class FakeProductOwner(ProductOwner):
         self.calls.append(("propose_product_goal", previous, feedback))
         return self._result(self.product_goals.pop(0) if self.product_goals else DEFAULT_PRODUCT_GOAL)
 
-    def generate_stories(self, instruction, context):
+    def generate_stories(self, instruction, context, product_goal):
+        self.product_goal_seen = product_goal
         self.calls.append(("generate_stories",))
         return self._result(self.stories)
 
-    def refine_story(self, instruction, context, story, approved, new_answers, new_feedback):
+    def refine_story(self, instruction, context, product_goal, story, approved, new_answers, new_feedback):
+        self.product_goal_seen = product_goal
         self.calls.append(("refine_story", story["id"], new_answers, new_feedback))
         self.approved_seen = approved
         return self._result(self.refined.pop(0))
 
-    def add_story(self, instruction, context, approved, request):
+    def add_story(self, instruction, context, product_goal, approved, request):
+        self.product_goal_seen = product_goal
         self.calls.append(("add_story", request))
         return self._result(self.added.pop(0))
 
-    def propose_goal(self, backlog, capacity, previous, feedback):
+    def propose_goal(self, backlog, capacity, product_goal, previous, feedback):
+        self.product_goal_seen = product_goal
         self.calls.append(("propose_goal", capacity, previous, feedback))
         return self._result(self.goals.pop(0))
 
@@ -262,7 +266,8 @@ class FakePlanningWorkflow(PlanningWorkflow):
             raise result
         return result
 
-    def start(self, planning_id, backlog, capacity, sprint_name, sprint_start, sprint_end):
+    def start(self, planning_id, backlog, capacity, sprint_name, sprint_start, sprint_end, product_goal):
+        self.product_goal = product_goal
         self.calls.append(
             ("start", planning_id, [item["key"] for item in backlog], capacity, sprint_name, sprint_start, sprint_end)
         )

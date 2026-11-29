@@ -36,7 +36,7 @@ def test_a_planning_runs_step_by_step_and_gives_what_the_developer_published():
     developer = FakeDeveloper(estimates=[SELECTION], breakdowns=[TASKS])
     workflow = build_workflow(developer)
 
-    results = [workflow.start("p1", BACKLOG, 5, *SPRINT)]
+    results = [workflow.start("p1", BACKLOG, 5, *SPRINT, "")]
     while isinstance(results[-1], WaitingForAnswer):
         results.append(workflow.answer("p1", "yes"))
 
@@ -50,7 +50,7 @@ def test_a_planning_runs_step_by_step_and_gives_what_the_developer_published():
 def test_retry_repeats_a_step_that_failed():
     failed = AgentResult(success=False, output="OpenCode was not found in PATH.")
     workflow = build_workflow(FakeDeveloper(estimates=[failed, SELECTION], breakdowns=[TASKS]))
-    workflow.start("p1", BACKLOG, 5, *SPRINT)
+    workflow.start("p1", BACKLOG, 5, *SPRINT, "")
     workflow.answer("p1", "yes")  # the goal
 
     with pytest.raises(AgentFailed):
