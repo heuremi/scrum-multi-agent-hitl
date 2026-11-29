@@ -1,17 +1,20 @@
 from typing import NotRequired, TypedDict
 
 from agent_flow.domain.agent_run import Usage
+from agent_flow.domain.story import APPROVED, REJECTED, is_unknown_answer
 
 # Values of Record["kind"].
 AGENT_RUN = "agent_run"
 HUMAN_REVIEW = "human_review"
 AGENT_PROPOSAL = "agent_proposal"
+HUMAN_ANSWER = "human_answer"
 
 
 class Record(TypedDict):
     kind: str
     at: str  # ISO 8601, UTC
-    workflow: NotRequired[str]  # set by the ceremony when the workflow ends
+    workflow: NotRequired[str]
+    run: NotRequired[str]  # set when the records of several story runs are given together
 
 
 class AgentRun(Record):
@@ -29,6 +32,29 @@ class HumanReview(Record):
     feedback: str
 
 
+class StoryReview(HumanReview):
+    """The human's review of one user story (stage "story").
+
+    status is the one the story got, or None when the human sent it back to refine with feedback.
+    """
+
+    story: str
+    status: str | None
+
+
+class HumanAnswer(Record):
+    """The human's answer to questions of the Product Owner; one reply can answer several questions.
+
+    story is None for the questions about the context, asked before writing the stories.
+    unknown is True when the human did not know the answer, so the question is left for the client.
+    """
+
+    story: str | None
+    questions: list[str]
+    answer: str
+    unknown: bool
+
+
 class AgentProposal(Record):
     """What an agent proposed in one round of a step, and the problems the rules found in it."""
 
@@ -42,6 +68,30 @@ class AgentProposal(Record):
 
 def review_record(stage: str, at: str, approved: bool, feedback: str) -> HumanReview:
     return {"kind": HUMAN_REVIEW, "at": at, "stage": stage, "approved": approved, "feedback": feedback}
+
+
+def story_review_record(story: str, status: str | None, reply: str, at: str) -> StoryReview:
+    """The reply is kept as feedback unless it only approved or rejected the story."""
+    return {
+        "kind": HUMAN_REVIEW,
+        "at": at,
+        "stage": "story",
+        "approved": status == APPROVED,
+        "feedback": "" if status in (APPROVED, REJECTED) else reply,
+        "story": story,
+        "status": status,
+    }
+
+
+def answer_record(story: str | None, questions: list[str], answer: str, at: str) -> HumanAnswer:
+    return {
+        "kind": HUMAN_ANSWER,
+        "at": at,
+        "story": story,
+        "questions": questions,
+        "answer": answer,
+        "unknown": is_unknown_answer(answer),
+    }
 
 
 def proposal_record(

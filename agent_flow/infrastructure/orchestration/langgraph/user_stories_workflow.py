@@ -2,6 +2,7 @@ from langgraph.types import Command
 
 from agent_flow.application.ports import StoriesReviewed, StoryStep, StoryWorkflow, WaitingForAnswer
 from agent_flow.domain.backlog import Backlog
+from agent_flow.domain.records import Record
 from agent_flow.domain.story import UserStory
 from agent_flow.domain.story_run import Flow
 from agent_flow.infrastructure.orchestration.langgraph.interrupts import pending_interrupt
@@ -39,6 +40,9 @@ class LangGraphStoryWorkflow(StoryWorkflow):
         if snapshot.next and pending_interrupt(snapshot) is None:
             self.graph.invoke(None, self._config(run_id))
         return self._result(run_id)
+
+    def records(self, run_id: str) -> list[Record]:
+        return self._snapshot(run_id).values.get("records", [])
 
     def _start(self, run_id, state) -> StoryStep:
         self.graph.invoke(state, self._config(run_id))

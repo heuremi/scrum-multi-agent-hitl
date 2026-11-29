@@ -1,3 +1,5 @@
+from typing import Any
+
 from fastapi import APIRouter
 
 from agent_flow.interfaces.api.dependencies import UserStoriesDep
@@ -33,6 +35,12 @@ def add_story(body: AddStoryRequest, service: UserStoriesDep):
 @router.post("/stories/{story_id}/refine", status_code=202, response_model=StoryRunResponse)
 def refine_story(story_id: str, body: RefineStoryRequest, service: UserStoriesDep):
     return StoryRunResponse.from_run(service.refine(story_id, body.feedback), service.machine)
+
+
+@router.get("/records", response_model=list[dict[str, Any]])
+def records(service: UserStoriesDep):
+    """Records of every finished run of the backlog, each with its run and its flow, for metrics."""
+    return service.records()
 
 
 @router.get("/run", response_model=StoryRunResponse)

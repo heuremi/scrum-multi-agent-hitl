@@ -1,11 +1,13 @@
 from typing import TypedDict
 
 from agent_flow.domain.backlog import Backlog
+from agent_flow.domain.records import story_review_record
 from agent_flow.domain.story import UserStory
 from agent_flow.domain.story_run import Flow
+from agent_flow.infrastructure.orchestration.langgraph.records import Recorded, now
 
 
-class ReviewState(TypedDict):
+class ReviewInput(TypedDict):
     instruction: str
     context: str
     existing_stories: list[UserStory]
@@ -13,17 +15,29 @@ class ReviewState(TypedDict):
     current_index: int
 
 
-class GenerateState(ReviewState):
+class GenerateInput(ReviewInput):
     questions: list[str]
 
 
-class AddState(ReviewState):
+class AddInput(ReviewInput):
     request: str
+
+
+class ReviewState(ReviewInput, Recorded):
+    pass
+
+
+class GenerateState(GenerateInput, Recorded):
+    pass
+
+
+class AddState(AddInput, Recorded):
+    pass
 
 
 class UserStoriesState(GenerateState, AddState):
     flow: Flow
-    published: dict[str, str] 
+    published: dict[str, str]
 
 
 def initial_review_state(backlog: Backlog, in_review: list[UserStory] | None = None):
@@ -33,6 +47,7 @@ def initial_review_state(backlog: Backlog, in_review: list[UserStory] | None = N
         "existing_stories": backlog.stories,
         "in_review": in_review or [],
         "current_index": 0,
+        "records": [],
     }
 
 
@@ -45,4 +60,9 @@ def initial_add_state(backlog: Backlog, request: str):
 
 
 def initial_refine_state(backlog: Backlog, story: UserStory):
-    return {**initial_review_state(backlog, [story]), "flow": Flow.REFINE}
+    """The story comes reopened with the human's feedback: asking for the refine is the review that sends it back.
+
+    It is the input of the user stories graph: the refine graph alone takes no records as input.
+    """
+    sent_back = story_review_record(story["id"], None, story["feedback_history"][-1], now())
+    return {**initial_review_state(backlog, [story]), "flow": Flow.REFINE, "records": [sent_back]}

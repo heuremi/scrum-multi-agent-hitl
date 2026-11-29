@@ -20,7 +20,7 @@ def now():
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
 
-def run_agent(agent: str, action: str, call: Callable[[], AgentResult]) -> tuple[AgentResult, AgentRun]:
+def run_agent[T](agent: str, action: str, call: Callable[[], AgentResult[T]]) -> tuple[AgentResult[T], AgentRun]:
     at, start = now(), time.perf_counter()
     result = call()
     record: AgentRun = {

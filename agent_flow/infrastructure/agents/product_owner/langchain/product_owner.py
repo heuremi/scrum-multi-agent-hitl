@@ -10,8 +10,10 @@ from langchain.agents import create_agent
 from langchain.agents.middleware import ModelCallLimitMiddleware
 from langchain.agents.structured_output import ToolStrategy
 from langchain_core.language_models import BaseChatModel
+from langchain_core.messages import AIMessage
 
 from agent_flow.application.ports import ProductOwner
+from agent_flow.domain.agent_run import AgentResult, Usage
 from agent_flow.infrastructure.agents.product_owner.langchain import prompts
 from agent_flow.infrastructure.agents.product_owner.langchain.context import PoContext
 from agent_flow.infrastructure.agents.product_owner.langchain.jira_tools import make_jira_tools
@@ -69,33 +71,38 @@ class LangChainProductOwner(ProductOwner):
             )
 
     def analyze_context(self, instruction, context):
-        return self._ask("analyze", prompts.task_message(instruction), PoContext(context)).questions
+        message = prompts.task_message(instruction)
+        return self._ask("analyze", message, PoContext(context), lambda analysis: analysis.questions)
 
     def generate_stories(self, instruction, context):
-        generation = self._ask("generate", prompts.task_message(instruction), PoContext(context))
-        return [draft.model_dump() for draft in generation.stories]
+        message = prompts.task_message(instruction)
+        return self._ask(
+            "generate", message, PoContext(context), lambda generation: [d.model_dump() for d in generation.stories]
+        )
 
     def refine_story(self, instruction, context, story, approved, new_answers, new_feedback):
         message = prompts.refine_message(instruction, story, new_answers, new_feedback)
-        return self._ask("refine", message, PoContext(context, approved)).model_dump()
+        return self._ask("refine", message, PoContext(context, approved), lambda draft: draft.model_dump())
 
     def add_story(self, instruction, context, approved, request):
         message = prompts.add_story_message(instruction, request)
-        return self._ask("add_story", message, PoContext(context, approved)).model_dump()
+        return self._ask("add_story", message, PoContext(context, approved), lambda draft: draft.model_dump())
 
     def propose_goal(self, backlog, capacity, previous, feedback):
         message = prompts.propose_goal_message(backlog, capacity, previous, feedback)
-        return self._ask("propose_goal", message, PoContext("")).goal
+        return self._ask("propose_goal", message, PoContext(""), lambda answer: answer.goal)
 
     def propose_candidates(self, backlog, goal, capacity, previous, feedback):
         message = prompts.propose_candidates_message(backlog, goal, capacity, previous, feedback)
-        return self._ask("propose_candidates", message, PoContext("")).candidates
+        return self._ask("propose_candidates", message, PoContext(""), lambda answer: answer.candidates)
 
     def publish_stories(self, stories):
         if "publish" not in self.agents:
             raise RuntimeError("The Product Owner has no Jira project to publish the stories in")
-        answer = self._ask("publish", prompts.publish_message(stories), PoContext(""))
-        return {story.id: story.key for story in answer.stories}
+        message = prompts.publish_message(stories)
+        return self._ask(
+            "publish", message, PoContext(""), lambda answer: {story.id: story.key for story in answer.stories}
+        )
 
     def _build_agent(self, model, system_prompt, tools, schema, max_model_calls):
         return create_agent(
@@ -108,8 +115,8 @@ class LangChainProductOwner(ProductOwner):
             checkpointer=False,
         )
 
-    def _ask(self, task, message, context):
-        """Run the task's agent until it fills its schema, and return the validated answer."""
+    def _ask(self, task, message, context, read):
+        """Run the task's agent until it fills its schema; the output is what read takes from the validated answer."""
         result = self.agents[task].invoke({"messages": [{"role": "user", "content": message}]}, context=context)
         answer = result.get("structured_response")
         if answer is None:
@@ -117,4 +124,43 @@ class LangChainProductOwner(ProductOwner):
                 f"The Product Owner agent did not finish the '{task}' task: it answered with plain text"
                 " instead of filling the schema, or reached its limit of model calls."
             )
-        return answer
+        model, usage = read_usage(result["messages"])
+        return AgentResult(success=True, output=read(answer), model=model, usage=usage)
+
+
+def read_usage(messages) -> tuple[str | None, Usage | None]:
+    """The model that answered and the tokens of all its calls in the run (None if the model reported none)."""
+    model, usage = None, None
+    for message in messages:
+        if not isinstance(message, AIMessage):
+            continue
+        model = message.response_metadata.get("model_name") or model
+        if message.usage_metadata:
+            usage = add_tokens(usage, message.usage_metadata)
+    return model, usage
+
+
+def add_tokens(usage, tokens):
+    """Add the tokens of one model call to the run's total, counting each token once, as the Developer does.
+
+    LangChain counts the cache tokens in the input and the reasoning tokens in the output, so they are taken out,
+    never below 0, in case a provider reports them some other way.
+    """
+    usage = usage or {
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "reasoning_tokens": 0,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+    }
+    input_details = tokens.get("input_token_details") or {}
+    cache_read = input_details.get("cache_read") or 0
+    cache_write = input_details.get("cache_creation") or 0
+    reasoning = (tokens.get("output_token_details") or {}).get("reasoning") or 0
+    return {
+        "input_tokens": usage["input_tokens"] + max(0, tokens["input_tokens"] - cache_read - cache_write),
+        "output_tokens": usage["output_tokens"] + max(0, tokens["output_tokens"] - reasoning),
+        "reasoning_tokens": usage["reasoning_tokens"] + reasoning,
+        "cache_read_tokens": usage["cache_read_tokens"] + cache_read,
+        "cache_write_tokens": usage["cache_write_tokens"] + cache_write,
+    }

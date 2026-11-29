@@ -123,12 +123,22 @@ def read_events(stdout):
 
 
 def add_tokens(usage, tokens):
-    """Add the tokens of one OpenCode step (one model call) to the run's total."""
-    usage = usage or {"input_tokens": 0, "output_tokens": 0, "reasoning_tokens": 0, "cache_read_tokens": 0}
+    """Add the tokens of one OpenCode step (one model call) to the run's total.
+
+    OpenCode already counts each token once: its input leaves out the cache and its output the reasoning.
+    """
+    usage = usage or {
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "reasoning_tokens": 0,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+    }
     cache = tokens.get("cache") or {}
     return {
         "input_tokens": usage["input_tokens"] + (tokens.get("input") or 0),
         "output_tokens": usage["output_tokens"] + (tokens.get("output") or 0),
         "reasoning_tokens": usage["reasoning_tokens"] + (tokens.get("reasoning") or 0),
         "cache_read_tokens": usage["cache_read_tokens"] + (cache.get("read") or 0),
+        "cache_write_tokens": usage["cache_write_tokens"] + (cache.get("write") or 0),
     }

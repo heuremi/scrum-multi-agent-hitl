@@ -371,3 +371,20 @@ def test_a_retry_after_a_cut_while_saving_records_the_keys_without_saving_the_st
     assert [s["id"] for s in backlogs.get().stories] == ["US-1"]
     assert backlogs.get().story("US-1")["tracker_key"] == "FAKE-1"
     assert (current(backlogs).status, current(backlogs).summary) == (RunStatus.FINISHED, "US-1: saved as FAKE-1")
+
+
+RECORD = {"kind": "agent_run", "at": "2026-11-28T10:00:00+00:00"}
+
+
+def test_the_records_come_from_the_finished_runs_with_their_run_and_flow():
+    stories, workflow, _ = service(reviewed(), reviewed(), waiting())
+    workflow.recorded = [RECORD]
+
+    generated = stories.generate("Write the stories", "Context")
+    added = stories.add("Students can log out")
+    stories.add("Students can reset the password")  # still waiting: left out
+
+    assert stories.records() == [
+        {**RECORD, "workflow": "generate", "run": generated.id},
+        {**RECORD, "workflow": "add", "run": added.id},
+    ]

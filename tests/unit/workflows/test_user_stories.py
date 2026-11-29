@@ -6,6 +6,7 @@ from agent_flow.infrastructure.orchestration.langgraph.workflows.user_stories im
     build_add_graph,
     build_generate_graph,
     build_refine_graph,
+    build_user_stories_graph,
     initial_add_state,
     initial_generate_state,
     initial_refine_state,
@@ -124,3 +125,94 @@ def test_refine_does_not_show_the_old_version_as_an_approved_story():
     run_with_replies(graph, state, ["aprobar"])
 
     assert [s["id"] for s in product_owner.approved_seen] == ["US-2"]
+
+
+def step(record):
+    """The action of an agent run, the story and the status of a review, or the story of an answer."""
+    if record["kind"] == "agent_run":
+        return record["kind"], record["action"]
+    if record["kind"] == "human_review":
+        return record["kind"], record["story"], record["status"]
+    return record["kind"], record["story"]
+
+
+def steps(records):
+    return [step(record) for record in records]
+
+
+def test_each_record_is_kept_once():
+    """The generate flow nests two subgraphs: none of them gives back the records of the graph above."""
+    refined = {**DRAFT, "i_want": "to log in with Google"}
+    product_owner = FakeProductOwner(questions=["Who are the users?"], stories=[DRAFT], refined=[refined])
+    graph = build_user_stories_graph(product_owner, 3, checkpointer=InMemorySaver())
+
+    result, _ = run_with_replies(graph, initial_generate_state(backlog()), ["1. Students", "use Google", "aprobar"])
+
+    assert steps(result["records"]) == [
+        ("agent_run", "analyze_context"),
+        ("human_answer", None),
+        ("agent_run", "generate_stories"),
+        ("human_review", "US-1", None),
+        ("agent_run", "refine_story"),
+        ("human_review", "US-1", APPROVED),
+        ("agent_run", "publish_stories"),
+    ]
+    run = result["records"][0]
+    assert (run["agent"], run["model"]) == ("product_owner", "fake-model")
+
+
+def test_the_add_flow_records_its_runs_and_its_review():
+    product_owner = FakeProductOwner(added=[DRAFT])
+    graph = build_user_stories_graph(product_owner, 3, checkpointer=InMemorySaver())
+
+    result, _ = run_with_replies(graph, initial_add_state(backlog(), "log in"), ["aprobar"])
+
+    assert steps(result["records"]) == [
+        ("agent_run", "add_story"),
+        ("human_review", "US-1", APPROVED),
+        ("agent_run", "publish_stories"),
+    ]
+
+
+def test_asking_for_a_refine_is_recorded_as_the_review_that_sends_the_story_back():
+    product_owner = FakeProductOwner(refined=[{**DRAFT, "i_want": "to log in with SSO"}])
+    graph = build_user_stories_graph(product_owner, 3, checkpointer=InMemorySaver())
+    old = story(1, status=APPROVED, tracker_key="MOCK-7")
+
+    result, _ = run_with_replies(graph, initial_refine_state(backlog(old), reopen(old, "Add SSO")), ["aprobar"])
+
+    assert steps(result["records"]) == [
+        ("human_review", "US-1", None),
+        ("agent_run", "refine_story"),
+        ("human_review", "US-1", APPROVED),
+        ("agent_run", "publish_stories"),
+    ]
+    assert result["records"][0]["feedback"] == "Add SSO"
+
+
+def test_each_story_review_keeps_the_status_it_gave_and_the_feedback():
+    product_owner = FakeProductOwner(stories=[DRAFT, {**DRAFT, "i_want": "to log out"}], refined=[DRAFT])
+
+    result, _ = generate(product_owner, ["rechazar", "shorter", "even shorter"], max_refinements=1)
+
+    reviews = [r for r in result["records"] if r["kind"] == "human_review"]
+    assert [(r["story"], r["status"], r["approved"], r["feedback"]) for r in reviews] == [
+        ("US-1", REJECTED, False, ""),
+        ("US-2", None, False, "shorter"),
+        ("US-2", NEEDS_HUMAN_VALIDATION, False, "even shorter"),
+    ]
+    assert {r["stage"] for r in reviews} == {"story"}
+
+
+def test_each_answer_to_the_product_owner_is_recorded():
+    with_questions = {**DRAFT, "open_questions": ["Which login?", "What is the budget?"]}
+    product_owner = FakeProductOwner(questions=["Who are the users?"], stories=[with_questions], refined=[DRAFT])
+
+    result, _ = generate(product_owner, ["1. Students", "With Google", "no sé", "aprobar"])
+
+    answers = [r for r in result["records"] if r["kind"] == "human_answer"]
+    assert [(r["story"], r["questions"], r["answer"], r["unknown"]) for r in answers] == [
+        (None, ["Who are the users?"], "1. Students", False),
+        ("US-1", ["Which login?"], "With Google", False),
+        ("US-1", ["What is the budget?"], "no sé", True),
+    ]

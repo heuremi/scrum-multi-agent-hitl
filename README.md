@@ -50,15 +50,20 @@ Las reglas de capas se verifican con `lint-imports` (contratos en `pyproject.tom
 
 ## Registros para métricas
 
-El workflow de Development guarda en la sesión una lista `records` con lo que pasa en cada paso, para calcular métricas después:
+Los workflows guardan en su sesión una lista `records` con lo que pasa en cada paso, para calcular métricas después:
 
-- **`agent_run`**: cada ejecución del Developer (`plan`, `code`, `commit`) con su hora de inicio, duración, modelo, si terminó bien y los tokens que informa OpenCode: entrada, salida, razonamiento y leídos de caché. OpenCode cuenta aparte los leídos de caché, así que `input_tokens` no los incluye.
-- **`human_review`**: cada revisión humana del plan o del código, con la hora de la respuesta, si se aprobó y el feedback.
+- **`agent_run`**: cada ejecución de un agente, con su hora de inicio, duración, modelo, si terminó bien y sus tokens.
+  - Del Developer: `plan`, `code` y `commit` en Development; `estimate`, `break_down` y `publish` en el sprint planning.
+  - Del PO: `propose_goal` y `propose_candidates` en el sprint planning; `analyze_context`, `generate_stories`, `add_story`, `refine_story` y `publish_stories` en las historias.
+  - Los dos agentes cuentan cada token una sola vez, así que se pueden sumar: `input_tokens` no incluye los leídos ni los escritos en caché (`cache_read_tokens`, `cache_write_tokens`) y `output_tokens` no incluye los de razonamiento (`reasoning_tokens`). OpenCode ya los informa así; los del PO, que LangChain informa juntos, se separan al leerlos.
+  - Una ejecución que corta el paso (el PO sin respuesta, o el Developer con error en el sprint planning) no deja registro.
+- **`human_review`**: cada revisión humana (del plan, del código, de un paso del sprint planning o de una historia), con la hora de la respuesta, si se aprobó y el feedback. Las de historias (`stage: "story"`) agregan `story` y `status`: el estado que recibió la historia, o `null` cuando se devolvió a refinar. Pedir el refine de una historia (`POST /api/backlog/stories/{story_id}/refine`) también cuenta como una revisión que la devuelve, con `status: null` y ese feedback.
+- **`human_answer`** (historias): cada respuesta del humano a preguntas del PO, con la hora de la respuesta, las preguntas, la respuesta y `unknown`, que es `true` cuando respondió que no sabe y la pregunta queda para el cliente. `story` es `null` para las preguntas sobre el contexto, antes de escribir las historias, y el id de la historia para sus preguntas abiertas.
 - **`agent_proposal`** (sprint planning): cada propuesta de un agente en cada ronda: el objetivo o las candidatas del PO, los puntos y la selección del Developer, o las subtareas de una historia. Incluye los problemas que encontraron las reglas. Comparar la primera propuesta con la aprobada muestra cuánto corrigió el humano.
 
-Cuando el workflow termina, sus registros pasan a `ImplementationState["records"]` marcados con `workflow`. Con Postgres quedan guardados junto a la sesión.
+Cuando el workflow de Development termina, sus registros pasan a `ImplementationState["records"]` marcados con `workflow`. Con Postgres quedan guardados junto a la sesión.
 
-Para ver los registros del último desarrollo terminado de una tarea: `python main.py cli --metrics <key>`; los del último planning terminado de un sprint: `python main.py planning --metrics [SPRINT]` (sin número, el sprint actual). Con `CHECKPOINT_BACKEND=memory` los desarrollos se pierden al cerrar el programa, así que los anteriores solo se pueden consultar con Postgres.
+Para ver los registros del último desarrollo terminado de una tarea: `python main.py cli --metrics <key>`; los del último planning terminado de un sprint: `python main.py planning --metrics [SPRINT]` (sin número, el sprint actual); los de las historias, con `GET /api/backlog/records`: los de todas las ejecuciones terminadas, cada uno con su `run` y su flujo en `workflow` (`generate`, `add` o `refine`). Con `CHECKPOINT_BACKEND=memory` los desarrollos se pierden al cerrar el programa, así que los anteriores solo se pueden consultar con Postgres.
 
 Para registrar algo nuevo, su tipo se define en `agent_flow/domain/records.py` y el nodo donde ocurre lo devuelve en `records`. Los campos nuevos de un registro existente van como opcionales (`NotRequired`), para que los registros antiguos sigan siendo válidos.
 
@@ -237,6 +242,7 @@ Reglas: una tarea no tiene dos desarrollos abiertos; si el último terminó mal 
 | `POST /api/backlog/run/answer` | Responde la pregunta: `{"answer": "..."}` (202) |
 | `POST /api/backlog/run/retry` | Repite el paso que se cortó (202) |
 | `POST /api/backlog/run/abandon` | Cierra la ejecución sin guardar sus historias |
+| `GET /api/backlog/records` | Registros de todas las ejecuciones terminadas, con su `run` y su flujo en `workflow` |
 
 Cada paso de una ejecución (hasta la próxima pregunta o el final) corre en segundo plano, como en los desarrollos: se consulta con `GET /api/backlog/run` hasta que deje de estar `running`. Cuando el humano termina de revisar, la ejecución sigue `running` mientras el PO publica las historias aprobadas en Jira, y recién después queda `finished`. `mine` dice si la ejecución se empezó en esta máquina, la única que puede responderla, repetirla o cerrarla.
 

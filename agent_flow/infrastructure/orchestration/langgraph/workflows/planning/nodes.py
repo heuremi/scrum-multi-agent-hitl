@@ -32,16 +32,21 @@ class AgentFailed(RuntimeError):
 
 def make_goal_proposer(product_owner: ProductOwner):
     def propose_goal(state: PlanningState):
-        goal = product_owner.propose_goal(
-            state["backlog"], state["capacity"], state["goal"], feedback(state, "goal_iterations", "goal_feedback")
+        result, run = run_agent(
+            PRODUCT_OWNER,
+            "propose_goal",
+            lambda: product_owner.propose_goal(
+                state["backlog"], state["capacity"], state["goal"], feedback(state, "goal_iterations", "goal_feedback")
+            ),
         )
+        goal = result.output
         problems = goal_problems(goal)
         iteration = state["goal_iterations"] + 1
         return {
             "goal": goal,
             "goal_iterations": iteration,
             "problems": problems,
-            "records": [proposal_record(PRODUCT_OWNER, GOAL, iteration, None, {"goal": goal}, problems, now())],
+            "records": [run, proposal_record(PRODUCT_OWNER, GOAL, iteration, None, {"goal": goal}, problems, now())],
         }
 
     return propose_goal
@@ -49,13 +54,18 @@ def make_goal_proposer(product_owner: ProductOwner):
 
 def make_candidates_proposer(product_owner: ProductOwner):
     def propose_candidates(state: PlanningState):
-        candidates = product_owner.propose_candidates(
-            state["backlog"],
-            state["goal"],
-            state["capacity"],
-            state["candidates"],
-            feedback(state, "candidates_iterations", "candidates_feedback"),
+        result, run = run_agent(
+            PRODUCT_OWNER,
+            "propose_candidates",
+            lambda: product_owner.propose_candidates(
+                state["backlog"],
+                state["goal"],
+                state["capacity"],
+                state["candidates"],
+                feedback(state, "candidates_iterations", "candidates_feedback"),
+            ),
         )
+        candidates = result.output
         problems = candidate_problems(candidates, state["backlog"])
         iteration = state["candidates_iterations"] + 1
         return {
@@ -63,7 +73,8 @@ def make_candidates_proposer(product_owner: ProductOwner):
             "candidates_iterations": iteration,
             "problems": problems,
             "records": [
-                proposal_record(PRODUCT_OWNER, CANDIDATES, iteration, None, {"candidates": candidates}, problems, now())
+                run,
+                proposal_record(PRODUCT_OWNER, CANDIDATES, iteration, None, {"candidates": candidates}, problems, now()),
             ],
         }
 

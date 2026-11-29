@@ -10,6 +10,7 @@ from agent_flow.application.ports import (
     WaitingForAnswer,
 )
 from agent_flow.domain.backlog import Backlog, BacklogExists, NoBacklog
+from agent_flow.domain.records import Record
 from agent_flow.domain.story import APPROVED, reopen
 from agent_flow.domain.story_run import Flow, RunStatus, StoryRun
 
@@ -90,6 +91,14 @@ class UserStories:
 
     def current_run(self) -> StoryRun:
         return self.backlog().current_run()
+
+    def records(self) -> list[Record]:
+        """The records of every finished run, in order, each with its run and its flow (as the workflow); for metrics."""
+        return [
+            {**record, "workflow": run.flow.value, "run": run.id}
+            for run in self.backlog().finished_runs()
+            for record in self.workflow.records(run.id)
+        ]
 
     def recover(self) -> None:
         """Stop the step that was running on this machine when the previous process died."""
