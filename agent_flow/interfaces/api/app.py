@@ -4,7 +4,7 @@ from agent_flow.application.use_cases.sprint_planning import SprintPlanning
 from agent_flow.application.use_cases.task_development import TaskDevelopment
 from agent_flow.application.use_cases.user_stories import UserStories
 from agent_flow.interfaces.api.errors import register_error_handlers
-from agent_flow.interfaces.api.routers import backlog, planning, project, tasks
+from agent_flow.interfaces.api.routers import backlog, definition_of_done, planning, project, tasks
 
 
 def create_app(
@@ -15,6 +15,6 @@ def create_app(
     app.state.user_stories = user_stories
     app.state.sprint_planning = sprint_planning
     register_error_handlers(app)
-    for router in (tasks.router, backlog.router, planning.router, project.router):
+    for router in (tasks.router, backlog.router, planning.router, project.router, definition_of_done.router):
         app.include_router(router, prefix="/api")
     return app

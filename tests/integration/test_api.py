@@ -4,6 +4,7 @@ from fastapi.testclient import TestClient
 from agent_flow.application.use_cases.sprint_planning import SprintPlanning
 from agent_flow.application.use_cases.task_development import TaskDevelopment
 from agent_flow.application.use_cases.user_stories import UserStories
+from agent_flow.domain.definition_of_done import load_definition_of_done
 from agent_flow.domain.development import Stage
 from agent_flow.infrastructure.repository.memory.backlog import MemoryBacklogRepository
 from agent_flow.infrastructure.repository.memory.development_history import MemoryDevelopmentHistory
@@ -122,6 +123,14 @@ def test_project_routes_are_still_a_skeleton():
 
     assert client.get("/api/project").status_code == 501
     assert client.post("/api/project/advance").status_code == 501
+
+
+def test_the_definition_of_done_is_the_markdown_of_its_file():
+    response = build_client().get("/api/definition-of-done")
+
+    assert response.status_code == 200
+    assert response.json() == {"markdown": load_definition_of_done()}
+    assert response.json()["markdown"].startswith("# Definition of Done")
 
 
 def test_openapi_describes_the_contract():
