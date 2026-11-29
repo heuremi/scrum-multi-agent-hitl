@@ -20,7 +20,7 @@ Clean Architecture: las dependencias apuntan hacia adentro (`interfaces` e `infr
 main.py                            # punto de entrada: python main.py cli|api|planning
 agent_flow/
 ├── config.py                      # lee .env; solo lo importan los puntos de entrada
-├── domain/                        # entidades y reglas puras (Task y Development, Backlog y StoryRun, historias, Sprint y Planning), tipos de registros; sin frameworks
+├── domain/                        # entidades y reglas puras (Task y Development, Backlog y StoryRun, historias, Sprint y Planning), tipos de registros, la Definition of Done del equipo (definition_of_done.md); sin frameworks
 ├── application/
 │   ├── ports.py                   # interfaces (Protocol): TaskRepository, DevelopmentWorkflow, BacklogRepository, StoryWorkflow, SprintRepository, PlanningWorkflow, Developer, DevelopmentHistory, ProductOwner, ChatModel, ProductBacklog, Workdir
 │   └── use_cases/                 # desarrollo de tareas (TaskDevelopment), historias de usuario (UserStories), sprint planning (SprintPlanning), clasificar la respuesta del humano
@@ -38,7 +38,7 @@ agent_flow/
 │   └── platform/                  # código técnico compartido (git, procesos, id de la máquina)
 └── interfaces/
     ├── cli/                       # terminal: development.py (main.py cli), planning.py (main.py planning) y common.py
-    └── api/                       # FastAPI: desarrollo de tareas (/api/tasks), historias del backlog (/api/backlog), sprint planning (/api/sprint); /api/project responde 501
+    └── api/                       # FastAPI: desarrollo de tareas (/api/tasks), historias del backlog (/api/backlog), sprint planning (/api/sprint), Definition of Done (/api/definition-of-done); /api/project responde 501
 tests/                             # unit/ (dominio y workflows con fakes) e integration/ (API)
 ```
 
@@ -278,6 +278,14 @@ Al final de cada ejecución, el PO publica en Jira las historias aprobadas, sin 
 | `GET /api/sprint/planning/records?sprint=N` | Registros del último planning terminado del sprint (sin `sprint`, el actual) |
 
 Siguen las reglas de las sesiones de [Sprint planning](#sprint-planning): un planning abierto a la vez, y solo la máquina que lo empezó puede responderlo, repetirlo o cerrarlo (`mine`). Cada paso corre en segundo plano: se consulta con `GET /api/sprint/planning` hasta que deje de estar `running`. Después de aprobar las subtareas, el planning sigue `running` mientras el Developer publica el sprint en Jira; recién cuando termina como `completed`, `GET /api/sprint` muestra el id del sprint y las subtareas de cada historia. Si Jira falla al empezar, cuando se lee el backlog, la respuesta es 502. Pasa lo mismo si faltan las variables de Jira en `.env`: la API arranca igual, para que las demás rutas funcionen.
+
+### API: Definition of Done
+
+| Método y ruta | Qué hace |
+| --- | --- |
+| `GET /api/definition-of-done` | La Definition of Done en Markdown: `{"markdown": "..."}` |
+
+La Definition of Done la sigue todo el equipo, agentes y humanos, y está en `agent_flow/domain/definition_of_done.md`. Para cambiarla basta con editar ese archivo: la API lo lee en cada pedido, así que no hace falta reiniciarla.
 
 ### Tests y reglas de capas
 
