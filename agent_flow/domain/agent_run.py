@@ -17,7 +17,8 @@ class CodeChanges(TypedDict):
     """The lines an agent wrote with its edit and write tools in one run, and how many of them it rewrote or discarded.
 
     A line is reworked when it is not in the diff of its file between the start and the end of the run.
-    files_changed_by_commands counts the files of that diff that no tool wrote: their lines are not counted.
+    files_changed_by_commands counts the files of that diff that a command changed: the ones no tool wrote, whose lines
+    are not counted, and the ones whose diff adds more lines than the tools wrote, whose rework may not show.
     """
 
     written_lines: int
