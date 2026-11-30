@@ -174,10 +174,11 @@ def code_changes(workdir, before, stdout):
         written = read_edits(stdout, workdir, lambda file: file_at(before, file, workdir))
         left_out = ignored(list(written), workdir) | {file for file in written if file in added and added[file] is None}
         measured = {file: lines for file, lines in written.items() if file not in left_out}
+        grown = {file for file, lines in measured.items() if (added.get(file) or 0) > lines}
         return {
             "written_lines": sum(measured.values()),
             "reworked_lines": sum(max(0, lines - (added.get(file) or 0)) for file, lines in measured.items()),
-            "files_changed_by_commands": len(set(added) - set(written)),
+            "files_changed_by_commands": len((set(added) - set(written)) | grown),
         }
     except Exception:
         logger.exception("Could not measure the code changes of the run in %s", workdir)
@@ -185,10 +186,11 @@ def code_changes(workdir, before, stdout):
 
 
 def read_edits(stdout, workdir, original):
-    """The lines the agent wrote in each file with its edit and write tools, by path relative to the workdir.
+    """The lines the agent wrote in each file of the workdir with its edit and write tools, by path relative to it.
 
     The edit tool reports the lines it added. The write tool only gives the new content, so it is compared with the
     content it replaced: the last write of that file in the run, or original(file), the file before the run.
+    The files outside the workdir, like a script the agent writes elsewhere to try its code, are not delivered code.
     """
     written, contents = {}, {}
     for event in json_events(stdout):
@@ -199,15 +201,16 @@ def read_edits(stdout, workdir, original):
         tool_input = state.get("input") if isinstance(state.get("input"), dict) else {}
         if part.get("tool") == "write":
             file, content = tool_input.get("path"), tool_input.get("content")
-            if isinstance(file, str) and isinstance(content, str):
-                file = relative_path(file, workdir)
+            file = repository_path(file, workdir) if isinstance(file, str) else None
+            if file is not None and isinstance(content, str):
                 previous = contents[file] if file in contents else original(file)
                 written[file] = written.get(file, 0) + new_lines(previous, content)
                 contents[file] = content
             continue
         for diff in reported_diffs(state):
-            file = relative_path(diff["file"], workdir)
-            written[file] = written.get(file, 0) + diff["additions"]
+            file = repository_path(diff["file"], workdir)
+            if file is not None:
+                written[file] = written.get(file, 0) + diff["additions"]
     return written
 
 
@@ -235,15 +238,17 @@ def text_lines(text):
     return text.replace("\r\n", "\n").removesuffix("\n").split("\n") if text else []
 
 
-def relative_path(file, workdir):
-    """The path as git shows it in the diff: relative to the working directory, with forward slashes."""
+def repository_path(file, workdir):
+    """The path as git shows it in the diff, relative to the workdir; None if it is outside it or inside .git."""
+    root = Path(workdir).resolve()
     path = Path(file)
-    if path.is_absolute():
-        try:
-            path = path.resolve().relative_to(Path(workdir).resolve())
-        except ValueError:
-            pass
-    return path.as_posix()
+    try:
+        relative = (path if path.is_absolute() else root / path).resolve().relative_to(root)
+    except ValueError:
+        return None
+    if not relative.parts or relative.parts[0] == ".git":
+        return None
+    return relative.as_posix()
 
 
 def read_questions(text):
