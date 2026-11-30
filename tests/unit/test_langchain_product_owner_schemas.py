@@ -1,7 +1,7 @@
 import pytest
 from pydantic import ValidationError
 
-from agent_flow.infrastructure.agents.product_owner.langchain.schemas import DraftAnswer
+from agent_flow.infrastructure.agents.product_owner.langchain.schemas import DraftAnswer, ProductGoalAnswer
 
 DRAFT = {
     "as_a": "student",
@@ -36,3 +36,10 @@ def test_blank_criteria_are_dropped():
 def test_a_story_needs_at_least_one_criterion():
     with pytest.raises(ValidationError, match="at least one acceptance criterion"):
         DraftAnswer(**{**DRAFT, "acceptance_criteria": ["", " "]})
+
+
+def test_a_blank_product_goal_is_rejected():
+    with pytest.raises(ValidationError, match="must not be empty"):
+        ProductGoalAnswer(goal="   ")
+
+    assert ProductGoalAnswer(goal="  Teachers book rooms.  ").goal == "Teachers book rooms."

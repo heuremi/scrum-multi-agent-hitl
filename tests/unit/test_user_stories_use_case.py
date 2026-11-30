@@ -86,6 +86,7 @@ def test_generate_saves_every_story_with_the_key_the_product_owner_published():
             new=[story(1, status=APPROVED), story(2, status=REJECTED)],
             context="Context + answers",
             published={"US-1": "FAKE-1"},
+            product_goal="Students follow their courses.",
         )
     )
 
@@ -93,6 +94,7 @@ def test_generate_saves_every_story_with_the_key_the_product_owner_published():
 
     backlog = backlogs.get()
     assert backlog.context == "Context + answers"
+    assert backlog.product_goal == "Students follow their courses."
     assert [(s["id"], s["status"], s["tracker_key"]) for s in backlog.stories] == [
         ("US-1", APPROVED, "FAKE-1"),
         ("US-2", REJECTED, ""),
@@ -123,6 +125,35 @@ def test_the_backlog_is_generated_only_once():
     with pytest.raises(BacklogExists):
         stories.generate("Write the stories", "Context")
     assert workflow.calls == []
+
+
+def test_a_backlog_whose_generate_was_abandoned_can_be_generated_again():
+    stories, workflow, backlogs = service(waiting(), waiting())
+    first = stories.generate("Write the stories", "Context")
+    stories.abandon()
+
+    second = stories.generate("Write the MVP stories", "New context")
+
+    backlog = backlogs.get()
+    assert (backlog.instruction, backlog.context) == ("Write the MVP stories", "New context")
+    assert [run.id for run in backlog.runs] == [first.id, second.id]
+    assert workflow.calls[1][2].id == workflow.calls[0][2].id
+
+
+def test_a_backlog_cannot_be_generated_again_while_its_generate_is_open():
+    stories, *_ = service(waiting())
+    stories.generate("Write the stories", "Context")
+
+    with pytest.raises(RunInProgress):
+        stories.generate("Write the stories", "Context")
+
+
+def test_a_backlog_cannot_be_generated_again_after_a_run_finished():
+    stories, *_ = service(reviewed(new=[story(1, status=APPROVED)]))
+    stories.generate("Write the stories", "Context")
+
+    with pytest.raises(BacklogExists):
+        stories.generate("Write the stories", "Context")
 
 
 def test_a_backlog_has_one_open_run_at_a_time():

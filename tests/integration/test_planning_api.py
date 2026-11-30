@@ -42,7 +42,7 @@ def run_now(job):
 def build_client(*results, sprints=None, backlog=None, machine=MACHINE, run_in_background=run_now):
     workflow = FakePlanningWorkflow(results, published=PUBLISHED, records=[{"kind": "agent_proposal"}])
     backlog = FakeProductBacklog(BACKLOG) if backlog is None else backlog
-    sprint_planning = SprintPlanning(sprints or MemorySprintRepository(), backlog, workflow, machine, run_in_background)
+    sprint_planning = SprintPlanning(sprints or MemorySprintRepository(), backlog, MemoryBacklogRepository(), workflow, machine, run_in_background)
     task_development = TaskDevelopment(MemoryTaskRepository(), FakeDevelopmentWorkflow(), MemoryDevelopmentHistory(), machine, run_now)
     user_stories = UserStories(MemoryBacklogRepository(), FakeStoryWorkflow(), machine, run_now)
     return TestClient(

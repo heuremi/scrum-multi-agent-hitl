@@ -1,7 +1,8 @@
 import pytest
 
-from agent_flow.domain.backlog import Backlog, StoryNotFound
+from agent_flow.domain.backlog import Backlog, BacklogExists, StoryNotFound
 from agent_flow.domain.story import APPROVED, NEEDS_HUMAN_VALIDATION, PENDING, REJECTED, new_story
+from agent_flow.domain.story_run import Flow
 
 DRAFT = {
     "as_a": "student",
@@ -92,3 +93,30 @@ def test_apply_refinement_keeps_the_tracker_key_of_the_backlog():
     stories = backlog(story(1, status=APPROVED, tracker_key="MOCK-7"))
     stories.apply_refinement(story(1, status=APPROVED, tracker_key=""))
     assert stories.story("US-1")["tracker_key"] == "MOCK-7"
+
+
+def abandon_generate(generated):
+    run = generated.start_run("r1", Flow.GENERATE, "this-machine")
+    run.stop()
+    run.abandon("this-machine")
+
+
+def test_a_backlog_whose_runs_were_abandoned_takes_a_new_instruction_and_context():
+    abandoned = backlog()
+    abandon_generate(abandoned)
+
+    abandoned.generate_again("Write the MVP stories", "New context")
+
+    assert (abandoned.instruction, abandoned.context) == ("Write the MVP stories", "New context")
+
+
+@pytest.mark.parametrize("case", ["no runs", "saved stories", "finished run"])
+def test_a_backlog_is_not_generated_again_once_it_has_something_saved(case):
+    generated = backlog(story(1)) if case == "saved stories" else backlog()
+    if case != "no runs":
+        abandon_generate(generated)
+    if case == "finished run":
+        generated.start_run("r2", Flow.ADD, "this-machine").finish()
+
+    with pytest.raises(BacklogExists):
+        generated.generate_again("Write the stories", "Context")

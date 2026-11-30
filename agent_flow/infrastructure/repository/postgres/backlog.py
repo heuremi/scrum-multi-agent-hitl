@@ -20,18 +20,20 @@ SCHEMA = (
     )
     """,
     "ALTER TABLE backlogs ADD COLUMN IF NOT EXISTS runs jsonb NOT NULL DEFAULT '[]'",
+    "ALTER TABLE backlogs ADD COLUMN IF NOT EXISTS product_goal text NOT NULL DEFAULT ''",
 )
 
-SELECT = "SELECT id, instruction, context, stories, runs FROM backlogs ORDER BY created_at LIMIT 1"
+SELECT = "SELECT id, instruction, context, stories, runs, product_goal FROM backlogs ORDER BY created_at LIMIT 1"
 
 UPSERT = """
-    INSERT INTO backlogs (id, instruction, context, stories, runs)
-    VALUES (%(id)s, %(instruction)s, %(context)s, %(stories)s, %(runs)s)
+    INSERT INTO backlogs (id, instruction, context, stories, runs, product_goal)
+    VALUES (%(id)s, %(instruction)s, %(context)s, %(stories)s, %(runs)s, %(product_goal)s)
     ON CONFLICT (id) DO UPDATE
         SET instruction = EXCLUDED.instruction,
             context = EXCLUDED.context,
             stories = EXCLUDED.stories,
             runs = EXCLUDED.runs,
+            product_goal = EXCLUDED.product_goal,
             updated_at = now()
 """
 
@@ -63,6 +65,7 @@ def as_row(backlog: Backlog) -> dict:
         "context": backlog.context,
         "stories": Jsonb(backlog.stories),
         "runs": Jsonb([asdict(run) for run in backlog.runs]),
+        "product_goal": backlog.product_goal,
     }
 
 
@@ -74,4 +77,5 @@ def to_backlog(row: dict) -> Backlog:
         context=row["context"],
         stories=row["stories"],
         runs=[StoryRun(**run) for run in runs],
+        product_goal=row["product_goal"],
     )

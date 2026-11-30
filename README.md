@@ -20,7 +20,7 @@ Clean Architecture: las dependencias apuntan hacia adentro (`interfaces` e `infr
 main.py                            # punto de entrada: python main.py cli|api|planning
 agent_flow/
 ├── config.py                      # lee .env; solo lo importan los puntos de entrada
-├── domain/                        # entidades y reglas puras (Task y Development, Backlog y StoryRun, historias, Sprint y Planning), tipos de registros, la Definition of Done del equipo (definition_of_done.md); sin frameworks
+├── domain/                        # entidades y reglas puras (Task y Development, Backlog y StoryRun, historias, Sprint y Planning), tipos de registros, el Product Goal y su revisión (product_goal.py), la Definition of Done del equipo (definition_of_done.md); sin frameworks
 ├── application/
 │   ├── ports.py                   # interfaces (Protocol): TaskRepository, DevelopmentWorkflow, BacklogRepository, StoryWorkflow, SprintRepository, PlanningWorkflow, Developer, DevelopmentHistory, ProductOwner, ChatModel, ProductBacklog, Workdir
 │   └── use_cases/                 # desarrollo de tareas (TaskDevelopment), historias de usuario (UserStories), sprint planning (SprintPlanning), clasificar la respuesta del humano
@@ -54,12 +54,12 @@ Los workflows guardan en su sesión una lista `records` con lo que pasa en cada 
 
 - **`agent_run`**: cada ejecución de un agente, con su hora de inicio, duración, modelo, si terminó bien y sus tokens.
   - Del Developer: `plan`, `code` y `commit` en Development; `estimate`, `break_down` y `publish` en el sprint planning.
-  - Del PO: `propose_goal` y `propose_candidates` en el sprint planning; `analyze_context`, `generate_stories`, `add_story`, `refine_story` y `publish_stories` en las historias.
+  - Del PO: `propose_goal` y `propose_candidates` en el sprint planning; `analyze_context`, `propose_product_goal`, `generate_stories`, `add_story`, `refine_story` y `publish_stories` en las historias.
   - Los dos agentes cuentan cada token una sola vez, así que se pueden sumar: `input_tokens` no incluye los leídos ni los escritos en caché (`cache_read_tokens`, `cache_write_tokens`) y `output_tokens` no incluye los de razonamiento (`reasoning_tokens`). OpenCode ya los informa así; los del PO, que LangChain informa juntos, se separan al leerlos.
   - Una ejecución que corta el paso (el PO sin respuesta, o el Developer con error en el sprint planning) no deja registro.
-- **`human_review`**: cada revisión humana (del plan, del código, de un paso del sprint planning o de una historia), con la hora de la respuesta, si se aprobó y el feedback. Las de historias (`stage: "story"`) agregan `story` y `status`: el estado que recibió la historia, o `null` cuando se devolvió a refinar. Pedir el refine de una historia (`POST /api/backlog/stories/{story_id}/refine`) también cuenta como una revisión que la devuelve, con `status: null` y ese feedback.
+- **`human_review`**: cada revisión humana (del plan, del código, de un paso del sprint planning o de una historia), con la hora de la respuesta, si se aprobó y el feedback. Las de historias (`stage: "story"`) agregan `story` y `status`: el estado que recibió la historia, o `null` cuando se devolvió a refinar. Pedir el refine de una historia (`POST /api/backlog/stories/{story_id}/refine`) también cuenta como una revisión que la devuelve, con `status: null` y ese feedback. La del Product Goal (`stage: "product_goal"`) guarda el feedback cuando no se aprueba; si el humano lo escribió después del último refinamiento, queda `approved: false` y el feedback es el goal que escribió.
 - **`human_answer`** (historias): cada respuesta del humano a preguntas del PO, con la hora de la respuesta, las preguntas, la respuesta y `unknown`, que es `true` cuando respondió que no sabe y la pregunta queda para el cliente. `story` es `null` para las preguntas sobre el contexto, antes de escribir las historias, y el id de la historia para sus preguntas abiertas.
-- **`agent_proposal`** (sprint planning): cada propuesta de un agente en cada ronda: el objetivo o las candidatas del PO, los puntos y la selección del Developer, o las subtareas de una historia. Incluye los problemas que encontraron las reglas. Comparar la primera propuesta con la aprobada muestra cuánto corrigió el humano.
+- **`agent_proposal`** (sprint planning y Product Goal): cada propuesta de un agente en cada ronda: el Product Goal (`step: "product_goal"`), el objetivo o las candidatas del PO, los puntos y la selección del Developer, o las subtareas de una historia. Incluye los problemas que encontraron las reglas. Comparar la primera propuesta con la aprobada muestra cuánto corrigió el humano.
 
 Cuando el workflow de Development termina, sus registros pasan a `ImplementationState["records"]` marcados con `workflow`. Con Postgres quedan guardados junto a la sesión.
 
@@ -72,7 +72,7 @@ Para registrar algo nuevo, su tipo se define en `agent_flow/domain/records.py` y
 Una sesión por sprint, conducida por una persona en su máquina (el Developer usa la carpeta de trabajo de esa máquina), desde la terminal (`main.py planning`) o la API (`/api/sprint`). Sigue el orden de la Scrum Guide:
 
 ```
-1. PO: objetivo del sprint                                     → reglas → humano
+1. PO: objetivo del sprint, un paso hacia el Product Goal     → reglas → humano
 2. PO: historias candidatas que sirven al objetivo             → reglas → humano
 3. Developer: story points de las candidatas + selección       → reglas → humano
 4. Developer: subtareas de cada historia elegida, en horas     → reglas → humano
@@ -80,7 +80,7 @@ Una sesión por sprint, conducida por una persona en su máquina (el Developer u
 ```
 
 - **Reglas** (`domain/sprint_plan.py`): el código las revisa antes de mostrarle la propuesta al humano. La suma de puntos elegidos no supera la capacidad, y cada subtarea dura más de 0 y hasta 8 horas (un día de trabajo) y tiene criterios de aceptación. Si una regla falla, la propuesta vuelve al agente con los problemas. Cada paso tiene `PLANNING_MAX_ITERATIONS` intentos (`config.py`).
-- **Agentes**: el PO es el agente de LangChain (tareas `propose_goal` y `propose_candidates`, sin tools: el backlog va en el mensaje). El objetivo aprobado queda fijo; si al ver las historias resulta que no sirve, se abandona el planning y se empieza otro. El Developer usa el agente `planning` de OpenCode, que lee el código pero no puede editar ni ejecutar nada, y responde con un bloque JSON. Si una historia no tiene story points, los estima el Developer; si ya los tiene, se respetan salvo que el humano pida cambiarlos.
+- **Agentes**: el PO es el agente de LangChain (tareas `propose_goal` y `propose_candidates`, sin tools: el backlog y el Product Goal del grupo van en el mensaje). El objetivo aprobado queda fijo; si al ver las historias resulta que no sirve, se abandona el planning y se empieza otro. El Developer usa el agente `planning` de OpenCode, que lee el código pero no puede editar ni ejecutar nada, y responde con un bloque JSON. Si una historia no tiene story points, los estima el Developer; si ya los tiene, se respetan salvo que el humano pida cambiarlos.
 - **Publicar**: el Developer (agente `planning` de OpenCode) escribe el plan aprobado en Jira por el MCP de Atlassian. Crea el sprint sin iniciarlo, con fechas desde ese día, mueve las historias elegidas, escribe sus story points y crea las subtareas con su estimación en horas. Nadie revisa este paso, porque el humano ya aprobó el plan: el resumen final trae el id del sprint y las notas del Developer, y el humano lo revisa en Jira. El código solo revisa que la respuesta traiga el id del sprint y las claves de las subtareas de cada historia; si no, se la devuelve al Developer, con `PLANNING_MAX_ITERATIONS` intentos. Si un paso no se pudo hacer, el Developer responde sin ese JSON, así que cuenta como un intento fallido. Si el paso se corta, `retry` le pide revisar en Jira lo que ya publicó antes de crear algo, para no duplicarlo. Si el proyecto no tiene activado el registro de tiempo, las horas de cada subtarea quedan al final de su descripción.
 - **Permisos en Jira** (`opencode.json`): solo el agente `planning` puede escribir. Crea y edita issues, y maneja el sprint con la operación `manageJiraSprint`, que el MCP marca como destructiva porque también cierra sprints: por eso `planning` tiene permitido `executeDestructive`, y las instrucciones le prohíben usarlo para otra cosa. Los demás modos del Developer solo leen.
 - **Modelo**: publicar el sprint son varios pasos con tools. Con `nemotron-3.5-lightning-free` falló (copió las historias en vez de moverlas); con `deepseek-v4.1-flash-free` funcionó en menos de 3 minutos (prueba del 2026-11-25).
@@ -234,8 +234,8 @@ Reglas: una tarea no tiene dos desarrollos abiertos; si el último terminó mal 
 
 | Método y ruta | Qué hace |
 | --- | --- |
-| `GET /api/backlog` | Historias del backlog y su ejecución actual |
-| `POST /api/backlog` | Genera el backlog, una sola vez: `{"instruction": "...", "context": "..."}` (202) |
+| `GET /api/backlog` | Product Goal, historias del backlog y su ejecución actual |
+| `POST /api/backlog` | Genera el backlog, una sola vez (o de nuevo si el anterior se abandonó): `{"instruction": "...", "context": "..."}` (202) |
 | `POST /api/backlog/stories` | Agrega una historia: `{"request": "..."}` (202) |
 | `POST /api/backlog/stories/{story_id}/refine` | Refina una historia: `{"feedback": "..."}` (202) |
 | `GET /api/backlog/run` | Estado y pregunta pendiente de la ejecución actual |
@@ -246,7 +246,9 @@ Reglas: una tarea no tiene dos desarrollos abiertos; si el último terminó mal 
 
 Cada paso de una ejecución (hasta la próxima pregunta o el final) corre en segundo plano, como en los desarrollos: se consulta con `GET /api/backlog/run` hasta que deje de estar `running`. Cuando el humano termina de revisar, la ejecución sigue `running` mientras el PO publica las historias aprobadas en Jira, y recién después queda `finished`. `mine` dice si la ejecución se empezó en esta máquina, la única que puede responderla, repetirla o cerrarla.
 
-En la terminal, las historias de usuario (Product Owner) se prueban por separado. Cada grupo tiene un solo backlog, guardado en su propia base de datos (tabla `backlogs`). Hay tres flujos: generar las historias del backlog, una sola vez (el humano revisa todas), y después, en cualquier momento, agregar una historia o refinar una. Las historias se guardan en el backlog, y el PO publica las aprobadas en Jira (ver más abajo):
+Al generar el backlog, después de las preguntas sobre el contexto, el PO propone el **Product Goal**: el estado futuro del producto hacia el que trabaja el equipo (Scrum Guide 2020). La pregunta empieza con "The Product Owner proposes this product goal:". El humano responde "aprobar" o da feedback, y el PO lo vuelve a proponer hasta 5 veces (`MAX_PRODUCT_GOAL_REFINEMENTS` en `domain/product_goal.py`). Después del último refinamiento, la pregunta lo avisa ("This was the last proposal"), y si el humano no aprueba, su respuesta queda como Product Goal; una respuesta vacía mantiene esa última propuesta. El goal aprobado se guarda en el backlog al terminar la ejecución, junto con las historias. Si el generate se abandona, el backlog queda sin historias ni goal, y se puede volver a generar (con otra instrucción o contexto, si hace falta); una vez que una ejecución terminó, ya no. Las historias de los tres flujos se escriben hacia él (si el humano pide una que no lo sirve, el PO la escribe y lo pregunta), y en el sprint planning el objetivo del sprint es un paso hacia él.
+
+En la terminal, las historias de usuario (Product Owner) se prueban por separado. Cada grupo tiene un solo backlog, guardado en su propia base de datos (tabla `backlogs`). Hay tres flujos: generar las historias del backlog, una sola vez salvo que se abandone (el humano revisa todas), y después, en cualquier momento, agregar una historia o refinar una. Las historias se guardan en el backlog, y el PO publica las aprobadas en Jira (ver más abajo):
 
 ```powershell
 python -m agent_flow.infrastructure.orchestration.langgraph.workflows.user_stories generate --context <archivo> --instruction "<pedido>"
@@ -258,6 +260,8 @@ python -m agent_flow.infrastructure.orchestration.langgraph.workflows.user_stori
 ```
 
 El backlog tiene una ejecución abierta a la vez, y solo la máquina que la empezó puede continuarla: hay que terminarla o cerrarla con `abandon` antes de empezar otra. Para usar los comandos en otra ejecución del programa hace falta `CHECKPOINT_BACKEND=postgres`: en memoria todo se pierde al cerrarlo. Si una ejecución se corta (falla el modelo o se cierra con Ctrl+C), se sigue con `resume` sin perder lo ya revisado; si se cortó mientras el PO publicaba, `resume` repite la publicación y el PO busca primero lo que ya creó; si se cortó mientras guardaba las historias, ya no se puede cerrar con `abandon`: `resume` termina sin guardarlas dos veces. Una versión refinada solo reemplaza a la anterior si se aprueba; si se rechaza o queda en `needs_human_validation`, queda la anterior y Jira no cambia. Si el PO no publica una historia aprobada, el resumen lo dice: queda en el backlog sin key y se publica en la próxima ejecución.
+
+Antes de actualizar a la versión con Product Goal, hay que cerrar con `abandon` las ejecuciones de historias y los plannings que estén abiertos: su estado guardado no tiene el Product Goal y fallan al retomarlos.
 
 Si la base del grupo ya tenía un backlog guardado antes de que el PO publicara en Jira, sus historias tienen keys de la mock de Jira que ya no existe (`MOCK-1`…), y las versiones más antiguas de la CLI del PO además no guardan la máquina. En los dos casos hay que vaciar la tabla una vez con `TRUNCATE backlogs;` y volver a generar el backlog.
 
@@ -277,7 +281,7 @@ Al final de cada ejecución, el PO publica en Jira las historias aprobadas, sin 
 | `POST /api/sprint/planning/abandon` | Cierra el planning sin terminarlo |
 | `GET /api/sprint/planning/records?sprint=N` | Registros del último planning terminado del sprint (sin `sprint`, el actual) |
 
-Siguen las reglas de las sesiones de [Sprint planning](#sprint-planning): un planning abierto a la vez, y solo la máquina que lo empezó puede responderlo, repetirlo o cerrarlo (`mine`). Cada paso corre en segundo plano: se consulta con `GET /api/sprint/planning` hasta que deje de estar `running`. Después de aprobar las subtareas, el planning sigue `running` mientras el Developer publica el sprint en Jira; recién cuando termina como `completed`, `GET /api/sprint` muestra el id del sprint y las subtareas de cada historia. Si Jira falla al empezar, cuando se lee el backlog, la respuesta es 502. Pasa lo mismo si faltan las variables de Jira en `.env`: la API arranca igual, para que las demás rutas funcionen.
+Siguen las reglas de las sesiones de [Sprint planning](#sprint-planning): un planning abierto a la vez, y solo la máquina que lo empezó puede responderlo, repetirlo o cerrarlo (`mine`). Cada paso corre en segundo plano: se consulta con `GET /api/sprint/planning` hasta que deje de estar `running`. Después de aprobar las subtareas, el planning sigue `running` mientras el Developer publica el sprint en Jira; recién cuando termina como `completed`, `GET /api/sprint` muestra el id del sprint y las subtareas de cada historia. Si Jira falla al empezar, cuando se lee el backlog, la respuesta es 502. Pasa lo mismo si faltan las variables de Jira en `.env`: la API arranca igual, para que las demás rutas funcionen. Antes de actualizar a la versión con Product Goal, hay que cerrar con `abandon` el planning abierto, como las ejecuciones de historias.
 
 ### API: Definition of Done
 

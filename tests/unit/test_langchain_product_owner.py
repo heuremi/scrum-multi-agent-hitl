@@ -81,7 +81,7 @@ def test_the_agent_reads_the_context_with_its_tools():
         call("Generation", "3", stories=[DRAFT]),
     )
 
-    stories = LangChainProductOwner(model).generate_stories("Write the stories", DOCUMENT).output
+    stories = LangChainProductOwner(model).generate_stories("Write the stories", DOCUMENT, "").output
 
     assert stories == [DRAFT]
     assert tool_results(model)[:2] == ["Users\nScope", "- Teachers book rooms."]
@@ -96,6 +96,39 @@ def test_the_context_is_not_in_the_message():
     assert "Teachers book rooms" not in str(model.sent[0])
 
 
+def test_the_stories_are_asked_with_the_product_goal():
+    model = scripted(call("Generation", "1", stories=[DRAFT]))
+
+    LangChainProductOwner(model).generate_stories("Write the stories", DOCUMENT, "Teachers book rooms.")
+
+    message = model.sent[0][-1].content
+    assert message == "Instruction from the student:\nWrite the stories\n\nProduct goal:\nTeachers book rooms."
+
+
+def test_the_product_owner_proposes_the_product_goal_from_the_context():
+    model = scripted(
+        call("read_section", "1", title="Users"),
+        call("ProductGoalAnswer", "2", goal=" Teachers book rooms without the secretary. "),
+    )
+
+    goal = LangChainProductOwner(model).propose_product_goal("Write the stories", DOCUMENT, None, "").output
+
+    assert goal == "Teachers book rooms without the secretary."
+    assert tool_results(model) == ["- Teachers book rooms."]
+    message = model.sent[0][-1].content
+    assert message == "Instruction from the student:\nWrite the stories"
+
+
+def test_the_product_owner_sees_its_previous_product_goal_and_the_feedback():
+    model = scripted(call("ProductGoalAnswer", "1", goal="Teachers book rooms."))
+
+    LangChainProductOwner(model).propose_product_goal("Write the stories", DOCUMENT, "Everything.", "Shorter")
+
+    message = model.sent[0][-1].content
+    assert "Your previous product goal:\nEverything." in message
+    assert message.endswith("Feedback on your previous product goal:\nShorter")
+
+
 def test_the_agent_sees_the_approved_stories():
     approved = [new_story(1, DRAFT)]
     model = scripted(
@@ -103,7 +136,7 @@ def test_the_agent_sees_the_approved_stories():
         call("DraftAnswer", "2", **{**DRAFT, "i_want": "to cancel a booking"}),
     )
 
-    draft = LangChainProductOwner(model).add_story("Write the stories", DOCUMENT, approved, "Cancel a booking").output
+    draft = LangChainProductOwner(model).add_story("Write the stories", DOCUMENT, "", approved, "Cancel a booking").output
 
     assert draft["i_want"] == "to cancel a booking"
     assert "[US-1]" in tool_results(model)[0]
@@ -116,7 +149,7 @@ def test_a_validation_error_goes_back_to_the_model():
     )
     story = new_story(1, DRAFT)
 
-    draft = LangChainProductOwner(model).refine_story("Write the stories", DOCUMENT, story, [], [], "Shorter").output
+    draft = LangChainProductOwner(model).refine_story("Write the stories", DOCUMENT, "", story, [], [], "Shorter").output
 
     assert draft == DRAFT
     assert "must not be empty" in tool_results(model)[0]
@@ -126,14 +159,14 @@ def test_a_plain_text_answer_is_an_error():
     model = scripted(AIMessage(content="Here are your stories."))
 
     with pytest.raises(AgentDidNotAnswer):
-        LangChainProductOwner(model).generate_stories("Write the stories", DOCUMENT)
+        LangChainProductOwner(model).generate_stories("Write the stories", DOCUMENT, "")
 
 
 def test_the_agent_stops_at_the_call_limit():
     model = scripted(call("list_sections", "1"), call("Generation", "2", stories=[DRAFT]))
 
     with pytest.raises(AgentDidNotAnswer):
-        LangChainProductOwner(model, max_model_calls=1).generate_stories("Write the stories", DOCUMENT)
+        LangChainProductOwner(model, max_model_calls=1).generate_stories("Write the stories", DOCUMENT, "")
 
     assert len(model.sent) == 1
 
@@ -144,7 +177,7 @@ def test_an_api_error_reaches_the_flow_as_it_is():
         yield
 
     with pytest.raises(RuntimeError, match="401 invalid API key"):
-        LangChainProductOwner(ScriptedChatModel(messages=failing())).generate_stories("Write the stories", DOCUMENT)
+        LangChainProductOwner(ScriptedChatModel(messages=failing())).generate_stories("Write the stories", DOCUMENT, "")
 
 
 def test_the_answer_comes_with_the_model_and_the_tokens_of_all_its_calls():
@@ -155,7 +188,7 @@ def test_the_answer_comes_with_the_model_and_the_tokens_of_all_its_calls():
         ),
     )
 
-    result = LangChainProductOwner(model).generate_stories("Write the stories", DOCUMENT)
+    result = LangChainProductOwner(model).generate_stories("Write the stories", DOCUMENT, "")
 
     assert result.success
     assert result.model == "openai/gpt-test"
@@ -189,19 +222,28 @@ BACKLOG = [{"key": "SCRUM-1", "summary": "Book a room", "description": "As a tea
 def test_the_product_owner_proposes_the_sprint_goal_from_the_backlog():
     model = scripted(call("SprintGoalAnswer", "1", goal="Teachers can book rooms."))
 
-    goal = LangChainProductOwner(model).propose_goal(BACKLOG, 20, None, "").output
+    goal = LangChainProductOwner(model).propose_goal(BACKLOG, 20, "", None, "").output
 
     assert goal == "Teachers can book rooms."
     message = model.sent[0][-1].content
+    assert "Product goal" not in message
     assert "Capacity of the team: 20 story points." in message
     assert "[SCRUM-1] Book a room" in message
     assert "previous goal" not in message
 
 
+def test_the_sprint_goal_is_asked_with_the_product_goal():
+    model = scripted(call("SprintGoalAnswer", "1", goal="Teachers can book rooms."))
+
+    LangChainProductOwner(model).propose_goal(BACKLOG, 20, "Teachers book rooms on their own.", None, "")
+
+    assert model.sent[0][-1].content.startswith("Product goal:\nTeachers book rooms on their own.\n\nCapacity")
+
+
 def test_the_product_owner_sees_its_previous_goal_and_the_feedback():
     model = scripted(call("SprintGoalAnswer", "1", goal="Teachers can book."))
 
-    LangChainProductOwner(model).propose_goal(BACKLOG, 20, "Everything.", "The human replied:\nA shorter goal")
+    LangChainProductOwner(model).propose_goal(BACKLOG, 20, "", "Everything.", "The human replied:\nA shorter goal")
 
     message = model.sent[0][-1].content
     assert "Your previous goal:\nEverything." in message

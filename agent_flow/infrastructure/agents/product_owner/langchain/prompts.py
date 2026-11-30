@@ -47,6 +47,7 @@ def with_tools(prompt: str, *guides: str) -> str:
 
 
 ANALYZE_SYSTEM = with_tools(load_prompt("analyze").replace("{{NOT_TO_ASK}}", NOT_TO_ASK), READ_CONTEXT)
+PROPOSE_PRODUCT_GOAL_SYSTEM = with_tools(load_prompt("propose_product_goal"), READ_CONTEXT)
 GENERATE_SYSTEM = with_tools(load_prompt("generate").replace("{{STORY_RULES}}", STORY_RULES), READ_CONTEXT)
 REFINE_SYSTEM = with_tools(load_prompt("refine").replace("{{STORY_RULES}}", STORY_RULES), READ_CONTEXT, READ_APPROVED)
 ADD_STORY_SYSTEM = with_tools(
@@ -59,15 +60,29 @@ PROPOSE_CANDIDATES_SYSTEM = load_prompt("propose_candidates")
 PUBLISH_SYSTEM = load_prompt("publish")
 
 
-def task_message(instruction: str) -> str:
-    return f"Instruction from the student:\n{instruction}"
+def task_message(instruction: str, product_goal: str = "") -> str:
+    message = f"Instruction from the student:\n{instruction}"
+    if product_goal:
+        message += "\n\nProduct goal:\n" + product_goal
+    return message
 
 
-def refine_message(instruction: str, story: UserStory, new_answers: list[str], new_feedback: str) -> str:
+def propose_product_goal_message(instruction: str, previous: str | None, feedback: str) -> str:
+    message = task_message(instruction)
+    if previous is not None:
+        message += "\n\nYour previous product goal:\n" + previous
+    if feedback:
+        message += "\n\nFeedback on your previous product goal:\n" + feedback
+    return message
+
+
+def refine_message(
+    instruction: str, product_goal: str, story: UserStory, new_answers: list[str], new_feedback: str
+) -> str:
     """The story to refine and what the human said about it since the last version."""
     previous = story["feedback_history"][:-1] if new_feedback else story["feedback_history"]
     return (
-        task_message(instruction)
+        task_message(instruction, product_goal)
         + "\n\nStory to refine:\n" + format_story(story)
         + "\n\nNew answers to its open questions:\n" + (numbered(new_answers) or "(none)")
         + "\n\nNew feedback:\n" + (new_feedback or "(none)")
@@ -75,8 +90,8 @@ def refine_message(instruction: str, story: UserStory, new_answers: list[str], n
     )
 
 
-def add_story_message(instruction: str, request: str) -> str:
-    return task_message(instruction) + "\n\nMissing story requested by the human:\n" + request
+def add_story_message(instruction: str, product_goal: str, request: str) -> str:
+    return task_message(instruction, product_goal) + "\n\nMissing story requested by the human:\n" + request
 
 
 def backlog_message(backlog: list[BacklogItem], capacity: int) -> str:
@@ -85,8 +100,12 @@ def backlog_message(backlog: list[BacklogItem], capacity: int) -> str:
     )
 
 
-def propose_goal_message(backlog: list[BacklogItem], capacity: int, previous: str | None, feedback: str) -> str:
+def propose_goal_message(
+    backlog: list[BacklogItem], capacity: int, product_goal: str, previous: str | None, feedback: str
+) -> str:
     message = backlog_message(backlog, capacity)
+    if product_goal:
+        message = "Product goal:\n" + product_goal + "\n\n" + message
     if previous is not None:
         message += "\n\nYour previous goal:\n" + previous
     if feedback:

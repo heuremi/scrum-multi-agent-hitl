@@ -23,8 +23,11 @@ class LangGraphPlanningWorkflow(PlanningWorkflow):
         sprint_name: str,
         sprint_start: date,
         sprint_end: date,
+        product_goal: str,
     ) -> StepResult:
-        state = initial_planning_state(backlog, capacity, sprint_name, sprint_start.isoformat(), sprint_end.isoformat())
+        state = initial_planning_state(
+            backlog, capacity, sprint_name, sprint_start.isoformat(), sprint_end.isoformat(), product_goal
+        )
         self._invoke(planning_id, state)
         return self._result(planning_id)
 

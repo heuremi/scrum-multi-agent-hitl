@@ -8,12 +8,15 @@ from agent_flow.infrastructure.orchestration.langgraph.workflows.user_stories.no
     make_add_story,
     make_analyze_context,
     make_generate_stories,
+    make_propose_product_goal,
     make_publish_stories,
     make_refine_story,
     make_review_story,
+    review_product_goal,
 )
 from agent_flow.infrastructure.orchestration.langgraph.workflows.user_stories.routes import (
     flow_route,
+    product_goal_route,
     questions_route,
     review_route,
 )
@@ -51,12 +54,16 @@ def build_generate_graph(product_owner: ProductOwner, max_refinements: int, chec
 
     builder.add_node("analyze_context", make_analyze_context(product_owner))
     builder.add_node("ask_human", ask_human)
+    builder.add_node("propose_product_goal", make_propose_product_goal(product_owner))
+    builder.add_node("review_product_goal", review_product_goal)
     builder.add_node("generate_stories", make_generate_stories(product_owner))
     builder.add_node("review_stories", build_review_graph(product_owner, max_refinements))
 
     builder.add_edge(START, "analyze_context")
-    builder.add_conditional_edges("analyze_context", questions_route, ["ask_human", "generate_stories"])
-    builder.add_edge("ask_human", "generate_stories")
+    builder.add_conditional_edges("analyze_context", questions_route, ["ask_human", "propose_product_goal"])
+    builder.add_edge("ask_human", "propose_product_goal")
+    builder.add_edge("propose_product_goal", "review_product_goal")
+    builder.add_conditional_edges("review_product_goal", product_goal_route, ["propose_product_goal", "generate_stories"])
     builder.add_edge("generate_stories", "review_stories")
     builder.add_edge("review_stories", END)
 

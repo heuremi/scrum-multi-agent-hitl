@@ -98,13 +98,21 @@ class ProductOwner(Protocol):
         ...
 
     @abstractmethod
-    def generate_stories(self, instruction: str, context: str) -> AgentResult[list[StoryDraft]]: ...
+    def propose_product_goal(
+        self, instruction: str, context: str, previous: str | None, feedback: str
+    ) -> AgentResult[str]:
+        """The Product Goal; previous and feedback are set when it proposes again."""
+        ...
+
+    @abstractmethod
+    def generate_stories(self, instruction: str, context: str, product_goal: str) -> AgentResult[list[StoryDraft]]: ...
 
     @abstractmethod
     def refine_story(
         self,
         instruction: str,
         context: str,
+        product_goal: str,
         story: UserStory,
         approved: list[UserStory],
         new_answers: list[str],
@@ -113,7 +121,7 @@ class ProductOwner(Protocol):
 
     @abstractmethod
     def add_story(
-        self, instruction: str, context: str, approved: list[UserStory], request: str
+        self, instruction: str, context: str, product_goal: str, approved: list[UserStory], request: str
     ) -> AgentResult[StoryDraft]: ...
 
     @abstractmethod
@@ -123,9 +131,9 @@ class ProductOwner(Protocol):
 
     @abstractmethod
     def propose_goal(
-        self, backlog: list[BacklogItem], capacity: int, previous: str | None, feedback: str
+        self, backlog: list[BacklogItem], capacity: int, product_goal: str, previous: str | None, feedback: str
     ) -> AgentResult[str]:
-        """The sprint goal; previous and feedback are set when it proposes again."""
+        """The sprint goal, a step toward the product goal; previous and feedback are set when it proposes again."""
         ...
 
     @abstractmethod
@@ -265,6 +273,7 @@ class PlanningWorkflow(Protocol):
         sprint_name: str,
         sprint_start: date,
         sprint_end: date,
+        product_goal: str,
     ) -> StepResult: ...
 
     @abstractmethod
@@ -290,6 +299,7 @@ class StoriesReviewed:
     new_stories: list[UserStory]
     refined_stories: list[UserStory]
     published: dict[str, str] = field(default_factory=dict)  # story id -> its key in the story tracker
+    product_goal: str = ""
 
 
 StoryStep = WaitingForAnswer | StoriesReviewed
