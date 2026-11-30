@@ -24,6 +24,7 @@ class AgentRun(Record):
     duration_s: float
     success: bool
     usage: Usage | None
+    questions: NotRequired[list[str]]
 
 
 class HumanReview(Record):

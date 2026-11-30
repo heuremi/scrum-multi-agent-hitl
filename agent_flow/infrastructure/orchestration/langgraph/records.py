@@ -32,6 +32,7 @@ def run_agent[T](agent: str, action: str, call: Callable[[], AgentResult[T]]) ->
         "duration_s": round(time.perf_counter() - start, 3),
         "success": result.success,
         "usage": result.usage,
+        "questions": result.questions,
     }
     return result, record
 
@@ -39,4 +40,4 @@ def run_agent[T](agent: str, action: str, call: Callable[[], AgentResult[T]]) ->
 def split_records(result: dict, workflow: str) -> tuple[dict, list[Record]]:
     """Take the records out of a finished workflow's state and tag them with the workflow."""
     rest = {key: value for key, value in result.items() if key != "records"}
-    return rest, [{**record, "workflow": workflow} for record in result["records"]]
+    return rest, [{**record, "workflow": workflow} for record in result.get("records", [])]

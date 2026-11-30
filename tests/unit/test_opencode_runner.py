@@ -3,7 +3,7 @@ import json
 import threading
 
 from agent_flow.infrastructure.agents.developer.opencode import runner
-from agent_flow.infrastructure.agents.developer.opencode.runner import OpenCodeRunner
+from agent_flow.infrastructure.agents.developer.opencode.runner import OpenCodeRunner, read_questions
 
 
 def line(event):
@@ -115,3 +115,35 @@ def test_the_tokens_of_every_step_are_added_up():
         "cache_read_tokens": 50,
         "cache_write_tokens": 10,
     }
+
+
+def test_an_answer_without_questions_has_none():
+    assert read_questions("## Plan\n- Add the endpoint.") == []
+
+
+def test_the_items_of_the_questions_section_are_the_questions():
+    text = "## Plan\n- Add the endpoint.\n\n## Questions\n- Which database?\n1. Is login required?\n"
+
+    assert read_questions(text) == ["Which database?", "Is login required?"]
+
+
+def test_the_questions_section_ends_at_the_next_heading():
+    text = "## Questions\n- Which database?\n\n## Definition of Done\n- [x] Tests: they pass"
+
+    assert read_questions(text) == ["Which database?"]
+
+
+def test_nested_items_belong_to_their_question():
+    text = "**Questions:**\n- Which database?\n  - Postgres\n  - SQLite\n- Is login required?"
+
+    assert read_questions(text) == ["Which database?", "Is login required?"]
+
+
+def test_only_the_last_questions_section_counts():
+    text = "### Questions\n- An old doubt?\n\n## Answers\nApplied.\n\n## Preguntas\n- ¿Qué base de datos?"
+
+    assert read_questions(text) == ["¿Qué base de datos?"]
+
+
+def test_saying_there_are_no_questions_is_not_a_question():
+    assert read_questions("## Questions\n- None.") == []

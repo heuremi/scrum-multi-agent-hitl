@@ -38,8 +38,14 @@ def test_a_development_runs_step_by_step_until_it_finishes():
     assert isinstance(results[-1], Finished)
     assert results[-1].outcome == COMPLETED
     records = workflow.records("d1")
-    assert len(records) == 5
-    assert {record["workflow"] for record in records} == {"development"}
+    assert [(record["workflow"], record.get("action") or record.get("stage")) for record in records] == [
+        ("repo_preparation", "prepare_repo"),
+        ("development", "plan"),
+        ("development", "plan"),
+        ("development", "code"),
+        ("development", "code"),
+        ("development", "commit"),
+    ]
 
 
 def test_each_stage_is_reported_before_the_developer_works_in_it():

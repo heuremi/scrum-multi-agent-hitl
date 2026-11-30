@@ -1,6 +1,7 @@
 import json
 import logging
 import os
+import re
 import shutil
 import subprocess
 import threading
@@ -11,6 +12,11 @@ from agent_flow.infrastructure.agents.developer.opencode.events import error_mes
 from agent_flow.infrastructure.platform.process import kill_process_tree
 
 logger = logging.getLogger(__name__)
+
+QUESTIONS_HEADING = re.compile(r"^\s*(?:#{1,6}\s*)?(?:\*\*)?(?:questions|preguntas)\s*:?\s*(?:\*\*)?\s*:?\s*$", re.IGNORECASE)
+HEADING = re.compile(r"^\s*#{1,6}\s")
+LIST_ITEM = re.compile(r"^(\s*)(?:[-*+]|\d+[.)])\s+(.*\S)")
+NO_QUESTIONS = ("none", "n/a", "ninguna", "no questions", "sin preguntas")
 
 
 class OpenCodeRunner:
@@ -101,7 +107,14 @@ class OpenCodeRunner:
             logger.exception("Could not publish an OpenCode event")
 
     def _result(self, success, output, session, usage=None):
-        return AgentResult(success=success, output=output, session=session, model=self.model, usage=usage)
+        return AgentResult(
+            success=success,
+            output=output,
+            session=session,
+            model=self.model,
+            usage=usage,
+            questions=read_questions(output),
+        )
 
 
 def read_events(stdout):
@@ -120,6 +133,29 @@ def read_events(stdout):
         elif event.get("type") == "error":
             errors.append(error_message(event.get("error")))
     return "\n\n".join(texts), "\n".join(errors), session, usage
+
+
+def read_questions(text):
+    """The items of the last "## Questions" section of the answer, up to the next heading.
+
+    The prompts ask for one item per question, so the nested items belong to the question above them.
+    """
+    lines = text.splitlines()
+    starts = [index for index, line in enumerate(lines) if QUESTIONS_HEADING.match(line)]
+    if not starts:
+        return []
+    questions, level = [], None
+    for line in lines[starts[-1] + 1 :]:
+        if HEADING.match(line):
+            break
+        item = LIST_ITEM.match(line)
+        if item is None:
+            continue
+        indent = len(item.group(1).expandtabs())
+        level = indent if level is None else level
+        if indent == level:
+            questions.append(item.group(2).strip())
+    return [question for question in questions if question.lower().rstrip(".") not in NO_QUESTIONS]
 
 
 def add_tokens(usage, tokens):
