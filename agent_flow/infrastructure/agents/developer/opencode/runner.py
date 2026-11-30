@@ -9,6 +9,7 @@ from pathlib import Path
 
 from agent_flow.domain.agent_run import AgentResult
 from agent_flow.infrastructure.agents.developer.opencode.events import error_message
+from agent_flow.infrastructure.platform.git import added_lines, snapshot
 from agent_flow.infrastructure.platform.process import kill_process_tree
 
 logger = logging.getLogger(__name__)
@@ -27,7 +28,8 @@ class OpenCodeRunner:
         self.extra_env = extra_env or {}
         self.on_event = on_event  # receives each OpenCode event (a dict) while OpenCode works
 
-    def run(self, agent, message, timeout, session_id=None):
+    def run(self, agent, message, timeout, session_id=None, measure_changes=False):
+        """measure_changes compares the files before and after the run, so it is only for the runs that write code."""
         os.makedirs(self.workdir, exist_ok=True)
         opencode = shutil.which("opencode")
         if opencode is None:
@@ -43,6 +45,7 @@ class OpenCodeRunner:
         if session_id is not None:
             command += ["--session", session_id]
 
+        before = snapshot(self.workdir) if measure_changes else None
         process = subprocess.Popen(
             command,
             cwd=self.workdir,
@@ -74,11 +77,12 @@ class OpenCodeRunner:
 
         text, error, session, usage = read_events(stdout)
         session = session or session_id
+        changes = code_changes(self.workdir, before, stdout) if before else None
         if timed_out.is_set():
-            return self._result(False, f"OpenCode did not finish within {timeout} seconds.", session, usage)
+            return self._result(False, f"OpenCode did not finish within {timeout} seconds.", session, usage, changes)
         if process.returncode == 0:
-            return self._result(True, text, session, usage)
-        return self._result(False, error or "".join(stderr), session, usage)
+            return self._result(True, text, session, usage, changes)
+        return self._result(False, error or "".join(stderr), session, usage, changes)
 
     def _read_output(self, process, message):
         """Send the message and read the events as OpenCode writes them, until it ends."""
@@ -106,7 +110,7 @@ class OpenCodeRunner:
         except Exception:  # showing the events must never stop the run
             logger.exception("Could not publish an OpenCode event")
 
-    def _result(self, success, output, session, usage=None):
+    def _result(self, success, output, session, usage=None, changes=None):
         return AgentResult(
             success=success,
             output=output,
@@ -114,16 +118,21 @@ class OpenCodeRunner:
             model=self.model,
             usage=usage,
             questions=read_questions(output),
+            changes=changes,
         )
+
+
+def json_events(stdout):
+    for line in (stdout or "").splitlines():
+        try:
+            yield json.loads(line)
+        except ValueError:
+            continue
 
 
 def read_events(stdout):
     texts, errors, session, usage = [], [], None, None
-    for line in (stdout or "").splitlines():
-        try:
-            event = json.loads(line)
-        except ValueError:
-            continue
+    for event in json_events(stdout):
         if session is None:
             session = event.get("sessionID")
         if event.get("type") == "text":
@@ -133,6 +142,54 @@ def read_events(stdout):
         elif event.get("type") == "error":
             errors.append(error_message(event.get("error")))
     return "\n\n".join(texts), "\n".join(errors), session, usage
+
+
+def code_changes(workdir, before, stdout):
+    """What the run wrote and delivered, from its tool events and the files before and after it; None if git fails."""
+    after = snapshot(workdir)
+    added = added_lines(before, after, workdir) if after else None
+    if added is None:
+        return None
+    written, files = read_edits(stdout)
+    edited = {relative_path(file, workdir) for file in files}
+    return {
+        "written_lines": written,
+        "delivered_lines": sum(added.values()),
+        "files_changed_by_commands": len(set(added) - edited),
+    }
+
+
+def read_edits(stdout):
+    """The lines the agent wrote with its edit and write tools, and the files it wrote them in.
+
+    The edit tool reports the lines it added to each file; the write tool, only the content it wrote.
+    """
+    written, files = 0, set()
+    for event in json_events(stdout):
+        part = event.get("part") or {}
+        state = part.get("state") or {}
+        if event.get("type") != "tool_use" or state.get("status") != "completed":
+            continue
+        diffs = ((state.get("metadata") or {}).get("metadata") or {}).get("files")
+        tool_input = state.get("input") or {}
+        if diffs:
+            written += sum(diff.get("additions") or 0 for diff in diffs)
+            files.update(diff["file"] for diff in diffs if diff.get("file"))
+        elif part.get("tool") == "write" and tool_input.get("path"):
+            written += len((tool_input.get("content") or "").splitlines())
+            files.add(tool_input["path"])
+    return written, files
+
+
+def relative_path(file, workdir):
+    """The path as git shows it in the diff: relative to the working directory, with forward slashes."""
+    path = Path(file)
+    if path.is_absolute():
+        try:
+            path = path.resolve().relative_to(Path(workdir).resolve())
+        except ValueError:
+            pass
+    return path.as_posix()
 
 
 def read_questions(text):

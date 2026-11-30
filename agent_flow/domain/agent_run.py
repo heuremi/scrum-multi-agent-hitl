@@ -12,6 +12,19 @@ class Usage(TypedDict):
     cache_write_tokens: NotRequired[int]
 
 
+
+class CodeChanges(TypedDict):
+    """The lines an agent wrote with its edit and write tools in one run, and the ones added in the diff of the run.
+
+    The difference is the code it rewrote or discarded before delivering it. files_changed_by_commands counts the
+    files of the diff that no tool wrote, changed by commands instead, whose lines are not counted as written.
+    """
+
+    written_lines: int
+    delivered_lines: int
+    files_changed_by_commands: int
+
+
 @dataclass(frozen=True)
 class AgentResult[T]:
     """What an agent returns: its output, the model, the tokens it used to get it and the questions it asked the human.
@@ -25,3 +38,4 @@ class AgentResult[T]:
     model: str | None = None
     usage: Usage | None = None
     questions: list[str] = field(default_factory=list)
+    changes: CodeChanges | None = None

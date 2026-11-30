@@ -1,9 +1,14 @@
 import io
 import json
+import shutil
+import subprocess
 import threading
+
+import pytest
 
 from agent_flow.infrastructure.agents.developer.opencode import runner
 from agent_flow.infrastructure.agents.developer.opencode.runner import OpenCodeRunner, read_questions
+from agent_flow.infrastructure.platform.git import snapshot
 
 
 def line(event):
@@ -147,3 +152,33 @@ def test_only_the_last_questions_section_counts():
 
 def test_saying_there_are_no_questions_is_not_a_question():
     assert read_questions("## Questions\n- None.") == []
+
+
+def edit_event(file, additions, status="completed"):
+    diff = {"file": file, "additions": additions, "deletions": 0}
+    state = {"status": status, "input": {"path": file}, "metadata": {"metadata": {"files": [diff]}}}
+    return {"type": "tool_use", "part": {"tool": "edit", "state": state}}
+
+
+def write_event(path, content):
+    state = {"status": "completed", "input": {"path": path, "content": content}, "metadata": {"metadata": {}}}
+    return {"type": "tool_use", "part": {"tool": "write", "state": state}}
+
+
+def test_the_written_lines_come_from_the_edit_and_write_tools():
+    stdout = line(write_event("a.txt", "one\ntwo\nthree\n")) + line(edit_event("a.txt", 1)) + line(edit_event("b.txt", 5, "error"))
+
+    assert runner.read_edits(stdout) == (4, {"a.txt"})
+
+
+@pytest.mark.skipif(shutil.which("git") is None, reason="needs git")
+def test_the_changes_of_a_run_compare_its_files_before_and_after_it(tmp_path):
+    subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
+    before = snapshot(tmp_path)
+    (tmp_path / "a.txt").write_text("one\nTWO\nthree\n", encoding="utf-8")
+    (tmp_path / "build.log").write_text("compiled\n", encoding="utf-8")
+    stdout = line(write_event("a.txt", "one\ntwo\nthree\n")) + line(edit_event(str(tmp_path / "a.txt"), 1))
+
+    changes = runner.code_changes(str(tmp_path), before, stdout)
+
+    assert changes == {"written_lines": 4, "delivered_lines": 4, "files_changed_by_commands": 1}

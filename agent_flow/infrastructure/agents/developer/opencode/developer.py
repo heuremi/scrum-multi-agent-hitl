@@ -61,7 +61,7 @@ class OpenCodeDeveloper(Developer):
     def code(self, task, feedback="", session=None):
         self._started("code")
         message = prompts.code_message(feedback)
-        return self.runner.run("build", message, CODE_TIMEOUT, session)
+        return self.runner.run("build", message, CODE_TIMEOUT, session, measure_changes=True)
 
     def commit(self, session=None):
         self._started("commit")

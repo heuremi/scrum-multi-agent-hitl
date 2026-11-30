@@ -86,6 +86,25 @@ def test_no_rate_without_reviews():
     assert summary.code_acceptance_rate is None
 
 
+def test_rework_ratio_counts_the_written_lines_that_were_not_delivered():
+    records = [
+        {**run("code", 5.0), "changes": {"written_lines": 10, "delivered_lines": 8, "files_changed_by_commands": 0}},
+        review("code", False),
+        {**run("code", 5.0), "changes": {"written_lines": 4, "delivered_lines": 6, "files_changed_by_commands": 1}},
+        review("code", True),
+        {**run("commit", 1.0), "changes": None},
+    ]
+
+    metrics = development_metrics(records)
+
+    assert metrics.rework_ratio == round(2 / 14, 3)
+    assert metrics.files_changed_by_commands == 1
+
+
+def test_no_rework_ratio_without_written_lines():
+    assert development_metrics([run("plan", 2.0)]).rework_ratio is None
+
+
 def metrics(plan_approved, code_approved):
     return DevelopmentMetrics(
         tokens={},
@@ -94,4 +113,6 @@ def metrics(plan_approved, code_approved):
         human_revision_cost=0,
         plan_approved=plan_approved,
         code_approved=code_approved,
+        rework_ratio=None,
+        files_changed_by_commands=0,
     )

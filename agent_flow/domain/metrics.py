@@ -1,6 +1,6 @@
 from dataclasses import dataclass
 
-from agent_flow.domain.agent_run import Usage
+from agent_flow.domain.agent_run import CodeChanges, Usage
 from agent_flow.domain.records import AGENT_RUN, HUMAN_ANSWER, HUMAN_REVIEW, Record
 
 USAGE_FIELDS = ("input_tokens", "output_tokens", "reasoning_tokens", "cache_read_tokens", "cache_write_tokens")
@@ -10,7 +10,8 @@ USAGE_FIELDS = ("input_tokens", "output_tokens", "reasoning_tokens", "cache_read
 class DevelopmentMetrics:
     """The metrics of one development of a task, calculated from its records.
 
-    plan_approved and code_approved are None when the development did not reach that review.
+    plan_approved and code_approved are None when the development did not reach that review; rework_ratio, when the
+    Developer wrote no lines with its tools.
     """
 
     tokens: Usage
@@ -19,6 +20,8 @@ class DevelopmentMetrics:
     human_revision_cost: int
     plan_approved: bool | None
     code_approved: bool | None
+    rework_ratio: float | None
+    files_changed_by_commands: int
 
     @property
     def total_tokens(self) -> int:
@@ -44,6 +47,8 @@ def development_metrics(records: list[Record]) -> DevelopmentMetrics:
         human_revision_cost=rejected_reviews(records, "code"),
         plan_approved=approved(records, "plan"),
         code_approved=approved(records, "code"),
+        rework_ratio=rework_ratio(records),
+        files_changed_by_commands=sum(changes["files_changed_by_commands"] for changes in code_changes(records)),
     )
 
 
@@ -70,6 +75,18 @@ def tokens(records: list[Record]) -> Usage:
 
 def duration(records: list[Record]) -> float:
     return round(sum(run["duration_s"] for run in of_kind(records, AGENT_RUN)), 3)
+
+
+def rework_ratio(records: list[Record]) -> float | None:
+    """The share of the lines written in each run that were not in its diff at the end: rewritten or discarded."""
+    runs = code_changes(records)
+    written = sum(changes["written_lines"] for changes in runs)
+    reworked = sum(max(0, changes["written_lines"] - changes["delivered_lines"]) for changes in runs)
+    return rate(reworked, written)
+
+
+def code_changes(records: list[Record]) -> list[CodeChanges]:
+    return [run["changes"] for run in of_kind(records, AGENT_RUN) if run.get("changes")]
 
 
 def human_clarifications(records: list[Record]) -> int:

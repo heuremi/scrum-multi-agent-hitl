@@ -106,7 +106,7 @@ def test_publishing_again_asks_to_check_what_is_already_published():
 def test_each_development_step_publishes_its_start(monkeypatch, tmp_path):
     events = []
     developer = OpenCodeDeveloper(tmp_path, model="model", on_event=events.append)
-    monkeypatch.setattr(developer.runner, "run", lambda *args: AgentResult(True, "Done."))
+    monkeypatch.setattr(developer.runner, "run", lambda *args, **options: AgentResult(True, "Done."))
 
     developer.prepare_repo("SCRUM-1")
     developer.plan("SCRUM-1")
@@ -121,6 +121,6 @@ def test_a_start_that_cannot_be_published_does_not_stop_the_step(monkeypatch, tm
         raise RuntimeError("The database is down")
 
     developer = OpenCodeDeveloper(tmp_path, model="model", on_event=broken)
-    monkeypatch.setattr(developer.runner, "run", lambda *args: AgentResult(True, "Done."))
+    monkeypatch.setattr(developer.runner, "run", lambda *args, **options: AgentResult(True, "Done."))
 
     assert developer.plan("SCRUM-1").output == "Done."

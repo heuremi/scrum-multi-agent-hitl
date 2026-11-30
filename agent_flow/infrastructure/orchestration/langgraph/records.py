@@ -33,6 +33,7 @@ def run_agent[T](agent: str, action: str, call: Callable[[], AgentResult[T]]) ->
         "success": result.success,
         "usage": result.usage,
         "questions": result.questions,
+        "changes": result.changes,
     }
     return result, record
 

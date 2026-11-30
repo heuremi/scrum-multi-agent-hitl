@@ -49,6 +49,8 @@ class DevelopmentMetricsResponse(BaseModel):
     human_revision_cost: int
     plan_approved: bool | None
     code_approved: bool | None
+    rework_ratio: float | None
+    files_changed_by_commands: int
 
 
 class DevelopmentSummaryResponse(BaseModel):
