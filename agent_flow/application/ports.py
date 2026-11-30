@@ -8,6 +8,7 @@ from agent_flow.domain.agent_run import AgentResult
 from agent_flow.domain.backlog import Backlog
 from agent_flow.domain.development import Development, DevelopmentEvent, Stage
 from agent_flow.domain.planning import Planning
+from agent_flow.domain.question import Question, Reply
 from agent_flow.domain.records import Record
 from agent_flow.domain.sprint import Sprint
 from agent_flow.domain.sprint_plan import BacklogItem, SprintPlan
@@ -204,7 +205,10 @@ class DevelopmentHistory(Protocol):
 
 @dataclass
 class WaitingForAnswer:
+    """questions holds what the agent asked with options, one answer each; when it is empty, the question is answered with a text."""
+
     question: str
+    questions: list[Question] = field(default_factory=list)
 
 
 @dataclass
@@ -327,7 +331,7 @@ class StoryWorkflow(Protocol):
         ...
 
     @abstractmethod
-    def answer(self, run_id: str, reply: str) -> StoryStep: ...
+    def answer(self, run_id: str, reply: Reply) -> StoryStep: ...
 
     @abstractmethod
     def retry(self, run_id: str) -> StoryStep:

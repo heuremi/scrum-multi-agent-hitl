@@ -248,12 +248,14 @@ Reglas: una tarea no tiene dos desarrollos abiertos; si el último terminó mal 
 | `POST /api/backlog/stories` | Agrega una historia: `{"request": "..."}` (202) |
 | `POST /api/backlog/stories/{story_id}/refine` | Refina una historia: `{"feedback": "..."}` (202) |
 | `GET /api/backlog/run` | Estado y pregunta pendiente de la ejecución actual |
-| `POST /api/backlog/run/answer` | Responde la pregunta: `{"answer": "..."}` (202) |
+| `POST /api/backlog/run/answer` | Responde la pregunta: `{"answer": "..."}`, o `{"answers": [...]}` si trae preguntas con opciones (202) |
 | `POST /api/backlog/run/retry` | Repite el paso que se cortó (202) |
 | `POST /api/backlog/run/abandon` | Cierra la ejecución sin guardar sus historias |
 | `GET /api/backlog/records` | Registros de todas las ejecuciones terminadas, con su `run` y su flujo en `workflow` |
 
 Cada paso de una ejecución (hasta la próxima pregunta o el final) corre en segundo plano, como en los desarrollos: se consulta con `GET /api/backlog/run` hasta que deje de estar `running`. Cuando el humano termina de revisar, la ejecución sigue `running` mientras el PO publica las historias aprobadas en Jira, y recién después queda `finished`. `mine` dice si la ejecución se empezó en esta máquina, la única que puede responderla, repetirla o cerrarla.
+
+Cuando el PO pregunta con opciones, la ejecución trae `questions`: cada una con `header` (etiqueta corta), `question`, `options` (`label` y `description`) y `multi_select`. Se responde con `answers`, una por pregunta y en el mismo orden: `{"selected": ["<label>"], "other": "", "unknown": false}`. `other` es una respuesta escrita en vez de las opciones (en una pregunta de una sola opción, no ambas), y `unknown: true` dice que el humano no sabe. Una respuesta que no calza da 422. Si `questions` está vacío, la pregunta se responde con `answer`, en texto.
 
 Al generar el backlog, después de las preguntas sobre el contexto, el PO propone el **Product Goal**: el estado futuro del producto hacia el que trabaja el equipo (Scrum Guide 2020). La pregunta empieza con "The Product Owner proposes this product goal:". El humano responde "aprobar" o da feedback, y el PO lo vuelve a proponer hasta 5 veces (`MAX_PRODUCT_GOAL_REFINEMENTS` en `domain/product_goal.py`). Después del último refinamiento, la pregunta lo avisa ("This was the last proposal"), y si el humano no aprueba, su respuesta queda como Product Goal; una respuesta vacía mantiene esa última propuesta. El goal aprobado se guarda en el backlog al terminar la ejecución, junto con las historias. Si el generate se abandona, el backlog queda sin historias ni goal, y se puede volver a generar (con otra instrucción o contexto, si hace falta); una vez que una ejecución terminó, ya no. Las historias de los tres flujos se escriben hacia él (si el humano pide una que no lo sirve, el PO la escribe y lo pregunta), y en el sprint planning el objetivo del sprint es un paso hacia él.
 

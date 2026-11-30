@@ -12,6 +12,7 @@ from agent_flow.infrastructure.repository.memory.sprint import MemorySprintRepos
 from agent_flow.infrastructure.repository.memory.task import MemoryTaskRepository
 from agent_flow.interfaces.api.app import create_app
 from tests.fakes import (
+    QUESTION,
     FakeDevelopmentWorkflow,
     FakePlanningWorkflow,
     FakeProductBacklog,
@@ -74,6 +75,18 @@ def test_answer_until_the_stories_are_saved():
         ("US-1", APPROVED, "FAKE-1")
     ]
     assert "feedback_history" not in backlog["stories"][0]
+
+
+def test_questions_with_options_are_answered_with_one_answer_each():
+    client = build_client(waiting("The Product Owner asks:", [QUESTION]), reviewed())
+    client.post("/api/backlog", json=GENERATE)
+    assert client.get("/api/backlog/run").json()["questions"] == [QUESTION]
+
+    assert client.post("/api/backlog/run/answer", json={"answer": "Teachers"}).status_code == 422
+    answers = [{"selected": ["Teachers"], "other": "", "unknown": False}]
+    assert client.post("/api/backlog/run/answer", json={"answers": answers}).status_code == 202
+
+    assert client.get("/api/backlog/run").json()["status"] == "finished"
 
 
 def test_add_and_refine_start_their_flows():

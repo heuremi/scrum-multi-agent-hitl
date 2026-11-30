@@ -340,8 +340,19 @@ def reviewed(new=(), refined=(), context="Context", published=None, product_goal
     return StoriesReviewed(context, list(new), list(refined), dict(published or {}), product_goal)
 
 
-def waiting(question="Question?"):
-    return WaitingForAnswer(question)
+QUESTION = {
+    "header": "Users",
+    "question": "Who books the rooms?",
+    "options": [
+        {"label": "Teachers", "description": "Only the teachers"},
+        {"label": "Everyone", "description": "Teachers and students"},
+    ],
+    "multi_select": False,
+}
+
+
+def waiting(question="Question?", questions=()):
+    return WaitingForAnswer(question, list(questions))
 
 
 def finished(outcome="completed", summary="Done."):

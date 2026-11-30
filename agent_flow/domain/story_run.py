@@ -1,5 +1,7 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import StrEnum
+
+from agent_flow.domain.question import Question, Reply, check_reply
 
 
 class Flow(StrEnum):
@@ -41,6 +43,8 @@ class StoryRun:
     Only the machine that started it can answer, retry or abandon it. When the human has reviewed
     the stories, they are saved in the backlog and the run stays running until the tracker has the
     approved ones: to_track is None until then, and after that holds the ids still to send.
+    While it waits, questions holds what the agent asked with options; when it is empty, the
+    question is answered with a text.
     """
 
     id: str
@@ -49,15 +53,17 @@ class StoryRun:
     machine: str
     status: RunStatus = RunStatus.RUNNING
     question: str | None = None
+    questions: list[Question] = field(default_factory=list)
     summary: str | None = None
     to_track: list[str] | None = None
 
     def is_open(self) -> bool:
         return self.status in OPEN
 
-    def wait_for_answer(self, question: str) -> None:
+    def wait_for_answer(self, question: str, questions: list[Question] | None = None) -> None:
         self.status = RunStatus.WAITING
         self.question = question
+        self.questions = list(questions or [])
 
     def stories_saved(self) -> bool:
         return self.to_track is not None
@@ -74,15 +80,17 @@ class StoryRun:
 
     def finish(self) -> None:
         self.status = RunStatus.FINISHED
-        self.question = None
+        self._clear_question()
 
     def stop(self) -> None:
         self.status = RunStatus.STOPPED
 
-    def answer(self, machine: str) -> None:
+    def answer(self, machine: str, reply: Reply) -> None:
+        """Raise InvalidReply if the reply does not fit what the run is waiting for."""
         self._check(machine, RunStatus.WAITING)
+        check_reply(self.questions, reply)
         self.status = RunStatus.RUNNING
-        self.question = None
+        self._clear_question()
 
     def retry(self, machine: str) -> None:
         """Only a stopped run: a running one is still working (a run whose program died is stopped on the next start)."""
@@ -96,7 +104,11 @@ class StoryRun:
         if self.stories_saved():
             raise StoriesAlreadySaved()
         self.status = RunStatus.ABANDONED
+        self._clear_question()
+
+    def _clear_question(self) -> None:
         self.question = None
+        self.questions = []
 
     def _check(self, machine: str, *allowed: RunStatus) -> None:
         if machine != self.machine:

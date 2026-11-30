@@ -2,6 +2,7 @@ from langgraph.types import Command
 
 from agent_flow.application.ports import StoriesReviewed, StoryStep, StoryWorkflow, WaitingForAnswer
 from agent_flow.domain.backlog import Backlog
+from agent_flow.domain.question import Reply
 from agent_flow.domain.records import Record
 from agent_flow.domain.story import UserStory
 from agent_flow.domain.story_run import Flow
@@ -28,7 +29,7 @@ class LangGraphStoryWorkflow(StoryWorkflow):
     def refine(self, run_id: str, backlog: Backlog, story: UserStory) -> StoryStep:
         return self._start(run_id, initial_refine_state(backlog, story))
 
-    def answer(self, run_id: str, reply: str) -> StoryStep:
+    def answer(self, run_id: str, reply: Reply) -> StoryStep:
         interrupt = pending_interrupt(self._snapshot(run_id))
         if interrupt is None:
             raise RuntimeError(f"Run {run_id!r} is not waiting for an answer")

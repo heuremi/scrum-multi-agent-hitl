@@ -10,6 +10,7 @@ from agent_flow.application.ports import (
     WaitingForAnswer,
 )
 from agent_flow.domain.backlog import Backlog, NoBacklog
+from agent_flow.domain.question import Reply
 from agent_flow.domain.records import Record
 from agent_flow.domain.story import APPROVED, reopen
 from agent_flow.domain.story_run import Flow, RunStatus, StoryRun
@@ -62,10 +63,10 @@ class UserStories:
         self.backlogs.save(backlog)
         return self._run_step(run, lambda: self.workflow.refine(run.id, backlog, story))
 
-    def answer(self, reply: str) -> StoryRun:
+    def answer(self, reply: Reply) -> StoryRun:
         backlog = self.backlog()
         run = backlog.current_run()
-        run.answer(self.machine)
+        run.answer(self.machine, reply)
         self.backlogs.save(backlog)
         return self._run_step(run, lambda: self.workflow.answer(run.id, reply))
 
@@ -126,8 +127,8 @@ class UserStories:
         backlog = self.backlog()
         run = backlog.current_run()
         match step:
-            case WaitingForAnswer(question):
-                run.wait_for_answer(question)
+            case WaitingForAnswer(question, questions):
+                run.wait_for_answer(question, questions)
                 self.backlogs.save(backlog)
             case StoriesReviewed():
                 self._save(backlog, run, step)

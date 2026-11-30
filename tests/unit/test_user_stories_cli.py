@@ -11,7 +11,7 @@ from agent_flow.infrastructure.orchestration.langgraph.workflows.user_stories.__
     start,
 )
 from agent_flow.infrastructure.repository.memory.backlog import MemoryBacklogRepository
-from tests.fakes import FakeStoryWorkflow, reviewed, waiting
+from tests.fakes import QUESTION, FakeStoryWorkflow, reviewed, waiting
 
 DRAFT = {
     "as_a": "student",
@@ -104,3 +104,17 @@ def test_converse_passes_each_reply_until_the_run_finishes(capsys):
     assert run.status == RunStatus.FINISHED
     assert [call[2] for call in workflow.calls[1:]] == ["one", "two"]
     assert "First?" in capsys.readouterr().out
+
+
+def test_converse_asks_each_question_with_options_until_the_choice_fits(capsys):
+    stories, workflow = service(waiting("The Product Owner asks:", [QUESTION]), reviewed())
+    replies = iter(["9", "1, 2", "3", "Only the staff"])
+
+    stories.add("log out")
+    run = converse(stories, ask=lambda _: next(replies))
+
+    assert run.status == RunStatus.FINISHED
+    assert workflow.calls[1][2] == [{"selected": [], "other": "Only the staff", "unknown": False}]
+    out = capsys.readouterr().out
+    assert "[Users] Who books the rooms?" in out
+    assert "4. I don't know" in out
