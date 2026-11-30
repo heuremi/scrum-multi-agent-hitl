@@ -14,6 +14,7 @@ class Publication(TypedDict):
 class PlanningState(Recorded):
     capacity: int
     backlog: list[BacklogItem]
+    product_goal: str
     sprint_name: str
     sprint_start: str  # ISO date
     sprint_end: str  # ISO date
@@ -53,11 +54,12 @@ class PlanningState(Recorded):
 
 
 def initial_planning_state(
-    backlog: list[BacklogItem], capacity: int, sprint_name: str, sprint_start: str, sprint_end: str
+    backlog: list[BacklogItem], capacity: int, sprint_name: str, sprint_start: str, sprint_end: str, product_goal: str
 ) -> PlanningState:
     return {
         "capacity": capacity,
         "backlog": backlog,
+        "product_goal": product_goal,
         "sprint_name": sprint_name,
         "sprint_start": sprint_start,
         "sprint_end": sprint_end,

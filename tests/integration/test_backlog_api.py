@@ -44,7 +44,7 @@ def build_client(*steps, backlogs=None, machine=MACHINE, run_in_background=run_n
     workflow = FakeStoryWorkflow(steps, records)
     user_stories = UserStories(backlogs or MemoryBacklogRepository(), workflow, machine, run_in_background)
     task_development = TaskDevelopment(MemoryTaskRepository(), FakeDevelopmentWorkflow(), MemoryDevelopmentHistory(), machine, run_now)
-    sprint_planning = SprintPlanning(MemorySprintRepository(), FakeProductBacklog(), FakePlanningWorkflow(), machine, run_now)
+    sprint_planning = SprintPlanning(MemorySprintRepository(), FakeProductBacklog(), MemoryBacklogRepository(), FakePlanningWorkflow(), machine, run_now)
     return TestClient(
         create_app(task_development=task_development, user_stories=user_stories, sprint_planning=sprint_planning)
     )
@@ -133,6 +133,15 @@ def test_a_backlog_without_runs_has_no_current_run():
     backlog = build_client(backlogs=backlogs).get("/api/backlog")
 
     assert (backlog.status_code, backlog.json()["run"]) == (200, None)
+
+
+def test_the_backlog_shows_its_product_goal():
+    backlogs = MemoryBacklogRepository()
+    backlogs.save(Backlog("b1", "Write the stories", "A course platform", product_goal="Students follow their courses."))
+
+    backlog = build_client(backlogs=backlogs).get("/api/backlog").json()
+
+    assert backlog["product_goal"] == "Students follow their courses."
 
 
 def test_before_generating_there_is_no_backlog():

@@ -100,15 +100,31 @@ class FakeChatModel(ChatModel):
         return self.default
 
 
+DEFAULT_PRODUCT_GOAL = "Students follow their courses in one place."
+
+
 class FakeProductOwner(ProductOwner):
     """Returns the scripted answers; refined and added drafts, goals and candidate lists are used in order.
+
+    The product goals too; when none is left, it proposes DEFAULT_PRODUCT_GOAL.
 
     publish_stories keeps the key of a story that has one and gives FAKE-1, FAKE-2... to the new ones;
     fail_publishing=True makes it raise instead.
     """
 
-    def __init__(self, questions=(), stories=(), refined=(), added=(), goals=(), candidates=(), fail_publishing=False):
+    def __init__(
+        self,
+        questions=(),
+        stories=(),
+        refined=(),
+        added=(),
+        goals=(),
+        candidates=(),
+        fail_publishing=False,
+        product_goals=(),
+    ):
         self.questions = list(questions)
+        self.product_goals = list(product_goals)
         self.stories = list(stories)
         self.refined = list(refined)
         self.added = list(added)
@@ -125,20 +141,28 @@ class FakeProductOwner(ProductOwner):
         self.calls.append(("analyze_context",))
         return self._result(self.questions)
 
-    def generate_stories(self, instruction, context):
+    def propose_product_goal(self, instruction, context, previous, feedback):
+        self.calls.append(("propose_product_goal", previous, feedback))
+        return self._result(self.product_goals.pop(0) if self.product_goals else DEFAULT_PRODUCT_GOAL)
+
+    def generate_stories(self, instruction, context, product_goal):
+        self.product_goal_seen = product_goal
         self.calls.append(("generate_stories",))
         return self._result(self.stories)
 
-    def refine_story(self, instruction, context, story, approved, new_answers, new_feedback):
+    def refine_story(self, instruction, context, product_goal, story, approved, new_answers, new_feedback):
+        self.product_goal_seen = product_goal
         self.calls.append(("refine_story", story["id"], new_answers, new_feedback))
         self.approved_seen = approved
         return self._result(self.refined.pop(0))
 
-    def add_story(self, instruction, context, approved, request):
+    def add_story(self, instruction, context, product_goal, approved, request):
+        self.product_goal_seen = product_goal
         self.calls.append(("add_story", request))
         return self._result(self.added.pop(0))
 
-    def propose_goal(self, backlog, capacity, previous, feedback):
+    def propose_goal(self, backlog, capacity, product_goal, previous, feedback):
+        self.product_goal_seen = product_goal
         self.calls.append(("propose_goal", capacity, previous, feedback))
         return self._result(self.goals.pop(0))
 
@@ -244,7 +268,8 @@ class FakePlanningWorkflow(PlanningWorkflow):
             raise result
         return result
 
-    def start(self, planning_id, backlog, capacity, sprint_name, sprint_start, sprint_end):
+    def start(self, planning_id, backlog, capacity, sprint_name, sprint_start, sprint_end, product_goal):
+        self.product_goal = product_goal
         self.calls.append(
             ("start", planning_id, [item["key"] for item in backlog], capacity, sprint_name, sprint_start, sprint_end)
         )
@@ -311,8 +336,8 @@ class FakeStoryWorkflow(StoryWorkflow):
         return list(self.recorded)
 
 
-def reviewed(new=(), refined=(), context="Context", published=None):
-    return StoriesReviewed(context, list(new), list(refined), dict(published or {}))
+def reviewed(new=(), refined=(), context="Context", published=None, product_goal=""):
+    return StoriesReviewed(context, list(new), list(refined), dict(published or {}), product_goal)
 
 
 def waiting(question="Question?"):

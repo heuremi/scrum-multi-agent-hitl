@@ -9,7 +9,7 @@ from agent_flow.application.ports import (
     StoryWorkflow,
     WaitingForAnswer,
 )
-from agent_flow.domain.backlog import Backlog, BacklogExists, NoBacklog
+from agent_flow.domain.backlog import Backlog, NoBacklog
 from agent_flow.domain.records import Record
 from agent_flow.domain.story import APPROVED, reopen
 from agent_flow.domain.story_run import Flow, RunStatus, StoryRun
@@ -40,9 +40,11 @@ class UserStories:
         self.run_in_background = run_in_background
 
     def generate(self, instruction: str, context: str) -> StoryRun:
-        if self.backlogs.get() is not None:
-            raise BacklogExists()
-        backlog = Backlog(str(uuid4()), instruction, context)
+        backlog = self.backlogs.get()
+        if backlog is None:
+            backlog = Backlog(str(uuid4()), instruction, context)
+        else:
+            backlog.generate_again(instruction, context)
         run = backlog.start_run(str(uuid4()), Flow.GENERATE, self.machine)
         self.backlogs.save(backlog)
         return self._run_step(run, lambda: self.workflow.generate(run.id, backlog))
@@ -151,6 +153,7 @@ class UserStories:
         Approved stories that a previous run left without a key are recorded too.
         """
         backlog.context = reviewed.context
+        backlog.product_goal = reviewed.product_goal
         kept, lines = [], []
         for story in reviewed.new_stories:
             kept.append(backlog.add(story)["id"])

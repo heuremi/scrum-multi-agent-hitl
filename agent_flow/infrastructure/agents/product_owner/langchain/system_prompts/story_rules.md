@@ -1,3 +1,8 @@
+If the message gives the product goal, write the stories that move the product toward it.
+If the human asks for a story that does not serve the product goal, write it anyway and add one open question
+asking whether it belongs in the product. This is the only open question that does not block the story.
+Once the human has answered it, do not ask it again.
+
 Every story must meet INVEST:
 - Independent: it can be developed without waiting for another story.
 - Negotiable: it states the need, not a fixed solution.

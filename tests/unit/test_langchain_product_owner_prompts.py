@@ -12,7 +12,13 @@ DRAFT = {
     "source": "Teachers book rooms.",
     "open_questions": [],
 }
-SYSTEMS = [prompts.ANALYZE_SYSTEM, prompts.GENERATE_SYSTEM, prompts.REFINE_SYSTEM, prompts.ADD_STORY_SYSTEM]
+SYSTEMS = [
+    prompts.ANALYZE_SYSTEM,
+    prompts.PROPOSE_PRODUCT_GOAL_SYSTEM,
+    prompts.GENERATE_SYSTEM,
+    prompts.REFINE_SYSTEM,
+    prompts.ADD_STORY_SYSTEM,
+]
 
 
 @pytest.mark.parametrize("system", [prompts.GENERATE_SYSTEM, prompts.REFINE_SYSTEM, prompts.ADD_STORY_SYSTEM])
@@ -28,7 +34,7 @@ def test_no_task_asks_for_json(system):
 
 
 def test_the_refine_message_carries_the_story_and_what_the_human_said():
-    message = prompts.refine_message("Write the stories", new_story(1, DRAFT), ["Yes"], "Shorter")
+    message = prompts.refine_message("Write the stories", "", new_story(1, DRAFT), ["Yes"], "Shorter")
 
     assert "[US-1]" in message
     assert "Yes" in message
@@ -36,6 +42,6 @@ def test_the_refine_message_carries_the_story_and_what_the_human_said():
 
 
 def test_the_missing_story_request_is_in_the_message():
-    message = prompts.add_story_message("Write the stories", "Cancel a booking")
+    message = prompts.add_story_message("Write the stories", "", "Cancel a booking")
 
     assert message.endswith("Missing story requested by the human:\nCancel a booking")

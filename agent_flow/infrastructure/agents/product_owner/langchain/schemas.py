@@ -47,6 +47,19 @@ class Generation(BaseModel):
     stories: list[DraftAnswer] = Field(description="The user stories, one per user need.")
 
 
+class ProductGoalAnswer(BaseModel):
+    """The Product Goal."""
+
+    goal: str = Field(description="One or two sentences: the future state of the product that the team works toward.")
+
+    @field_validator("goal")
+    @classmethod
+    def goal_not_blank(cls, value: str) -> str:
+        if value.strip() == "":
+            raise ValueError("must not be empty")
+        return value.strip()
+
+
 class SprintGoalAnswer(BaseModel):
     """The sprint goal."""
 

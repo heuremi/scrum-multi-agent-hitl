@@ -35,7 +35,7 @@ def parse_args(argv=None):
     parser = argparse.ArgumentParser(description="Run the Product Owner flows (for testing).")
     flows = parser.add_subparsers(dest="flow", required=True)
 
-    generate = flows.add_parser("generate", help="write the stories of the backlog (only once)")
+    generate = flows.add_parser("generate", help="write the stories of the backlog (only once, unless it was abandoned)")
     generate.add_argument("--context", required=True, help="path to the context document")
     generate.add_argument("--instruction", required=True, help="what the student asks for")
 
@@ -124,6 +124,8 @@ def report(run: StoryRun) -> None:
 
 def show(backlog: Backlog):
     print(f"Backlog: {backlog.instruction}")
+    if backlog.product_goal:
+        print(f"Product goal: {backlog.product_goal}")
     for story in backlog.stories:
         print(f"\n--- {story['status']} {story['tracker_key']}".rstrip())
         print(format_story(story))

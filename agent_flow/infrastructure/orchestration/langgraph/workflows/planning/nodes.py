@@ -36,7 +36,11 @@ def make_goal_proposer(product_owner: ProductOwner):
             PRODUCT_OWNER,
             "propose_goal",
             lambda: product_owner.propose_goal(
-                state["backlog"], state["capacity"], state["goal"], feedback(state, "goal_iterations", "goal_feedback")
+                state["backlog"],
+                state["capacity"],
+                state["product_goal"],
+                state["goal"],
+                feedback(state, "goal_iterations", "goal_feedback"),
             ),
         )
         goal = result.output

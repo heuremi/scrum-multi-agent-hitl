@@ -144,20 +144,22 @@ def build_task_development(graph, history, run_in_background):
     return task_development
 
 
-def build_user_stories(checkpointer, run_in_background):
+def build_user_stories(checkpointer, run_in_background, backlogs):
     graph = build_user_stories_graph(build_product_owner(), PO_MAX_REFINEMENTS, checkpointer=checkpointer)
-    user_stories = UserStories(open_backlog_repository(), LangGraphStoryWorkflow(graph), machine_id(), run_in_background)
+    user_stories = UserStories(backlogs, LangGraphStoryWorkflow(graph), machine_id(), run_in_background)
     user_stories.recover()
     return user_stories
 
 
-def build_sprint_planning(checkpointer, run_in_background):
+def build_sprint_planning(checkpointer, run_in_background, backlogs):
     graph = build_planning_graph(
         build_product_owner(), build_developer(), build_classifier(), PLANNING_MAX_ITERATIONS, checkpointer=checkpointer
     )
     workflow = LangGraphPlanningWorkflow(graph)
     product_backlog = JiraMcpProductBacklog(build_jira(), JIRA_PROJECT_KEY, JIRA_STORY_POINTS_FIELD)
-    sprint_planning = SprintPlanning(open_sprint_repository(), product_backlog, workflow, machine_id(), run_in_background)
+    sprint_planning = SprintPlanning(
+        open_sprint_repository(), product_backlog, backlogs, workflow, machine_id(), run_in_background
+    )
     sprint_planning.recover()
     return sprint_planning
 
@@ -199,16 +201,17 @@ def main(argv=None):
 
     try:
         with open_checkpointer(CHECKPOINT_BACKEND, POSTGRES_URI) as checkpointer:
+            backlogs = open_backlog_repository()
             if args.mode == "planning":
-                planning_cli.run(build_sprint_planning(checkpointer, run_now), args.options)
+                planning_cli.run(build_sprint_planning(checkpointer, run_now, backlogs), args.options)
                 return
             history = open_development_history()
             graph = build_graph(checkpointer, workdir, history)
             if args.mode == "api":
                 app = create_app(
                     task_development=build_task_development(graph, history, run_in_thread),
-                    user_stories=build_user_stories(checkpointer, run_in_thread),
-                    sprint_planning=build_sprint_planning(checkpointer, run_in_thread),
+                    user_stories=build_user_stories(checkpointer, run_in_thread, backlogs),
+                    sprint_planning=build_sprint_planning(checkpointer, run_in_thread, backlogs),
                 )
                 uvicorn.run(app, host=API_HOST, port=API_PORT, timeout_graceful_shutdown=API_SHUTDOWN_SECONDS)
             else:

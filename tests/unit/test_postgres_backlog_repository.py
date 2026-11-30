@@ -22,6 +22,7 @@ def stored(row):
 
 def test_a_backlog_comes_back_the_same_from_its_row():
     backlog = Backlog("b1", "Write the stories", "A course platform", [new_story(1, DRAFT)])
+    backlog.product_goal = "Students follow their courses in one place."
     backlog.start_run("r1", Flow.GENERATE, "this-machine").finish()
     run = backlog.start_run("r2", Flow.REFINE, "this-machine")
     run.save_stories(["US-1"], "")

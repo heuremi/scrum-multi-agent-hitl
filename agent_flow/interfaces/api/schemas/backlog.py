@@ -48,6 +48,7 @@ class BacklogResponse(BaseModel):
 
     instruction: str
     context: str
+    product_goal: str
     stories: list[StoryResponse]
     run: StoryRunResponse | None
 
@@ -56,6 +57,7 @@ class BacklogResponse(BaseModel):
         return cls(
             instruction=backlog.instruction,
             context=backlog.context,
+            product_goal=backlog.product_goal,
             stories=[StoryResponse.from_story(story) for story in backlog.stories],
             run=StoryRunResponse.from_run(backlog.current_run(), machine) if backlog.runs else None,
         )

@@ -33,6 +33,7 @@ class NoRun(Exception):
 class Backlog:
     """The user stories written for one instruction and its context, and the runs that wrote them.
 
+    The Product Goal is the objective the stories work toward; it is empty until the human approves one.
     Each group has one backlog, kept in its own database.
     """
 
@@ -41,6 +42,18 @@ class Backlog:
     context: str
     stories: list[UserStory] = field(default_factory=list)
     runs: list[StoryRun] = field(default_factory=list)
+    product_goal: str = ""
+
+    def generate_again(self, instruction: str, context: str) -> None:
+        """Take a new instruction and context when no run has saved anything yet.
+
+        An abandoned generate leaves the backlog without stories and without a product goal,
+        so it can be generated again; a backlog with saved stories or a finished run cannot.
+        """
+        if not self.runs or self.stories or self.finished_runs():
+            raise BacklogExists()
+        self.instruction = instruction
+        self.context = context
 
     def start_run(self, run_id: str, flow: Flow, machine: str) -> StoryRun:
         """One open run at a time: it must finish or be abandoned before the next one starts."""
