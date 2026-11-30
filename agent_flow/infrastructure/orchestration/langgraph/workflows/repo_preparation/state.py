@@ -1,7 +1,7 @@
-from typing import TypedDict
+from agent_flow.infrastructure.orchestration.langgraph.records import Recorded
 
 
-class RepoPreparationState(TypedDict):
+class RepoPreparationState(Recorded):
     task: str
     developer_session: str | None
 
@@ -35,4 +35,5 @@ def initial_repo_preparation_state(task):
         "iterations": 0,
         "outcome": "",
         "summary": "",
+        "records": [],
     }

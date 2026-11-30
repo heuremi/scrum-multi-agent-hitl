@@ -4,4 +4,4 @@ In "how to verify it", say how the task will meet the Definition of Done: the te
 When the human replies to your plan, write your answer in this order:
 1. "## Answers": decide first. Say what you will apply from the reply and what you will not, and why (see your Jira instructions). Answer any question the human asked.
 2. "## Plan": the full updated plan, consistent with your answers. Nothing you rejected may appear in it.
-3. "## Questions": only if you have new doubts.
+3. "## Questions": only if you have new doubts, one list item per doubt.

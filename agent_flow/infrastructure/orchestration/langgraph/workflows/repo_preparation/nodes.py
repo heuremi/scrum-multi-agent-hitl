@@ -4,8 +4,11 @@ from agent_flow.application.ports import ChatModel, Developer, Workdir
 from agent_flow.domain.outcomes import REPO_NOT_READY, REPO_READY
 from agent_flow.domain.task import is_task_branch
 from agent_flow.infrastructure.orchestration.langgraph.human_review import make_human_review
+from agent_flow.infrastructure.orchestration.langgraph.records import run_agent
 from agent_flow.infrastructure.orchestration.langgraph.workflows.repo_preparation import prompts
 from agent_flow.infrastructure.orchestration.langgraph.workflows.repo_preparation.state import RepoPreparationState
+
+AGENT = "developer"
 
 
 def check_repo(workdir: Workdir, task):
@@ -54,7 +57,9 @@ def make_changes_check(workdir: Workdir):
 
 def make_preparer(developer: Developer, workdir: Workdir):
     def preparer(state: RepoPreparationState):
-        result = developer.prepare_repo(state["task"], state["feedback"], state["developer_session"])
+        result, record = run_agent(
+            AGENT, "prepare_repo", lambda: developer.prepare_repo(state["task"], state["feedback"], state["developer_session"])
+        )
         ready, detail = check_repo(workdir, state["task"])
         return {
             "preparer_output": result.output,
@@ -65,6 +70,7 @@ def make_preparer(developer: Developer, workdir: Workdir):
             "iterations": state["iterations"] + 1,
             "outcome": REPO_NOT_READY,
             "summary": detail + "\n\n" + result.output,
+            "records": [record],
         }
 
     return preparer

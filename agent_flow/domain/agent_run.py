@@ -1,4 +1,4 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import NotRequired, TypedDict
 
 
@@ -12,9 +12,22 @@ class Usage(TypedDict):
     cache_write_tokens: NotRequired[int]
 
 
+
+class CodeChanges(TypedDict):
+    """The lines an agent wrote with its edit and write tools in one run, and how many of them it rewrote or discarded.
+
+    A line is reworked when it is not in the diff of its file between the start and the end of the run.
+    files_changed_by_commands counts the files of that diff that no tool wrote: their lines are not counted.
+    """
+
+    written_lines: int
+    reworked_lines: int
+    files_changed_by_commands: int
+
+
 @dataclass(frozen=True)
 class AgentResult[T]:
-    """What an agent returns: its output, the model and the tokens it used to get it.
+    """What an agent returns: its output, the model, the tokens it used to get it and the questions it asked the human.
 
     The Developer's output is its text (AgentResult[str]); the Product Owner's is its validated answer.
     """
@@ -24,3 +37,5 @@ class AgentResult[T]:
     session: str | None = None
     model: str | None = None
     usage: Usage | None = None
+    questions: list[str] = field(default_factory=list)
+    changes: CodeChanges | None = None

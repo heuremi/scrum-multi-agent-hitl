@@ -47,7 +47,7 @@ class LangGraphDevelopmentWorkflow(DevelopmentWorkflow):
         return self._result(development_id)
 
     def records(self, development_id: str) -> list[Record]:
-        return self._snapshot(development_id).values["records"]
+        return self._snapshot(development_id).values.get("records", [])
 
     def _invoke(self, development_id, graph_input, on_stage):
         self.graph.invoke(graph_input, {**self._config(development_id), "callbacks": [StageWatcher(on_stage)]})

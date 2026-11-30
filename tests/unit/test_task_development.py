@@ -234,3 +234,41 @@ def build_task(key, status, machine):
     task = MemoryTaskRepository().get(key)
     task.developments.append(Development(f"{key}-dev", key, machine, status=status))
     return task
+
+
+RECORDS = [
+    {"kind": "agent_run", "agent": "developer", "action": "plan", "duration_s": 2.0, "usage": None, "questions": ["Why?"]},
+    {"kind": "human_review", "stage": "plan", "approved": True, "feedback": ""},
+    {"kind": "agent_run", "agent": "developer", "action": "code", "duration_s": 3.0, "usage": None, "questions": []},
+    {"kind": "human_review", "stage": "code", "approved": False, "feedback": "add tests"},
+]
+
+
+def build_with_records(*results):
+    workflow = FakeDevelopmentWorkflow(results, records=RECORDS)
+    return TaskDevelopment(MemoryTaskRepository(), workflow, MemoryDevelopmentHistory(), MACHINE, run_now)
+
+
+def test_metrics_of_the_finished_development():
+    service = build_with_records(finished(PLAN_LIMIT_REACHED))
+    service.start("SCRUM-1")
+
+    metrics = service.metrics("SCRUM-1")
+
+    assert metrics.duration_s == 5.0
+    assert metrics.human_clarifications == 1
+    assert metrics.human_revision_cost == 1
+    assert (metrics.plan_approved, metrics.code_approved) == (True, False)
+
+
+def test_the_summary_counts_every_finished_development_of_a_task():
+    service = build_with_records(finished(PLAN_LIMIT_REACHED), finished(PLAN_LIMIT_REACHED))
+    service.start("SCRUM-1")
+    service.start("SCRUM-1")
+
+    summary = service.metrics_summary()
+
+    assert summary.developments == 2
+    assert summary.code_reviewed == 2
+    assert summary.code_acceptance_rate == 0.0
+

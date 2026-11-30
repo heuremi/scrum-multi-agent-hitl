@@ -21,6 +21,7 @@ def test_task_branch_confirmed_by_the_human():
 
     assert result["outcome"] == REPO_READY
     assert "ready on branch feature/SCRUM-1-login" in questions[0]
+    assert [(record["kind"], record["action"]) for record in result["records"]] == [("agent_run", "prepare_repo")]
 
 
 def test_empty_workdir_asks_for_the_url_and_clones():

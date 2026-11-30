@@ -1,5 +1,6 @@
 from langgraph.checkpoint.memory import InMemorySaver
 
+from agent_flow.domain.agent_run import AgentResult
 from agent_flow.domain.outcomes import COMPLETED, PLAN_LIMIT_REACHED
 from agent_flow.infrastructure.orchestration.langgraph.workflows.development import (
     build_development_graph,
@@ -47,3 +48,16 @@ def test_plan_limit_reached():
 
     assert result["outcome"] == PLAN_LIMIT_REACHED
     assert "not approved after 2 tries" in result["summary"]
+
+
+def test_the_developer_questions_are_recorded_with_its_run():
+    plan = AgentResult(success=True, output="The plan.", questions=["Which database?", "Is login required?"])
+
+    result, _ = run_with_replies(build(FakeDeveloper(plan=plan)), initial_development_state("SCRUM-1"), ["yes", "yes"])
+
+    runs = [record for record in result["records"] if record["kind"] == "agent_run"]
+    assert [(record["action"], record["questions"]) for record in runs] == [
+        ("plan", ["Which database?", "Is login required?"]),
+        ("code", []),
+        ("commit", []),
+    ]

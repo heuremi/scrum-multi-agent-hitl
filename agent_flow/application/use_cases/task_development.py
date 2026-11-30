@@ -11,6 +11,7 @@ from agent_flow.application.ports import (
     WaitingForAnswer,
 )
 from agent_flow.domain.development import Development, DevelopmentEvent, EventKind, MachineBusy, Stage, Status, WrongStatus
+from agent_flow.domain.metrics import DevelopmentMetrics, DevelopmentSummary, development_metrics, development_summary
 from agent_flow.domain.records import Record
 from agent_flow.domain.task import Task, normalize_issue_key
 
@@ -82,6 +83,19 @@ class TaskDevelopment:
         if development.status != Status.FINISHED:
             raise WrongStatus(development.task_key, development.status)
         return self.workflow.records(development.id)
+
+    def metrics(self, key: str) -> DevelopmentMetrics:
+        return development_metrics(self.records(key))
+
+    def metrics_summary(self) -> DevelopmentSummary:
+        """Every finished development counts, also the earlier ones of a task that was developed again."""
+        finished = [
+            development
+            for task in self.tasks.all()
+            for development in task.developments
+            if development.status == Status.FINISHED
+        ]
+        return development_summary([development_metrics(self.workflow.records(development.id)) for development in finished])
 
     def events(self, key: str, start: int = 0) -> list[DevelopmentEvent]:
         """The history of the current development from position start on."""

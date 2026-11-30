@@ -34,7 +34,13 @@ def initial_implementation_state(task):
 def make_repo_preparation_node(repo_preparation_graph):
     def run_repo_preparation(state: ImplementationState):
         result = repo_preparation_graph.invoke(initial_repo_preparation_state(state["task"]))
-        return {"repo_preparation": result, "outcome": result["outcome"], "summary": result["summary"]}
+        repo_preparation, records = split_records(result, "repo_preparation")
+        return {
+            "repo_preparation": repo_preparation,
+            "records": records,
+            "outcome": result["outcome"],
+            "summary": result["summary"],
+        }
 
     return run_repo_preparation
 

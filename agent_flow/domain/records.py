@@ -1,6 +1,6 @@
 from typing import NotRequired, TypedDict
 
-from agent_flow.domain.agent_run import Usage
+from agent_flow.domain.agent_run import CodeChanges, Usage
 from agent_flow.domain.story import APPROVED, REJECTED, is_unknown_answer
 
 # Values of Record["kind"].
@@ -24,6 +24,8 @@ class AgentRun(Record):
     duration_s: float
     success: bool
     usage: Usage | None
+    questions: NotRequired[list[str]]
+    changes: NotRequired[CodeChanges | None]
 
 
 class HumanReview(Record):
