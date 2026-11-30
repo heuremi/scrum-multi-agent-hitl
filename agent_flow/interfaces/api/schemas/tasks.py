@@ -1,4 +1,4 @@
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 
 from agent_flow.domain.development import Development, DevelopmentEvent, EventKind, Stage, Status
 from agent_flow.domain.task import Task
@@ -37,6 +37,28 @@ class TaskResponse(BaseModel):
     def from_task(cls, task: Task, machine: str) -> "TaskResponse":
         development = DevelopmentResponse.from_development(task.current_development(), machine)
         return cls(key=task.key, done=task.is_done(), development=development)
+
+
+class DevelopmentMetricsResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    tokens: dict[str, int]
+    total_tokens: int
+    duration_s: float
+    human_clarifications: int
+    human_revision_cost: int
+    plan_approved: bool | None
+    code_approved: bool | None
+
+
+class DevelopmentSummaryResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    developments: int
+    plans_reviewed: int
+    unapproved_plan_rate: float | None
+    code_reviewed: int
+    code_acceptance_rate: float | None
 
 
 class AnswerRequest(BaseModel):

@@ -11,7 +11,9 @@ from agent_flow.interfaces.api.dependencies import TaskDevelopmentDep
 from agent_flow.interfaces.api.schemas.tasks import (
     AnswerRequest,
     DevelopmentEventResponse,
+    DevelopmentMetricsResponse,
     DevelopmentResponse,
+    DevelopmentSummaryResponse,
     TaskResponse,
 )
 
@@ -29,6 +31,12 @@ def existing_development(key: str, service: TaskDevelopmentDep) -> Development:
 def list_tasks(service: TaskDevelopmentDep):
     """Tasks with at least one development, each with its current development."""
     return [TaskResponse.from_task(task, service.machine) for task in service.list_tasks()]
+
+
+@router.get("/metrics", response_model=DevelopmentSummaryResponse)
+def metrics_summary(service: TaskDevelopmentDep):
+    """Metrics of every finished development."""
+    return DevelopmentSummaryResponse.model_validate(service.metrics_summary())
 
 
 @router.get("/{key}/development", response_model=DevelopmentResponse)
@@ -62,6 +70,12 @@ def abandon(key: str, service: TaskDevelopmentDep):
 def records(key: str, service: TaskDevelopmentDep):
     """Records of a finished development, for metrics."""
     return service.records(key)
+
+
+@router.get("/{key}/development/metrics", response_model=DevelopmentMetricsResponse)
+def metrics(key: str, service: TaskDevelopmentDep):
+    """Metrics of a finished development, calculated from its records."""
+    return DevelopmentMetricsResponse.model_validate(service.metrics(key))
 
 
 @router.get("/{key}/development/events", response_class=EventSourceResponse)

@@ -65,6 +65,13 @@ Cuando los workflows de la implementación terminan, sus registros pasan a `Impl
 
 Para ver los registros del último desarrollo terminado de una tarea: `python main.py cli --metrics <key>`; los del último planning terminado de un sprint: `python main.py planning --metrics [SPRINT]` (sin número, el sprint actual); los de las historias, con `GET /api/backlog/records`: los de todas las ejecuciones terminadas, cada uno con su `run` y su flujo en `workflow` (`generate`, `add` o `refine`). Con `CHECKPOINT_BACKEND=memory` los desarrollos se pierden al cerrar el programa, así que los anteriores solo se pueden consultar con Postgres.
 
+### Métricas
+
+Las métricas se calculan desde los registros cada vez que se piden (`agent_flow/domain/metrics.py`); no se guardan aparte.
+
+- **Desarrollo de una tarea** (`GET /api/tasks/{key}/development/metrics`, del desarrollo actual ya terminado): los tokens de todas las ejecuciones del Developer, por tipo y en total (Total Tokens), la suma de sus duraciones (Time & Duration), sus preguntas (NHC), las revisiones de código no aprobadas (Human Revision Cost) y si se aprobaron el plan y el código (`null` si no llegó a esa revisión).
+- **Todas las tareas** (`GET /api/tasks/metrics`): cuenta cada desarrollo terminado, también los anteriores de una tarea que se volvió a desarrollar. La tasa de planes no aprobados es sobre los que llegaron a revisión del plan, y la tasa de aceptación del código, sobre los que llegaron a revisión del código.
+
 Para registrar algo nuevo, su tipo se define en `agent_flow/domain/records.py` y el nodo donde ocurre lo devuelve en `records`. Los campos nuevos de un registro existente van como opcionales (`NotRequired`), para que los registros antiguos sigan siendo válidos.
 
 ## Sprint planning
@@ -211,6 +218,8 @@ Cada vez que se desarrolla una tarea de Jira se crea un *desarrollo*: corre el g
 | `POST /api/tasks/{key}/development/retry` | Repite el paso que se cortó (202) |
 | `POST /api/tasks/{key}/development/abandon` | Cierra el desarrollo sin terminarlo |
 | `GET /api/tasks/{key}/development/records` | Registros de un desarrollo terminado |
+| `GET /api/tasks/{key}/development/metrics` | Métricas de un desarrollo terminado |
+| `GET /api/tasks/metrics` | Métricas de todos los desarrollos terminados |
 | `GET /api/tasks/{key}/development/events` | Historial del desarrollo, en vivo (SSE) |
 
 `stage` dice en qué parte del flujo va el desarrollo: `prepare_repo` (preparar el repositorio y la rama, con sus preguntas), `plan` (el plan y su revisión) o `code` (el código, su revisión y el commit). Cambia apenas empieza cada parte, también mientras el Developer trabaja; si el desarrollo se corta, termina o se abandona, queda la etapa donde pasó. Vale `null` solo antes de que empiece el primer paso.

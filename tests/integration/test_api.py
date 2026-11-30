@@ -28,8 +28,8 @@ def run_now(job):
     job()
 
 
-def build_client(*results, tasks=None, stages=()):
-    workflow = FakeDevelopmentWorkflow(results, records=[{"kind": "agent_run"}], stages=stages)
+def build_client(*results, tasks=None, stages=(), records=({"kind": "agent_run"},)):
+    workflow = FakeDevelopmentWorkflow(results, records=records, stages=stages)
     service = TaskDevelopment(tasks or MemoryTaskRepository(), workflow, MemoryDevelopmentHistory(), MACHINE, run_now)
     user_stories = UserStories(MemoryBacklogRepository(), FakeStoryWorkflow(), MACHINE, run_now)
     sprint_planning = SprintPlanning(MemorySprintRepository(), FakeProductBacklog(), FakePlanningWorkflow(), MACHINE, run_now)
@@ -61,6 +61,26 @@ def test_answer_until_the_development_finishes():
     assert current["status"] == "finished"
     assert current["outcome"] == "completed"
     assert client.get(f"{DEVELOPMENT}/records").json() == [{"kind": "agent_run"}]
+
+
+def test_metrics_of_a_development_and_of_all():
+    plan_run = {"kind": "agent_run", "duration_s": 2.0, "usage": {"input_tokens": 10, "output_tokens": 5}, "questions": []}
+    client = build_client(finished(), records=[plan_run, {"kind": "human_review", "stage": "plan", "approved": False}])
+    client.post(DEVELOPMENT)
+
+    metrics = client.get(f"{DEVELOPMENT}/metrics").json()
+    summary = client.get("/api/tasks/metrics").json()
+
+    assert metrics["total_tokens"] == 15
+    assert metrics["plan_approved"] is False
+    assert metrics["code_approved"] is None
+    assert summary == {
+        "developments": 1,
+        "plans_reviewed": 1,
+        "unapproved_plan_rate": 1.0,
+        "code_reviewed": 0,
+        "code_acceptance_rate": None,
+    }
 
 
 def test_retry_and_abandon():
@@ -105,6 +125,7 @@ def test_development_of_another_machine_is_read_only():
         ("post", "/api/tasks/SCRUM-2/development", None, 409),  # this machine is busy
         ("post", f"{DEVELOPMENT}/retry", None, 409),  # not stopped
         ("get", f"{DEVELOPMENT}/records", None, 409),  # not finished
+        ("get", f"{DEVELOPMENT}/metrics", None, 409),
         ("post", f"{DEVELOPMENT}/answer", {}, 422),  # no answer in the body
     ],
 )
