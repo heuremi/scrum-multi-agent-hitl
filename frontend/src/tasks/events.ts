@@ -8,11 +8,11 @@ export type DevelopmentEvent =
 
 export type Step = { activity: AgentEvent[]; question?: string; answer?: string; stopped?: boolean }
 
-export function useDevelopmentEvents(key: string, enabled: boolean, status: string) {
+export function useDevelopmentEvents(key: string, status: string) {
   const [events, setEvents] = useState<DevelopmentEvent[]>([])
 
   useEffect(() => {
-    if (!enabled || typeof EventSource === 'undefined') {
+    if (typeof EventSource === 'undefined') {
       return
     }
     const source = new EventSource(`/api/tasks/${encodeURIComponent(key)}/development/events`)
@@ -28,7 +28,7 @@ export function useDevelopmentEvents(key: string, enabled: boolean, status: stri
     }
     source.addEventListener('end', () => source.close())
     return () => source.close()
-  }, [key, enabled, status])
+  }, [key, status])
 
   return events
 }

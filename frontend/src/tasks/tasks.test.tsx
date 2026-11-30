@@ -227,9 +227,30 @@ test('a development of another machine shows no actions', async () => {
   expect(screen.getByText(/Solo esa máquina puede responderlo/)).toBeTruthy()
   expect(screen.queryAllByRole('button')).toHaveLength(0)
   expect(screen.queryByLabelText('Tu respuesta')).toBeNull()
-  expect(FakeEventSource.streams).toHaveLength(0)
-  fireEvent.click(screen.getByRole('tab', { name: /Actividad/ }))
-  expect(screen.getByText(/solo se ven en la máquina que corre el desarrollo/)).toBeTruthy()
+  expect(FakeEventSource.streams).toHaveLength(1)
+})
+
+test('a development of another machine shows its history and its live activity', async () => {
+  replies['GET /api/tasks/SCRUM-25/development'] = {
+    body: development({ status: 'running', question: null, mine: false }),
+  }
+
+  renderAt('/tasks/SCRUM-25')
+  await screen.findByText(/El Developer está trabajando/)
+  const stream = FakeEventSource.streams[0]
+  stream.send(0, { kind: 'tool', title: 'read: src/app.py', detail: '' })
+  stream.send(1, { kind: 'question', title: '', detail: 'Proposed plan: add sumar.' })
+  stream.send(2, { kind: 'answer', title: '', detail: 'yes' })
+  stream.send(3, { kind: 'tool', title: 'edit: src/calc.py', detail: '' })
+
+  expect(screen.getByText('Proposed plan: add sumar.')).toBeTruthy()
+  expect(screen.getByText('yes')).toBeTruthy()
+  const tab = screen.getByRole('tab', { name: /Actividad/ })
+  expect(within(tab).getByText('2')).toBeTruthy()
+  fireEvent.click(tab)
+  const panel = screen.getByRole('tabpanel')
+  expect(within(panel).getByText('src/calc.py')).toBeTruthy()
+  expect(within(panel).getByText('Ahora')).toBeTruthy()
 })
 
 test('the activity of the Developer arrives live and opens its detail', async () => {
