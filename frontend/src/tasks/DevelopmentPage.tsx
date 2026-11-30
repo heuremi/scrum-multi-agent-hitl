@@ -82,10 +82,10 @@ type Tab = 'conversation' | 'activity'
 function Detail({ development }: { development: Development }) {
   const [hint, setHint] = useState<Action | null>(null)
   const [tab, setTab] = useState<Tab>('conversation')
-  const events = useDevelopmentEvents(development.task_key, development.mine, development.status)
+  const events = useDevelopmentEvents(development.task_key, development.status)
   const steps = stepsOf(events)
   const activity = steps.flatMap((step) => step.activity)
-  const live = development.mine && development.status === 'running'
+  const live = development.status === 'running'
 
   return (
     <>
@@ -110,7 +110,7 @@ function Detail({ development }: { development: Development }) {
       </section>
       <div className="detail-grid">
         <section className="card conversation-card">
-          <Tabs tab={tab} onChange={setTab} count={development.mine ? activity.length : null} live={live} />
+          <Tabs tab={tab} onChange={setTab} count={activity.length} live={live} />
           <div
             className="conversation"
             role="tabpanel"
@@ -148,7 +148,7 @@ function Tabs({
 }: {
   tab: Tab
   onChange: (tab: Tab) => void
-  count: number | null
+  count: number
   live: boolean
 }) {
   function move(event: KeyboardEvent<HTMLDivElement>) {
@@ -186,7 +186,7 @@ function Tabs({
             <>
               {live && <span className="live__dot" aria-hidden="true" />}
               Actividad
-              {count !== null && <span className="tabs__count">{count}</span>}
+              <span className="tabs__count">{count}</span>
             </>
           )}
         </button>
@@ -196,16 +196,13 @@ function Tabs({
 }
 
 function ActivityPanel({ development, events, live }: { development: Development; events: AgentEvent[]; live: boolean }) {
-  if (!development.mine) {
-    return <SystemNote>Las actividades del Developer solo se ven en la máquina que corre el desarrollo.</SystemNote>
-  }
   if (events.length) {
     return <ActivityList events={events} live={live} />
   }
   if (development.status === 'running') {
     return <SystemNote live>Esperando la primera actividad del Developer…</SystemNote>
   }
-  return <SystemNote>No hay actividades guardadas. Se pierden al cerrar la API.</SystemNote>
+  return <SystemNote>No hay actividades guardadas.</SystemNote>
 }
 
 function mapHint(development: Development): string {
@@ -256,7 +253,7 @@ function Output({
   onHint: Hint
 }) {
   const group = activity.length > 0 && (
-    <ActivityGroup events={activity} live={development.mine && development.status === 'running'} />
+    <ActivityGroup events={activity} live={development.status === 'running'} />
   )
   switch (development.status) {
     case 'running':
