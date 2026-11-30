@@ -151,7 +151,26 @@ def test_only_the_last_questions_section_counts():
 
 
 def test_saying_there_are_no_questions_is_not_a_question():
-    assert read_questions("## Questions\n- None.") == []
+    assert read_questions("## Questions\n- None at this time.") == []
+
+
+def test_numbered_or_longer_questions_headings_count():
+    assert read_questions("## 6. Questions\n- Which database?") == ["Which database?"]
+    assert read_questions("## Open questions\n- Which database?") == ["Which database?"]
+
+
+def test_the_questions_section_ends_at_a_bold_label_or_a_paragraph():
+    bold = "**Questions:**\n- Which database?\n\n**Assumptions:**\n- I assume Postgres."
+    paragraph = "## Questions\n- Which database?\n\nThe files that change:\n- a.py"
+
+    assert read_questions(bold) == ["Which database?"]
+    assert read_questions(paragraph) == ["Which database?"]
+
+
+def test_a_questions_heading_inside_a_code_block_does_not_count():
+    text = "## Questions\n- Which database?\n\n```markdown\n## Questions\n- An example?\n```"
+
+    assert read_questions(text) == ["Which database?"]
 
 
 def edit_event(file, additions, status="completed"):
@@ -165,20 +184,58 @@ def write_event(path, content):
     return {"type": "tool_use", "part": {"tool": "write", "state": state}}
 
 
-def test_the_written_lines_come_from_the_edit_and_write_tools():
+def nothing_before(file):
+    return ""
+
+
+def test_the_written_lines_come_from_the_edit_and_write_tools(tmp_path):
     stdout = line(write_event("a.txt", "one\ntwo\nthree\n")) + line(edit_event("a.txt", 1)) + line(edit_event("b.txt", 5, "error"))
 
-    assert runner.read_edits(stdout) == (4, {"a.txt"})
+    assert runner.read_edits(stdout, tmp_path, nothing_before) == {"a.txt": 4}
+
+
+def test_a_write_over_a_file_counts_only_the_lines_it_changed(tmp_path):
+    first = "".join(f"line {number}\n" for number in range(100))
+    second = first.replace("line 50\n", "line fifty\n")
+    stdout = line(write_event("big.txt", second)) + line(write_event("big.txt", second + "line 100\n"))
+
+    assert runner.read_edits(stdout, tmp_path, lambda file: first) == {"big.txt": 2}
+
+
+def test_unexpected_tool_metadata_is_left_out(tmp_path):
+    shapes = [{"metadata": {"files": ["a.txt"]}}, {"metadata": {"files": {"a.txt": 1}}}, {"metadata": "text"}, ["a"]]
+    stdout = "".join(
+        line({"type": "tool_use", "part": {"tool": "jira_getIssue", "state": {"status": "completed", "metadata": shape}}})
+        for shape in shapes
+    )
+
+    assert runner.read_edits(stdout, tmp_path, nothing_before) == {}
+
+
+def test_measuring_never_stops_the_run(monkeypatch, tmp_path):
+    def broken(*args):
+        raise PermissionError("the temporary index is in use")
+
+    monkeypatch.setattr(runner, "snapshot", broken)
+
+    assert runner.snapshot_before(tmp_path) is None
+    assert runner.code_changes(tmp_path, "tree", "") is None
 
 
 @pytest.mark.skipif(shutil.which("git") is None, reason="needs git")
-def test_the_changes_of_a_run_compare_its_files_before_and_after_it(tmp_path):
+def test_the_reworked_lines_are_the_written_ones_missing_from_the_diff_of_their_file(tmp_path):
     subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
+    (tmp_path / ".gitignore").write_text(".env\n", encoding="utf-8")
     before = snapshot(tmp_path)
     (tmp_path / "a.txt").write_text("one\nTWO\nthree\n", encoding="utf-8")
-    (tmp_path / "build.log").write_text("compiled\n", encoding="utf-8")
-    stdout = line(write_event("a.txt", "one\ntwo\nthree\n")) + line(edit_event(str(tmp_path / "a.txt"), 1))
+    (tmp_path / "package-lock.json").write_text("{}\n" * 50, encoding="utf-8")
+    (tmp_path / ".env").write_text("KEY=1\n", encoding="utf-8")
+    stdout = (
+        line(write_event("a.txt", "one\ntwo\nthree\n"))
+        + line(edit_event(str(tmp_path / "a.txt"), 1))
+        + line(write_event(".env", "KEY=1\n"))
+    )
 
     changes = runner.code_changes(str(tmp_path), before, stdout)
 
-    assert changes == {"written_lines": 4, "delivered_lines": 4, "files_changed_by_commands": 1}
+    assert changes == {"written_lines": 4, "reworked_lines": 1, "files_changed_by_commands": 1}

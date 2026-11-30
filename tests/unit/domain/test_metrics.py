@@ -86,11 +86,11 @@ def test_no_rate_without_reviews():
     assert summary.code_acceptance_rate is None
 
 
-def test_rework_ratio_counts_the_written_lines_that_were_not_delivered():
+def test_rework_ratio_is_the_share_of_the_written_lines_that_were_reworked():
     records = [
-        {**run("code", 5.0), "changes": {"written_lines": 10, "delivered_lines": 8, "files_changed_by_commands": 0}},
+        {**run("code", 5.0), "changes": {"written_lines": 10, "reworked_lines": 2, "files_changed_by_commands": 0}},
         review("code", False),
-        {**run("code", 5.0), "changes": {"written_lines": 4, "delivered_lines": 6, "files_changed_by_commands": 1}},
+        {**run("code", 5.0), "changes": {"written_lines": 4, "reworked_lines": 0, "files_changed_by_commands": 1}},
         review("code", True),
         {**run("commit", 1.0), "changes": None},
     ]

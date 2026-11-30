@@ -1,3 +1,4 @@
+import difflib
 import json
 import logging
 import os
@@ -9,15 +10,17 @@ from pathlib import Path
 
 from agent_flow.domain.agent_run import AgentResult
 from agent_flow.infrastructure.agents.developer.opencode.events import error_message
-from agent_flow.infrastructure.platform.git import added_lines, snapshot
+from agent_flow.infrastructure.platform.git import added_lines, file_at, ignored, snapshot
 from agent_flow.infrastructure.platform.process import kill_process_tree
 
 logger = logging.getLogger(__name__)
 
-QUESTIONS_HEADING = re.compile(r"^\s*(?:#{1,6}\s*)?(?:\*\*)?(?:questions|preguntas)\s*:?\s*(?:\*\*)?\s*:?\s*$", re.IGNORECASE)
+QUESTIONS_HEADING = re.compile(r"^\s*#{1,6}\s+(?:\d+[.)]?\s+)?(?:[\w-]+\s+)?(?:questions|preguntas)\b.*$", re.IGNORECASE)
+QUESTIONS_LABEL = re.compile(r"^\s*(?:\*\*)?(?:questions|preguntas)\s*:?\s*(?:\*\*)?\s*:?\s*$", re.IGNORECASE)
 HEADING = re.compile(r"^\s*#{1,6}\s")
+BOLD_LABEL = re.compile(r"^\s*\*\*[^*]+\*\*\s*:?\s*$")
 LIST_ITEM = re.compile(r"^(\s*)(?:[-*+]|\d+[.)])\s+(.*\S)")
-NO_QUESTIONS = ("none", "n/a", "ninguna", "no questions", "sin preguntas")
+NO_QUESTIONS = re.compile(r"^(?:none|n/a|ninguna|no (?:new |further |more |open )?questions|sin preguntas)\b", re.IGNORECASE)
 
 
 class OpenCodeRunner:
@@ -45,7 +48,7 @@ class OpenCodeRunner:
         if session_id is not None:
             command += ["--session", session_id]
 
-        before = snapshot(self.workdir) if measure_changes else None
+        before = snapshot_before(self.workdir) if measure_changes else None
         process = subprocess.Popen(
             command,
             cwd=self.workdir,
@@ -144,41 +147,92 @@ def read_events(stdout):
     return "\n\n".join(texts), "\n".join(errors), session, usage
 
 
-def code_changes(workdir, before, stdout):
-    """What the run wrote and delivered, from its tool events and the files before and after it; None if git fails."""
-    after = snapshot(workdir)
-    added = added_lines(before, after, workdir) if after else None
-    if added is None:
+def snapshot_before(workdir):
+    """The files before a run that writes code; None when they cannot be compared after it."""
+    try:
+        before = snapshot(workdir)
+    except Exception:
+        logger.exception("Could not take the files of %s before the run", workdir)
         return None
-    written, files = read_edits(stdout)
-    edited = {relative_path(file, workdir) for file in files}
-    return {
-        "written_lines": written,
-        "delivered_lines": sum(added.values()),
-        "files_changed_by_commands": len(set(added) - edited),
-    }
+    if before is None:
+        logger.warning("The rework is not measured: %s is not the root of a Git repository, or git failed", workdir)
+    return before
 
 
-def read_edits(stdout):
-    """The lines the agent wrote with its edit and write tools, and the files it wrote them in.
+def code_changes(workdir, before, stdout):
+    """The lines the run wrote with its tools and how many it reworked, comparing the files before and after it.
 
-    The edit tool reports the lines it added to each file; the write tool, only the content it wrote.
+    A file git ignores or treats as binary is left out, since the diff cannot show it. None if measuring fails:
+    it must never stop the step.
     """
-    written, files = 0, set()
+    try:
+        after = snapshot(workdir)
+        added = added_lines(before, after, workdir) if after else None
+        if added is None:
+            logger.warning("Could not compare the files of %s before and after the run", workdir)
+            return None
+        written = read_edits(stdout, workdir, lambda file: file_at(before, file, workdir))
+        left_out = ignored(list(written), workdir) | {file for file in written if file in added and added[file] is None}
+        measured = {file: lines for file, lines in written.items() if file not in left_out}
+        return {
+            "written_lines": sum(measured.values()),
+            "reworked_lines": sum(max(0, lines - (added.get(file) or 0)) for file, lines in measured.items()),
+            "files_changed_by_commands": len(set(added) - set(written)),
+        }
+    except Exception:
+        logger.exception("Could not measure the code changes of the run in %s", workdir)
+        return None
+
+
+def read_edits(stdout, workdir, original):
+    """The lines the agent wrote in each file with its edit and write tools, by path relative to the workdir.
+
+    The edit tool reports the lines it added. The write tool only gives the new content, so it is compared with the
+    content it replaced: the last write of that file in the run, or original(file), the file before the run.
+    """
+    written, contents = {}, {}
     for event in json_events(stdout):
-        part = event.get("part") or {}
-        state = part.get("state") or {}
-        if event.get("type") != "tool_use" or state.get("status") != "completed":
+        part = event.get("part")
+        state = part.get("state") if isinstance(part, dict) else None
+        if event.get("type") != "tool_use" or not isinstance(state, dict) or state.get("status") != "completed":
             continue
-        diffs = ((state.get("metadata") or {}).get("metadata") or {}).get("files")
-        tool_input = state.get("input") or {}
-        if diffs:
-            written += sum(diff.get("additions") or 0 for diff in diffs)
-            files.update(diff["file"] for diff in diffs if diff.get("file"))
-        elif part.get("tool") == "write" and tool_input.get("path"):
-            written += len((tool_input.get("content") or "").splitlines())
-            files.add(tool_input["path"])
-    return written, files
+        tool_input = state.get("input") if isinstance(state.get("input"), dict) else {}
+        if part.get("tool") == "write":
+            file, content = tool_input.get("path"), tool_input.get("content")
+            if isinstance(file, str) and isinstance(content, str):
+                file = relative_path(file, workdir)
+                previous = contents[file] if file in contents else original(file)
+                written[file] = written.get(file, 0) + new_lines(previous, content)
+                contents[file] = content
+            continue
+        for diff in reported_diffs(state):
+            file = relative_path(diff["file"], workdir)
+            written[file] = written.get(file, 0) + diff["additions"]
+    return written
+
+
+def reported_diffs(state):
+    """The diff of each file a tool reports in its metadata, as the edit tool does; none if it has another shape."""
+    metadata = state.get("metadata")
+    inner = metadata.get("metadata") if isinstance(metadata, dict) else None
+    files = inner.get("files") if isinstance(inner, dict) else None
+    if not isinstance(files, list):
+        return []
+    return [
+        diff
+        for diff in files
+        if isinstance(diff, dict) and isinstance(diff.get("file"), str) and isinstance(diff.get("additions"), int)
+    ]
+
+
+def new_lines(previous, content):
+    """The lines of content that are not in previous, counted as git counts the added lines."""
+    matcher = difflib.SequenceMatcher(None, text_lines(previous), text_lines(content), autojunk=False)
+    return sum(j2 - j1 for tag, _, _, j1, j2 in matcher.get_opcodes() if tag in ("replace", "insert"))
+
+
+def text_lines(text):
+    return text.replace("\r\n", "\n").removesuffix("\n").split("\n") if text else []
 
 
 def relative_path(file, workdir):
@@ -193,26 +247,41 @@ def relative_path(file, workdir):
 
 
 def read_questions(text):
-    """The items of the last "## Questions" section of the answer, up to the next heading.
+    """The items of the last "## Questions" section of the answer, outside code blocks.
 
-    The prompts ask for one item per question, so the nested items belong to the question above them.
+    The section ends at the next heading or bold label, or at a paragraph after its items. The prompts ask for one
+    item per question, so the nested items belong to the question above them.
     """
-    lines = text.splitlines()
-    starts = [index for index, line in enumerate(lines) if QUESTIONS_HEADING.match(line)]
+    lines = outside_code_blocks(text.splitlines())
+    starts = [index for index, line in enumerate(lines) if QUESTIONS_HEADING.match(line) or QUESTIONS_LABEL.match(line)]
     if not starts:
         return []
     questions, level = [], None
     for line in lines[starts[-1] + 1 :]:
-        if HEADING.match(line):
+        if HEADING.match(line) or BOLD_LABEL.match(line):
             break
         item = LIST_ITEM.match(line)
         if item is None:
+            if questions and line.strip() and not line[0].isspace():
+                break
             continue
         indent = len(item.group(1).expandtabs())
         level = indent if level is None else level
         if indent == level:
             questions.append(item.group(2).strip())
-    return [question for question in questions if question.lower().rstrip(".") not in NO_QUESTIONS]
+    return [question for question in questions if not NO_QUESTIONS.match(question)]
+
+
+def outside_code_blocks(lines):
+    """The lines with the ones inside code blocks left empty, so their headings and lists do not count."""
+    kept, fenced = [], False
+    for line in lines:
+        if line.lstrip().startswith("```"):
+            fenced = not fenced
+            kept.append("")
+        else:
+            kept.append("" if fenced else line)
+    return kept
 
 
 def add_tokens(usage, tokens):

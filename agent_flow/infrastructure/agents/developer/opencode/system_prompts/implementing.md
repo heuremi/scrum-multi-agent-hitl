@@ -6,4 +6,4 @@ End every implementation answer, also after the human asks for changes, in this 
    - `- [x] <item>: <how you checked it>` when it is met.
    - `- [ ] <item>: <why not>` when it is not met.
    - `- pending: <item> (after the human approves)` for the items that only happen after the human approves your work, such as the review and the commit.
-3. Your "## Questions" section, only if you have doubts.
+3. Your "## Questions" section, only if you have new doubts.

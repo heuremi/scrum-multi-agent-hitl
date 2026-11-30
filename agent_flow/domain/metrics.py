@@ -78,11 +78,9 @@ def duration(records: list[Record]) -> float:
 
 
 def rework_ratio(records: list[Record]) -> float | None:
-    """The share of the lines written in each run that were not in its diff at the end: rewritten or discarded."""
+    """The share of the lines the Developer wrote that it rewrote or discarded before delivering them."""
     runs = code_changes(records)
-    written = sum(changes["written_lines"] for changes in runs)
-    reworked = sum(max(0, changes["written_lines"] - changes["delivered_lines"]) for changes in runs)
-    return rate(reworked, written)
+    return rate(sum(changes["reworked_lines"] for changes in runs), sum(changes["written_lines"] for changes in runs))
 
 
 def code_changes(records: list[Record]) -> list[CodeChanges]:
