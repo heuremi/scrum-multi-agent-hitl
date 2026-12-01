@@ -1,4 +1,4 @@
-from pydantic import BaseModel, model_validator
+from pydantic import BaseModel, ConfigDict, model_validator
 
 from agent_flow.domain.backlog import Backlog
 from agent_flow.domain.question import Answer, Question, Reply
@@ -95,3 +95,37 @@ class AnswerRequest(BaseModel):
 
     def reply(self) -> Reply:
         return self.answer if self.answers is None else self.answers
+
+
+class FlowMetricsResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    runs: int
+    tokens: dict[str, int]
+    total_tokens: int
+    duration_s: float
+    human_clarifications: int
+
+
+class StoriesMetricsResponse(FlowMetricsResponse):
+    stories_reviewed: int
+    story_acceptance_rate: float | None
+
+
+class GenerateMetricsResponse(StoriesMetricsResponse):
+    product_goal_iterations: int | None
+    product_goal_approved: bool | None
+
+
+class RefineMetricsResponse(FlowMetricsResponse):
+    refined_versions: int
+    refinement_acceptance_rate: float | None
+    average_refinements_to_approve: float | None
+
+
+class BacklogMetricsResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    generate: GenerateMetricsResponse
+    add: StoriesMetricsResponse
+    refine: RefineMetricsResponse
