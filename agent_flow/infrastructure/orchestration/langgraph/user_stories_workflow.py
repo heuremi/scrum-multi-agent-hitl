@@ -6,7 +6,11 @@ from agent_flow.domain.question import Reply
 from agent_flow.domain.records import Record
 from agent_flow.domain.story import UserStory
 from agent_flow.domain.story_run import Flow
-from agent_flow.infrastructure.orchestration.langgraph.interrupts import asked_questions, pending_interrupt
+from agent_flow.infrastructure.orchestration.langgraph.interrupts import (
+    asked_questions,
+    failed_step,
+    pending_interrupt,
+)
 from agent_flow.infrastructure.orchestration.langgraph.workflows.user_stories import (
     initial_add_state,
     initial_generate_state,
@@ -39,7 +43,7 @@ class LangGraphStoryWorkflow(StoryWorkflow):
 
     def retry(self, run_id: str) -> StoryStep:
         snapshot = self._snapshot(run_id)
-        if snapshot.next and pending_interrupt(snapshot) is None:
+        if snapshot.next and (failed_step(snapshot) or pending_interrupt(snapshot) is None):
             self.graph.invoke(None, self._config(run_id))
         return self._result(run_id)
 

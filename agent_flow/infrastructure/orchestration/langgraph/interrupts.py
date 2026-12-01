@@ -6,15 +6,21 @@ QUESTIONS = "questions"
 
 
 def pending_interrupt(snapshot):
-    """The question waiting in the deepest subgraph, or None.
+    """The question waiting in the deepest subgraph, or None."""
+    interrupts = [item for task in deepest_tasks(snapshot) for item in task.interrupts]
+    return interrupts[0] if interrupts else None
 
-    A task that failed after the human answered still holds its question, already answered: it waits for a retry.
-    """
+
+def failed_step(snapshot) -> bool:
+    """Whether the step of the deepest subgraph failed; a question it holds may be already answered, so a retry runs it."""
+    return any(task.error is not None for task in deepest_tasks(snapshot))
+
+
+def deepest_tasks(snapshot):
     for task in snapshot.tasks:
         if task.state is not None:
-            return pending_interrupt(task.state)
-    interrupts = [item for task in snapshot.tasks if task.error is None for item in task.interrupts]
-    return interrupts[0] if interrupts else None
+            return deepest_tasks(task.state)
+    return snapshot.tasks
 
 
 def ask_human(questions: list[Question]) -> list[Answer]:
