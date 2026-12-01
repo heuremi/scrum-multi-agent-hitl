@@ -6,7 +6,7 @@ AskedQuestion for the records.
 """
 
 from langchain.tools import ToolRuntime, tool
-from langchain_core.messages import ToolMessage
+from langchain_core.messages import AIMessage, ToolMessage
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 from agent_flow.application.ports import AskHuman
@@ -73,6 +73,7 @@ def make_ask_human(ask: AskHuman, max_questions: int):
 
     A run asks at most max_questions in all: past that, the tool asks nothing and tells the model how many are left.
     Only the first ask_human call of a model turn asks: calls made together cannot see each other's questions.
+    Nothing is asked in the turn that already filled the schema: the answer is written, so it would not change.
     """
 
     @tool(ASK_HUMAN, args_schema=AskHumanInput, response_format="content_and_artifact")
@@ -83,7 +84,9 @@ def make_ask_human(ask: AskHuman, max_questions: int):
         (they do not know: the client has to answer it later).
         """
         messages = runtime.state["messages"]
-        if runtime.tool_call_id != first_ask(messages[-1]):
+        if runtime.state.get("structured_response") is not None:
+            return FINISHED, []
+        if runtime.tool_call_id != first_ask(messages):
             return ONE_CALL, []
         left = max_questions - len(read_asked(messages))
         if len(questions) > left:
@@ -96,11 +99,16 @@ def make_ask_human(ask: AskHuman, max_questions: int):
 
 
 ONE_CALL = "Nothing was asked: put all your questions in a single ask_human call."
+FINISHED = "Nothing was asked: you already gave your answer in this turn."
 
 
-def first_ask(message) -> str | None:
-    """The id of the first ask_human call of the model's message."""
-    return next((call["id"] for call in message.tool_calls if call["name"] == ASK_HUMAN), None)
+def first_ask(messages) -> str | None:
+    """The id of the first ask_human call of the model's last turn.
+
+    The turn may be followed by the schema's own tool message, so it is the last model message, not the last message.
+    """
+    turn = next(message for message in reversed(messages) if isinstance(message, AIMessage))
+    return next((call["id"] for call in turn.tool_calls if call["name"] == ASK_HUMAN), None)
 
 
 def too_many(left: int, max_questions: int) -> str:

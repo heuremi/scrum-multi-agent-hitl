@@ -86,6 +86,11 @@ def never_ask(questions):
     pytest.fail(f"the human was asked {questions}")
 
 
+def product_owner(model, **options):
+    """The Product Owner with the limit of questions the flow gives it, unless the test sets another one."""
+    return LangChainProductOwner(model, **{"max_questions": 10, **options})
+
+
 def test_the_agent_reads_the_context_with_its_tools():
     model = scripted(
         call("list_sections", "1"),
@@ -93,7 +98,7 @@ def test_the_agent_reads_the_context_with_its_tools():
         call("Generation", "3", stories=[DRAFT]),
     )
 
-    stories = LangChainProductOwner(model, ask=never_ask).generate_stories("Write the stories", DOCUMENT, "").output
+    stories = product_owner(model, ask=never_ask).generate_stories("Write the stories", DOCUMENT, "").output
 
     assert stories == [DRAFT]
     assert tool_results(model)[:2] == ["Users\nScope", "- Teachers book rooms."]
@@ -101,7 +106,7 @@ def test_the_agent_reads_the_context_with_its_tools():
 def test_the_context_is_not_in_the_message():
     model = scripted(call("Analysis", "1"))
 
-    result = LangChainProductOwner(model, ask=never_ask).analyze_context("Write the stories", DOCUMENT)
+    result = product_owner(model, ask=never_ask).analyze_context("Write the stories", DOCUMENT)
 
     assert result.asked == []
     assert "Teachers book rooms" not in str(model.sent[0])
@@ -116,7 +121,7 @@ def test_the_analysis_asks_with_options_and_keeps_only_each_question_and_its_ans
 
     model = scripted(call("ask_human", "1", questions=[QUESTION]), call("Analysis", "2"))
 
-    result = LangChainProductOwner(model, ask=ask).analyze_context("Write the stories", DOCUMENT)
+    result = product_owner(model, ask=ask).analyze_context("Write the stories", DOCUMENT)
 
     assert asked == [[QUESTION]]
     assert [(pair["question"], pair["answer"]) for pair in result.asked] == [("Who books the rooms?", "Teachers")]
@@ -136,7 +141,7 @@ def test_past_its_limit_the_product_owner_asks_nothing_more():
         call("Analysis", "3"),
     )
 
-    result = LangChainProductOwner(model, ask=ask, max_questions=1).analyze_context("Write the stories", DOCUMENT)
+    result = product_owner(model, ask=ask, max_questions=1).analyze_context("Write the stories", DOCUMENT)
 
     assert len(asked) == len(result.asked) == 1
     assert tool_results(model)[-1].startswith("Nothing was asked: only 0 of your 1 questions are left.")
@@ -146,14 +151,14 @@ def test_a_question_that_breaks_the_rules_goes_back_to_the_model():
     one_option = {**QUESTION, "options": QUESTION["options"][:1]}
     model = scripted(call("ask_human", "1", questions=[one_option]), call("Analysis", "2"))
 
-    result = LangChainProductOwner(model, ask=never_ask).analyze_context("Write the stories", DOCUMENT)
+    result = product_owner(model, ask=never_ask).analyze_context("Write the stories", DOCUMENT)
 
     assert result.asked == []
     assert "give 2 to 4 options, or none" in tool_results(model)[0]
 
 
 def test_without_a_way_to_ask_the_product_owner_cannot_analyze_or_write_stories():
-    owner = LangChainProductOwner(scripted())
+    owner = product_owner(scripted())
 
     with pytest.raises(RuntimeError):
         owner.analyze_context("Write the stories", DOCUMENT)
@@ -164,7 +169,7 @@ def test_without_a_way_to_ask_the_product_owner_cannot_analyze_or_write_stories(
 def test_a_refinement_pauses_inside_the_review_and_resumes_from_the_question():
     model = scripted(call("ask_human", "1", questions=[QUESTION]), call("DraftAnswer", "2", **DRAFT))
     stories = LangGraphStoryWorkflow(
-        build_user_stories_graph(LangChainProductOwner(model, ask=ask_human), 3, checkpointer=InMemorySaver())
+        build_user_stories_graph(product_owner(model, ask=ask_human), 3, checkpointer=InMemorySaver())
     )
     backlog = Backlog("b1", "Write the stories", DOCUMENT, [new_story(1, DRAFT)])
 
@@ -183,7 +188,7 @@ def test_the_analysis_pauses_the_flow_and_resumes_from_the_question():
         call("ProductGoalAnswer", "3", goal="Teachers book rooms."),
     )
     stories = LangGraphStoryWorkflow(
-        build_user_stories_graph(LangChainProductOwner(model, ask=ask_human), 3, checkpointer=InMemorySaver())
+        build_user_stories_graph(product_owner(model, ask=ask_human), 3, checkpointer=InMemorySaver())
     )
 
     step = stories.generate("run-1", Backlog("b1", "Write the stories", DOCUMENT))
@@ -207,7 +212,7 @@ def test_the_time_of_a_run_adds_up_its_model_and_tool_calls_only():
 
 
 def test_each_run_reports_when_it_started_and_how_long_it_worked():
-    result = LangChainProductOwner(scripted(call("Analysis", "1")), ask=never_ask).analyze_context("Write", DOCUMENT)
+    result = product_owner(scripted(call("Analysis", "1")), ask=never_ask).analyze_context("Write", DOCUMENT)
 
     assert result.started_at is not None
     assert result.duration_s is not None
@@ -216,7 +221,7 @@ def test_each_run_reports_when_it_started_and_how_long_it_worked():
 def test_the_stories_are_asked_with_the_product_goal():
     model = scripted(call("Generation", "1", stories=[DRAFT]))
 
-    LangChainProductOwner(model, ask=never_ask).generate_stories("Write the stories", DOCUMENT, "Teachers book rooms.")
+    product_owner(model, ask=never_ask).generate_stories("Write the stories", DOCUMENT, "Teachers book rooms.")
 
     message = model.sent[0][-1].content
     assert message == "Instruction from the student:\nWrite the stories\n\nProduct goal:\nTeachers book rooms."
@@ -228,7 +233,7 @@ def test_the_product_owner_proposes_the_product_goal_from_the_context():
         call("ProductGoalAnswer", "2", goal=" Teachers book rooms without the secretary. "),
     )
 
-    goal = LangChainProductOwner(model).propose_product_goal("Write the stories", DOCUMENT, None, "").output
+    goal = product_owner(model).propose_product_goal("Write the stories", DOCUMENT, None, "").output
 
     assert goal == "Teachers book rooms without the secretary."
     assert tool_results(model) == ["- Teachers book rooms."]
@@ -239,7 +244,7 @@ def test_the_product_owner_proposes_the_product_goal_from_the_context():
 def test_the_product_owner_sees_its_previous_product_goal_and_the_feedback():
     model = scripted(call("ProductGoalAnswer", "1", goal="Teachers book rooms."))
 
-    LangChainProductOwner(model).propose_product_goal("Write the stories", DOCUMENT, "Everything.", "Shorter")
+    product_owner(model).propose_product_goal("Write the stories", DOCUMENT, "Everything.", "Shorter")
 
     message = model.sent[0][-1].content
     assert "Your previous product goal:\nEverything." in message
@@ -253,7 +258,7 @@ def test_the_agent_sees_the_approved_stories():
         call("DraftAnswer", "2", **{**DRAFT, "i_want": "to cancel a booking"}),
     )
 
-    draft = LangChainProductOwner(model, ask=never_ask).add_story("Write the stories", DOCUMENT, "", approved, "Cancel a booking").output
+    draft = product_owner(model, ask=never_ask).add_story("Write the stories", DOCUMENT, "", approved, "Cancel a booking").output
 
     assert draft["i_want"] == "to cancel a booking"
     assert "[US-1]" in tool_results(model)[0]
@@ -266,7 +271,7 @@ def test_a_validation_error_goes_back_to_the_model():
     )
     story = new_story(1, DRAFT)
 
-    draft = LangChainProductOwner(model, ask=never_ask).refine_story("Write the stories", DOCUMENT, "", story, [], "Shorter").output
+    draft = product_owner(model, ask=never_ask).refine_story("Write the stories", DOCUMENT, "", story, [], "Shorter").output
 
     assert draft == DRAFT
     assert "must not be empty" in tool_results(model)[0]
@@ -276,14 +281,14 @@ def test_a_plain_text_answer_is_an_error():
     model = scripted(AIMessage(content="Here are your stories."))
 
     with pytest.raises(AgentDidNotAnswer):
-        LangChainProductOwner(model, ask=never_ask).generate_stories("Write the stories", DOCUMENT, "")
+        product_owner(model, ask=never_ask).generate_stories("Write the stories", DOCUMENT, "")
 
 
 def test_the_agent_stops_at_the_call_limit():
     model = scripted(call("list_sections", "1"), call("Generation", "2", stories=[DRAFT]))
 
     with pytest.raises(AgentDidNotAnswer):
-        LangChainProductOwner(model, max_model_calls=1, ask=never_ask).generate_stories("Write the stories", DOCUMENT, "")
+        product_owner(model, max_model_calls=1, ask=never_ask).generate_stories("Write the stories", DOCUMENT, "")
 
     assert len(model.sent) == 1
 
@@ -321,7 +326,7 @@ def test_a_retry_after_the_human_answered_goes_on_without_asking_again(failure, 
             call("ProductGoalAnswer", "5", goal="Teachers book rooms."),
         )
     )
-    owner = LangChainProductOwner(model, max_model_calls=max_model_calls, ask=ask_human)
+    owner = product_owner(model, max_model_calls=max_model_calls, ask=ask_human)
     stories = LangGraphStoryWorkflow(build_user_stories_graph(owner, 3, checkpointer=InMemorySaver()))
     stories.generate("run-1", Backlog("b1", "Write the stories", DOCUMENT))
 
@@ -350,10 +355,35 @@ def test_only_the_first_ask_human_of_a_turn_asks():
     )
     model = scripted(both, call("Analysis", "3"))
 
-    result = LangChainProductOwner(model, ask=ask).analyze_context("Write the stories", DOCUMENT)
+    result = product_owner(model, ask=ask).analyze_context("Write the stories", DOCUMENT)
 
     assert len(asked) == len(result.asked) == 1
     assert "Nothing was asked: put all your questions in a single ask_human call." in tool_results(model)
+
+
+def together(*calls):
+    """One model turn with several tool calls."""
+    return AIMessage(content="", tool_calls=[{"name": name, "args": args, "id": str(i)} for i, (name, args) in enumerate(calls)])
+
+
+def test_nothing_is_asked_in_the_turn_that_already_gave_the_answer():
+    model = scripted(together(("ask_human", {"questions": [QUESTION]}), ("Analysis", {})))
+
+    result = product_owner(model, ask=never_ask).analyze_context("Write the stories", DOCUMENT)
+
+    assert result.asked == []
+
+
+def test_a_question_asked_with_an_invalid_answer_is_asked_before_the_answer_is_fixed():
+    invalid = {**DRAFT, "source": "   "}
+    model = scripted(together(("ask_human", {"questions": [QUESTION]}), ("DraftAnswer", invalid)), call("DraftAnswer", "3", **DRAFT))
+
+    result = product_owner(model, ask=lambda questions: [TEACHERS]).add_story(
+        "Write the stories", DOCUMENT, "", [], "Cancel a booking"
+    )
+
+    assert result.output == DRAFT
+    assert [(pair["question"], pair["answer"]) for pair in result.asked] == [("Who books the rooms?", "Teachers")]
 
 
 def test_an_api_error_reaches_the_flow_as_it_is():
@@ -362,7 +392,7 @@ def test_an_api_error_reaches_the_flow_as_it_is():
         yield
 
     with pytest.raises(RuntimeError, match="401 invalid API key"):
-        LangChainProductOwner(ScriptedChatModel(messages=failing()), ask=never_ask).generate_stories("Write the stories", DOCUMENT, "")
+        product_owner(ScriptedChatModel(messages=failing()), ask=never_ask).generate_stories("Write the stories", DOCUMENT, "")
 
 
 def test_the_answer_comes_with_the_model_and_the_tokens_of_all_its_calls():
@@ -373,7 +403,7 @@ def test_the_answer_comes_with_the_model_and_the_tokens_of_all_its_calls():
         ),
     )
 
-    result = LangChainProductOwner(model, ask=never_ask).generate_stories("Write the stories", DOCUMENT, "")
+    result = product_owner(model, ask=never_ask).generate_stories("Write the stories", DOCUMENT, "")
 
     assert result.success
     assert result.model == "openai/gpt-test"
@@ -388,7 +418,7 @@ def test_the_answer_comes_with_the_model_and_the_tokens_of_all_its_calls():
 
 
 def test_without_reported_tokens_the_usage_is_none():
-    result = LangChainProductOwner(scripted(call("Analysis", "1")), ask=never_ask).analyze_context("Write", DOCUMENT)
+    result = product_owner(scripted(call("Analysis", "1")), ask=never_ask).analyze_context("Write", DOCUMENT)
 
     assert result.usage is None
 
@@ -418,7 +448,7 @@ BACKLOG = [{"key": "SCRUM-1", "summary": "Book a room", "description": "As a tea
 def test_the_product_owner_proposes_the_sprint_goal_from_the_backlog():
     model = scripted(call("SprintGoalAnswer", "1", goal="Teachers can book rooms."))
 
-    goal = LangChainProductOwner(model).propose_goal(BACKLOG, 20, "", None, "").output
+    goal = product_owner(model).propose_goal(BACKLOG, 20, "", None, "").output
 
     assert goal == "Teachers can book rooms."
     message = model.sent[0][-1].content
@@ -431,7 +461,7 @@ def test_the_product_owner_proposes_the_sprint_goal_from_the_backlog():
 def test_the_sprint_goal_is_asked_with_the_product_goal():
     model = scripted(call("SprintGoalAnswer", "1", goal="Teachers can book rooms."))
 
-    LangChainProductOwner(model).propose_goal(BACKLOG, 20, "Teachers book rooms on their own.", None, "")
+    product_owner(model).propose_goal(BACKLOG, 20, "Teachers book rooms on their own.", None, "")
 
     assert model.sent[0][-1].content.startswith("Product goal:\nTeachers book rooms on their own.\n\nCapacity")
 
@@ -439,7 +469,7 @@ def test_the_sprint_goal_is_asked_with_the_product_goal():
 def test_the_product_owner_sees_its_previous_goal_and_the_feedback():
     model = scripted(call("SprintGoalAnswer", "1", goal="Teachers can book."))
 
-    LangChainProductOwner(model).propose_goal(BACKLOG, 20, "", "Everything.", "The human replied:\nA shorter goal")
+    product_owner(model).propose_goal(BACKLOG, 20, "", "Everything.", "The human replied:\nA shorter goal")
 
     message = model.sent[0][-1].content
     assert "Your previous goal:\nEverything." in message
@@ -449,7 +479,7 @@ def test_the_product_owner_sees_its_previous_goal_and_the_feedback():
 def test_the_product_owner_chooses_the_stories_for_the_approved_goal():
     model = scripted(call("CandidatesAnswer", "1", candidates=["SCRUM-1"]))
 
-    owner = LangChainProductOwner(model)
+    owner = product_owner(model)
 
     candidates = owner.propose_candidates(BACKLOG, "Teachers can book rooms.", 20, ["SCRUM-2"], "Add one").output
 
@@ -475,7 +505,7 @@ def test_the_product_owner_publishes_the_stories_with_its_jira_tools():
     new = {**new_story(1, DRAFT), "status": "approved"}
     refined = {**new_story(2, DRAFT), "status": "approved", "tracker_key": "SCRUM-4"}
 
-    keys = LangChainProductOwner(model, jira=jira, project_key="SCRUM").publish_stories([new, refined]).output
+    keys = product_owner(model, jira=jira, project_key="SCRUM").publish_stories([new, refined]).output
 
     assert keys == {"US-1": "SCRUM-9", "US-2": "SCRUM-4"}
     assert calls[0][0] == "createJiraIssue"
@@ -487,7 +517,7 @@ def test_the_product_owner_publishes_the_stories_with_its_jira_tools():
 
 def test_without_jira_the_product_owner_cannot_publish():
     with pytest.raises(RuntimeError, match="no Jira project"):
-        LangChainProductOwner(scripted()).publish_stories([new_story(1, DRAFT)])
+        product_owner(scripted()).publish_stories([new_story(1, DRAFT)])
 
 
 def test_the_candidates_cannot_be_empty():
@@ -496,7 +526,7 @@ def test_the_candidates_cannot_be_empty():
         call("CandidatesAnswer", "2", candidates=["SCRUM-1"]),
     )
 
-    candidates = LangChainProductOwner(model).propose_candidates(BACKLOG, "Teachers can book.", 20, None, "").output
+    candidates = product_owner(model).propose_candidates(BACKLOG, "Teachers can book.", 20, None, "").output
 
     assert candidates == ["SCRUM-1"]
     assert "choose at least one story" in tool_results(model)[0]

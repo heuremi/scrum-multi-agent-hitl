@@ -90,7 +90,8 @@ class Developer(Protocol):
 class AskHuman(Protocol):
     """Shows an agent's questions to the human and returns one answer per question, in order.
 
-    It may pause the flow until the human answers.
+    It may pause the flow by raising instead of returning: the agent's call is then run again once the
+    human answered, so an agent that asks must resume from the steps it already did, not start over.
     """
 
     @abstractmethod

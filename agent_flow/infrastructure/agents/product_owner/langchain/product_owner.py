@@ -18,7 +18,7 @@ from langchain.agents.middleware import AgentMiddleware, ModelCallLimitMiddlewar
 from langchain.agents.middleware.model_call_limit import ModelCallLimitExceededError
 from langchain.agents.structured_output import ToolStrategy
 from langchain_core.language_models import BaseChatModel
-from langchain_core.messages import AIMessage
+from langchain_core.messages import AIMessage, ToolMessage
 
 from agent_flow.application.ports import AskHuman, ProductOwner
 from agent_flow.domain.agent_run import AgentResult, Usage
@@ -60,8 +60,7 @@ ASKING_TASKS = {
 }
 
 MAX_MODEL_CALLS = 20
-MAX_QUESTIONS = 10
-PUBLISH_MAX_MODEL_CALLS = 40 
+PUBLISH_MAX_MODEL_CALLS = 40
 
 
 class AgentDidNotAnswer(RuntimeError):
@@ -69,12 +68,20 @@ class AgentDidNotAnswer(RuntimeError):
 
 
 class MustAnswer(AgentMiddleware):
-    """Raises when the model answers with plain text instead of calling a tool or filling the schema."""
+    """Keeps the agent working until it fills its schema.
+
+    A model that answers with plain text raises. A schema that failed validation is marked as an error: LangChain
+    leaves it as a success, and when the same turn also called other tools it ends the run without an answer.
+    """
 
     def wrap_model_call(self, request, handler):
         response = handler(request)
-        called = any(isinstance(message, AIMessage) and message.tool_calls for message in response.result)
-        if response.structured_response is None and not called:
+        if response.structured_response is not None:
+            return response
+        for message in response.result:
+            if isinstance(message, ToolMessage):
+                message.status = "error"
+        if not any(isinstance(message, AIMessage) and message.tool_calls for message in response.result):
             raise AgentDidNotAnswer("The Product Owner agent answered with plain text instead of filling the schema.")
         return response
 
@@ -84,8 +91,9 @@ class LangChainProductOwner(ProductOwner):
         self,
         model: BaseChatModel,
         max_model_calls: int = MAX_MODEL_CALLS,
+        *,
+        max_questions: int,
         ask: AskHuman | None = None,
-        max_questions: int = MAX_QUESTIONS,
         jira: JiraMcpClient | None = None,
         project_key: str = "",
     ):
@@ -169,7 +177,9 @@ class LangChainProductOwner(ProductOwner):
             raise AgentDidNotAnswer(
                 f"The Product Owner agent did not finish the '{task}' task: it reached its limit of model calls."
             ) from error
-        answer = result["structured_response"]
+        answer = result.get("structured_response")
+        if answer is None:
+            raise AgentDidNotAnswer(f"The Product Owner agent ended the '{task}' task without filling its schema.")
         messages = result["messages"]
         model, usage = read_usage(messages)
         started_at, duration_s = read_time(messages)
