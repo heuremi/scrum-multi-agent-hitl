@@ -1,0 +1,460 @@
+/* The user stories screen. Its line is the planning's agenda (ui/agenda.css); what follows is its own. */
+
+.stories > .notice,
+.stories-start,
+.stories-again {
+  box-sizing: border-box;
+  max-width: 66rem;
+}
+
+.stories-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 0.75rem 2rem;
+  max-width: 66rem;
+}
+
+.stories-head__title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1.125rem;
+}
+
+.stories-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0;
+  margin: 0 0 0 auto;
+  font-size: 0.875rem;
+}
+
+.stories-meta > div {
+  display: flex;
+  gap: 0.3125rem;
+  min-width: 0;
+}
+
+.stories-meta > div + div::before {
+  content: '·';
+  margin: 0 0.625rem;
+  color: var(--muted);
+}
+
+.stories-meta dt {
+  flex: none;
+  color: var(--muted);
+}
+
+.stories-meta dd {
+  max-width: 32ch;
+  margin: 0;
+  overflow: hidden;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The form that starts a generation. */
+
+.stories-start {
+  display: flex;
+  flex-direction: column;
+  gap: 0.875rem;
+  padding: 1rem 1.25rem 1.125rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.stories-start__context {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+}
+
+.stories-start__file {
+  min-height: 2.125rem;
+  padding: 0.25rem 0.75rem;
+  font-size: 0.875rem;
+  cursor: pointer;
+}
+
+.stories-start__file:focus-within {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.stories-start__text {
+  width: 100%;
+  min-height: 12rem;
+  line-height: 1.55;
+  resize: vertical;
+}
+
+.stories-start .input[aria-invalid='true'] {
+  border-color: var(--text-stopped);
+}
+
+.stories-start__note {
+  font-size: 0.8125rem;
+  color: var(--muted);
+}
+
+.stories-start__missing {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--text-stopped);
+}
+
+.stories-start__foot {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.stories-again {
+  display: flex;
+  flex-direction: column;
+  gap: 0.875rem;
+  padding: 1rem 1.25rem 1.25rem;
+}
+
+.stories-again .stories-start {
+  padding: 0;
+  border: 0;
+}
+
+/* A story: as a, I want, so that; its criteria; what the client still has to answer. */
+
+.story-plane {
+  padding: 0.875rem 1.125rem 1rem;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+}
+
+.story-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+  max-width: 72ch;
+}
+
+.story-body__line {
+  font-size: 1.0625rem;
+  line-height: 1.5;
+  text-wrap: pretty;
+  overflow-wrap: anywhere;
+}
+
+.story-body__label {
+  margin-top: 0.5rem;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.story-body__list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  margin: 0;
+  padding-left: 1.375rem;
+}
+
+.story-body__list li {
+  text-wrap: pretty;
+  overflow-wrap: anywhere;
+}
+
+/* A decided station keeps one line: its state opens what was decided there (the context, the whole goal, a story). */
+
+.station-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  margin: -0.25rem -0.5rem;
+  padding: 0.25rem 0.5rem;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  transition: background-color 150ms var(--ease-out);
+}
+
+.station-toggle:hover {
+  background: var(--ground);
+}
+
+.station-toggle:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.station-toggle .icon {
+  color: var(--muted);
+}
+
+.stop__summary--line {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.asked {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  max-width: 72ch;
+  margin: 0;
+}
+
+.asked dt {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.asked dd {
+  margin: 0;
+  font-weight: 600;
+}
+
+/* What the PO asks with options: each option is a row whose mark fills like a station. */
+
+.ask {
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+}
+
+.ask > .foot {
+  border-radius: 0 0 calc(var(--radius-md) - 1px) calc(var(--radius-md) - 1px);
+}
+
+/* While the questions are longer than the screen, sending them stays in sight at its bottom edge. */
+.stop--yours .ask > .foot {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+}
+
+.ask__plane {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  padding: 1rem 1.125rem 1.125rem;
+}
+
+.ask__question {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.ask__question + .ask__question {
+  padding-top: 1.25rem;
+  border-top: 1px solid var(--border-soft);
+}
+
+.ask__question:disabled {
+  opacity: 0.6;
+}
+
+.ask__legend {
+  float: left;
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+  width: 100%;
+  margin-bottom: 0.625rem;
+  padding: 0;
+}
+
+.ask__legend + * {
+  clear: both;
+}
+
+/* The question's topic leads its own line, like a station's topic leads its title. */
+.ask__topic {
+  margin-right: 0.375rem;
+  font: 700 0.8125rem/1.2 var(--font-cond);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.ask__text {
+  max-width: 72ch;
+  font-size: 1.0625rem;
+  font-weight: 600;
+  line-height: 1.4;
+  text-wrap: pretty;
+}
+
+.ask__how {
+  font-size: 0.8125rem;
+  color: var(--muted);
+}
+
+.ask__options {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+}
+
+.choice {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1.25rem minmax(0, 1fr);
+  align-items: start;
+  gap: 0.75rem;
+  padding: 0.5rem 0.625rem;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  transition: background-color 150ms var(--ease-out);
+}
+
+.choice:hover {
+  background: var(--ground);
+}
+
+.choice:has(.choice__input:checked) {
+  background: var(--tint-info);
+}
+
+.choice:has(.choice__input:focus-visible) {
+  box-shadow: 0 0 0 2px var(--focus);
+}
+
+.choice__input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.choice__mark {
+  position: relative;
+  box-sizing: border-box;
+  width: 1.25rem;
+  height: 1.25rem;
+  margin-top: 0.125rem;
+  border: 2px solid var(--border-strong);
+  border-radius: 50%;
+  background: var(--surface);
+  transition:
+    border-color 150ms var(--ease-out),
+    border-width 150ms var(--ease-out),
+    background-color 150ms var(--ease-out);
+}
+
+.choice:hover .choice__mark {
+  border-color: var(--muted);
+}
+
+.choice--radio:has(.choice__input:checked) .choice__mark {
+  border: 6px solid var(--navy);
+}
+
+.choice--checkbox .choice__mark {
+  border-radius: 5px;
+}
+
+.choice--checkbox:has(.choice__input:checked) .choice__mark {
+  border-color: var(--navy);
+  background: var(--navy);
+}
+
+.choice--checkbox:has(.choice__input:checked) .choice__mark::after {
+  content: '';
+  position: absolute;
+  top: 1px;
+  left: 4.5px;
+  box-sizing: border-box;
+  width: 6px;
+  height: 11px;
+  border: solid var(--surface);
+  border-width: 0 2.5px 2.5px 0;
+  transform: rotate(45deg);
+}
+
+.choice__text {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+  min-width: 0;
+}
+
+.choice__label {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.choice__description {
+  font-size: 0.875rem;
+  color: var(--muted);
+  text-wrap: pretty;
+}
+
+.ask__other {
+  box-sizing: border-box;
+  width: calc(100% - 2.625rem);
+  min-height: 2.75rem;
+  margin: 0.125rem 0 0.375rem 2.625rem;
+  line-height: 1.5;
+  resize: vertical;
+}
+
+.ask__problem {
+  margin-top: 0.375rem;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--text-stopped);
+}
+
+.asked-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+@media (max-width: 45rem) {
+  .stories-meta {
+    gap: 0.25rem 1rem;
+    margin-left: 0;
+  }
+
+  .stories-meta > div + div::before {
+    content: none;
+  }
+
+  .stop--yours .ask > .foot {
+    position: static;
+  }
+
+  .stories-start {
+    padding: 0.875rem;
+  }
+
+  .ask__plane {
+    padding: 0.875rem;
+  }
+
+  .ask__other {
+    width: 100%;
+    margin-left: 0;
+  }
+}

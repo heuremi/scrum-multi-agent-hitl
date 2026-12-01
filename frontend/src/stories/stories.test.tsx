@@ -1,0 +1,180 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import type { Backlog, Question, Story, StoryRun } from './model/backlog'
+import { QUESTIONS } from './model/questions.fixture'
+import StoriesPage from './StoriesPage'
+
+type Reply = { status?: number; body: unknown }
+
+let replies: Record<string, Reply | Reply[]>
+let requests: { route: string; body: unknown }[]
+
+beforeEach(() => {
+  replies = {}
+  requests = []
+  localStorage.clear()
+  vi.stubGlobal('fetch', async (request: Request) => {
+    const route = `${request.method} ${new URL(request.url).pathname}`
+    const text = await request.text()
+    requests.push({ route, body: text ? JSON.parse(text) : undefined })
+    const reply = nextReply(route)
+    return new Response(JSON.stringify(reply.body), {
+      status: reply.status ?? 200,
+      headers: { 'Content-Type': 'application/json' },
+    })
+  })
+})
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+})
+
+function nextReply(route: string): Reply {
+  const reply = replies[route]
+  if (!reply) {
+    return { status: 500, body: { detail: `No reply for ${route}` } }
+  }
+  if (Array.isArray(reply)) {
+    return reply.length > 1 ? reply.shift()! : reply[0]
+  }
+  return reply
+}
+
+function run(changes: Partial<StoryRun> = {}): StoryRun {
+  return { id: 'run-1', flow: 'generate', status: 'waiting', question: null, questions: [], summary: null, mine: true, ...changes }
+}
+
+function backlog(changes: Partial<Backlog> = {}): Backlog {
+  return {
+    instruction: 'Historias para que los profesores reserven salas',
+    context: '# Reserva de Salas: documento de visión\n\nLos profesores reservan salas.',
+    product_goal: '',
+    stories: [],
+    run: run(),
+    ...changes,
+  }
+}
+
+function renderPage() {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+  render(
+    <QueryClientProvider client={client}>
+      <StoriesPage />
+    </QueryClientProvider>,
+  )
+}
+
+function sent(route: string) {
+  return requests.filter((request) => request.route === route).map((request) => request.body)
+}
+
+const asked: Question[] = [
+  {
+    header: 'Anticipación',
+    question: '¿Con cuánta anticipación se debe hacer una reserva?',
+    options: [
+      { label: '24 horas', description: 'Un día hábil antes.' },
+      { label: '48 horas', description: 'Dos días antes.' },
+    ],
+    multi_select: false,
+  },
+  {
+    header: 'Salas esp.',
+    question: '¿Qué salas necesitan aprobación?',
+    options: [
+      { label: 'Laboratorios', description: 'Los laboratorios de computación.' },
+      { label: 'Auditorio', description: 'El auditorio de la facultad.' },
+    ],
+    multi_select: true,
+  },
+]
+
+test('without a backlog, the form starts the generation with the instruction and the context', async () => {
+  replies['GET /api/backlog'] = [{ status: 404, body: { detail: 'No backlog' } }, { body: backlog({ run: run({ status: 'running' }) }) }]
+  replies['POST /api/backlog'] = { body: run({ status: 'running' }) }
+
+  renderPage()
+  fireEvent.click(await screen.findByRole('button', { name: 'Generar el backlog' }))
+  expect(screen.getByText('Escribe la instrucción: qué historias le pides al PO.')).toBeTruthy()
+
+  fireEvent.change(screen.getByLabelText('Instrucción'), { target: { value: 'Historias para reservar salas' } })
+  fireEvent.change(screen.getByLabelText(/Contexto/), { target: { value: '# Visión\n\nReservar salas.' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Generar el backlog' }))
+
+  await screen.findByText(/El PO está leyendo el contexto/)
+  expect(sent('POST /api/backlog')).toEqual([{ instruction: 'Historias para reservar salas', context: '# Visión\n\nReservar salas.' }])
+})
+
+test('the questions with options are answered with one answer per question, in order', async () => {
+  replies['GET /api/backlog'] = { body: backlog({ run: run({ question: QUESTIONS.asks, questions: asked }) }) }
+  replies['POST /api/backlog/run/answer'] = { body: run({ status: 'running' }) }
+
+  renderPage()
+  fireEvent.click(await screen.findByRole('radio', { name: /^24 horas/ }))
+  fireEvent.click(screen.getByRole('button', { name: 'Enviar respuestas' }))
+  expect(screen.getByText('Elige una opción, escribe otra respuesta o marca «No sé».')).toBeTruthy()
+  expect(sent('POST /api/backlog/run/answer')).toEqual([])
+
+  fireEvent.click(screen.getByRole('checkbox', { name: /^Auditorio/ }))
+  fireEvent.click(screen.getByRole('checkbox', { name: /^Laboratorios/ }))
+  fireEvent.click(screen.getByRole('button', { name: 'Enviar respuestas' }))
+
+  await waitFor(() => expect(sent('POST /api/backlog/run/answer')).toHaveLength(1))
+  expect(sent('POST /api/backlog/run/answer')[0]).toEqual({
+    answers: [
+      { selected: ['24 horas'], other: '', unknown: false },
+      { selected: ['Laboratorios', 'Auditorio'], other: '', unknown: false },
+    ],
+  })
+})
+
+test('a story in review shows its parts and is rejected with the word the backend reads', async () => {
+  replies['GET /api/backlog'] = { body: backlog({ run: run({ question: QUESTIONS.review }) }) }
+  replies['POST /api/backlog/run/answer'] = { body: run({ status: 'running' }) }
+
+  renderPage()
+  // The story's pending question, once in the story and once in the agent's original text behind its toggle.
+  expect(await screen.findAllByText('¿Hasta cuántas horas antes del inicio se puede cancelar una reserva?')).toHaveLength(2)
+  expect(screen.getByText('3 de 6 · Espera tu respuesta')).toBeTruthy()
+  expect(screen.getByText('US-4 a US-6')).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Rechazar' }))
+
+  await waitFor(() => expect(sent('POST /api/backlog/run/answer')).toEqual([{ answer: 'rechazar' }]))
+})
+
+test('a generated backlog lists each story with its decision and its key in Jira', async () => {
+  const story = (id: string, status: string, key: string): Story => ({
+    id,
+    as_a: 'profesor',
+    i_want: 'reservar una sala disponible',
+    so_that: 'tener dónde hacer clases',
+    acceptance_criteria: ['Dado que la sala está libre, cuando la reservo, entonces queda reservada.'],
+    source: 'El profesor reserva una sala disponible.',
+    open_questions: [],
+    status,
+    tracker_key: key,
+  })
+  replies['GET /api/backlog'] = {
+    body: backlog({
+      product_goal: 'Que los profesores reserven salas sin dobles reservas.',
+      stories: [story('US-1', 'approved', 'SCRUM-41'), story('US-2', 'rejected', '')],
+      run: run({ status: 'finished', summary: 'US-1: saved as SCRUM-41' }),
+    }),
+  }
+
+  renderPage()
+  expect(await screen.findByText('SCRUM-41')).toBeTruthy()
+  expect(screen.getByText('Que los profesores reserven salas sin dobles reservas.')).toBeTruthy()
+  expect(screen.getByText('Rechazada')).toBeTruthy()
+  expect(screen.queryByRole('button', { name: 'Aprobar' })).toBeNull()
+
+  // Each decided story keeps one line; its state opens it.
+  const criterion = () => screen.getAllByText('Dado que la sala está libre, cuando la reservo, entonces queda reservada.')[0]
+  const approved = screen.getByRole('button', { name: /^Aprobada · SCRUM-41/ })
+  expect(approved.getAttribute('aria-expanded')).toBe('false')
+  expect(criterion().closest('[hidden]')).not.toBeNull()
+  fireEvent.click(approved)
+  expect(approved.getAttribute('aria-expanded')).toBe('true')
+  expect(criterion().closest('[hidden]')).toBeNull()
+})
