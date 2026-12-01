@@ -80,6 +80,7 @@ function development(changes: Partial<Development> = {}): Development {
     id: '7c1e9a42-5b1d-4f7e-9a51-2f0c8d3e6b10',
     task_key: 'SCRUM-25',
     status: 'waiting',
+    stage: null,
     question: 'Proposed plan:\n1. Add sumar(a, b).\n\nReply "yes" to approve, or describe the changes you want.',
     outcome: null,
     summary: null,
