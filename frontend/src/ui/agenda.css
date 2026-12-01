@@ -222,6 +222,7 @@
 .decision .reply__input:placeholder-shown:not(:focus) {
   height: 2.875rem;
   min-height: 0;
+  overflow: hidden;
   resize: none;
 }
 
@@ -345,12 +346,18 @@
     padding: 0.75rem 0.875rem 0.875rem;
   }
 
+  /* The topic stays on its title's row (never above it) and a long title wraps beside it; the state goes below. */
+  .stop__head {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
   .stop__topic {
     width: auto;
   }
 
   .stop__aside {
-    flex-basis: 100%;
+    grid-column: 1 / -1;
     margin-left: 0;
   }
 
