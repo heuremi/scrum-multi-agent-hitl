@@ -11,7 +11,7 @@ from agent_flow.infrastructure.orchestration.langgraph.workflows.user_stories im
     initial_generate_state,
     initial_refine_state,
 )
-from tests.fakes import DEFAULT_PRODUCT_GOAL, FakeProductOwner
+from tests.fakes import ANSWERED_AT, DEFAULT_PRODUCT_GOAL, QUESTION, TEACHERS, FakeProductOwner
 from tests.helpers import run_with_replies
 
 DRAFT = {
@@ -48,13 +48,19 @@ def test_generate_ends_with_every_story_reviewed():
 
 
 def test_generate_asks_its_questions_before_writing():
-    product_owner = FakeProductOwner(questions=["Who are the users?"], stories=[DRAFT])
+    product_owner = FakeProductOwner(questions=[QUESTION], stories=[DRAFT])
 
-    result, questions = generate(product_owner, ["1. Students", "aprobar", "aprobar"])
+    result, questions = generate(product_owner, [[TEACHERS], "aprobar", "aprobar"])
 
-    assert "1. Who are the users?" in questions[0]
+    assert questions[0] == {"questions": [QUESTION]}
     assert questions[1].startswith("The Product Owner proposes this product goal:")
-    assert "Students" in result["context"]
+    assert result["context"].endswith("## Questions answered by the human\nQ: Who books the rooms?\nA: Teachers")
+
+
+def test_a_context_that_needs_no_questions_stays_the_same():
+    result, _ = generate(FakeProductOwner(stories=[]), ["aprobar"])
+
+    assert result["context"] == "A course platform"
 
 
 def test_generate_without_stories_ends_after_the_product_goal():
@@ -190,10 +196,10 @@ def steps(records):
 def test_each_record_is_kept_once():
     """The generate flow nests two subgraphs: none of them gives back the records of the graph above."""
     refined = {**DRAFT, "i_want": "to log in with Google"}
-    product_owner = FakeProductOwner(questions=["Who are the users?"], stories=[DRAFT], refined=[refined])
+    product_owner = FakeProductOwner(questions=[QUESTION], stories=[DRAFT], refined=[refined])
     graph = build_user_stories_graph(product_owner, 3, checkpointer=InMemorySaver())
 
-    replies = ["1. Students", "Shorter", "aprobar", "use Google", "aprobar"]
+    replies = [[TEACHERS], "Shorter", "aprobar", "use Google", "aprobar"]
     result, _ = run_with_replies(graph, initial_generate_state(backlog()), replies)
 
     assert steps(result["records"]) == [
@@ -259,13 +265,16 @@ def test_each_story_review_keeps_the_status_it_gave_and_the_feedback():
 
 def test_each_answer_to_the_product_owner_is_recorded():
     with_questions = {**DRAFT, "open_questions": ["Which login?", "What is the budget?"]}
-    product_owner = FakeProductOwner(questions=["Who are the users?"], stories=[with_questions], refined=[DRAFT])
+    product_owner = FakeProductOwner(questions=[QUESTION, QUESTION], stories=[with_questions], refined=[DRAFT])
+    unknown = {"selected": [], "other": "", "unknown": True}
 
-    result, _ = generate(product_owner, ["1. Students", "aprobar", "With Google", "no sé", "aprobar"])
+    result, _ = generate(product_owner, [[TEACHERS, unknown], "aprobar", "With Google", "no sé", "aprobar"])
 
     answers = [r for r in result["records"] if r["kind"] == "human_answer"]
+    assert answers[0]["at"] == ANSWERED_AT
     assert [(r["story"], r["questions"], r["answer"], r["unknown"]) for r in answers] == [
-        (None, ["Who are the users?"], "1. Students", False),
+        (None, ["Who books the rooms?"], "Teachers", False),
+        (None, ["Who books the rooms?"], "No sé", True),
         ("US-1", ["Which login?"], "With Google", False),
         ("US-1", ["What is the budget?"], "no sé", True),
     ]

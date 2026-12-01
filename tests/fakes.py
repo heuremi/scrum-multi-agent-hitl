@@ -14,6 +14,8 @@ from agent_flow.application.ports import (
     Workdir,
 )
 from agent_flow.domain.agent_run import AgentResult
+from agent_flow.domain.question import answered
+from agent_flow.infrastructure.orchestration.langgraph.interrupts import ask_human
 
 
 def published(plan, sprint_id="42"):
@@ -101,6 +103,7 @@ class FakeChatModel(ChatModel):
 
 
 DEFAULT_PRODUCT_GOAL = "Students follow their courses in one place."
+ANSWERED_AT = "2026-11-30T12:00:00+00:00"
 
 
 class FakeProductOwner(ProductOwner):
@@ -138,8 +141,12 @@ class FakeProductOwner(ProductOwner):
         return AgentResult(success=True, output=output, model="fake-model")
 
     def analyze_context(self, instruction, context):
+        """Asks its questions with the flow's real pause, as the agent's ask_human tool does."""
         self.calls.append(("analyze_context",))
-        return self._result(self.questions)
+        if not self.questions:
+            return self._result(None)
+        asked = answered(self.questions, ask_human(self.questions), ANSWERED_AT)
+        return AgentResult(success=True, output=None, model="fake-model", asked=asked)
 
     def propose_product_goal(self, instruction, context, previous, feedback):
         self.calls.append(("propose_product_goal", previous, feedback))
@@ -349,6 +356,7 @@ QUESTION = {
     ],
     "multi_select": False,
 }
+TEACHERS = {"selected": ["Teachers"], "other": "", "unknown": False}
 
 
 def waiting(question="Question?", questions=()):

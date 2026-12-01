@@ -1,10 +1,17 @@
 """The questions an agent asks the human while it works, and the human's answers.
 
 Each question offers a few options. The human chooses one (or several, if the question
-allows it), writes another answer, or says they do not know.
+allows it), writes another answer, or says they do not know. An agent asks at most
+MAX_QUESTIONS_PER_CALL questions at once, each with MIN_OPTIONS to MAX_OPTIONS options
+(or none) and a header of at most MAX_HEADER characters.
 """
 
 from typing import TypedDict
+
+MAX_QUESTIONS_PER_CALL = 4
+MIN_OPTIONS = 2
+MAX_OPTIONS = 4
+MAX_HEADER = 12
 
 
 class Option(TypedDict):
@@ -31,6 +38,16 @@ class Answer(TypedDict):
 
 Reply = str | list[Answer]
 """A text for a question asked as text, or one answer per question, in order."""
+
+UNKNOWN = "No sé"
+
+
+class AskedQuestion(TypedDict):
+    """A question the agent asked and the human's answer as text (never its options); at is when the human answered."""
+
+    question: str
+    answer: str
+    at: str
 
 
 class InvalidReply(Exception):
@@ -64,3 +81,19 @@ def answer_problem(question: Question, answer: Answer) -> str | None:
     if not question["multi_select"] and len(selected) + bool(other) > 1:
         return "choose one option or write another answer, not both"
     return None
+
+
+def answered(questions: list[Question], answers: list[Answer], at: str) -> list[AskedQuestion]:
+    return [{"question": q["question"], "answer": answer_text(a), "at": at} for q, a in zip(questions, answers)]
+
+
+def answer_text(answer: Answer) -> str:
+    """The chosen labels and the written answer, or UNKNOWN when the human does not know."""
+    if answer["unknown"]:
+        return UNKNOWN
+    other = answer["other"].strip()
+    return ", ".join([*answer["selected"], *([other] if other else [])])
+
+
+def format_asked(asked: list[AskedQuestion]) -> str:
+    return "\n\n".join(f"Q: {item['question']}\nA: {item['answer']}" for item in asked)

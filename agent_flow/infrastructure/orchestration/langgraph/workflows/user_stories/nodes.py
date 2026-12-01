@@ -29,21 +29,20 @@ PRODUCT_OWNER = "product_owner"
 
 
 def make_analyze_context(product_owner: ProductOwner):
+    """The Product Owner asks the human what the context is missing; the answers join the context."""
+
     def analyze_context(state: GenerateState):
         result, run = run_agent(
             PRODUCT_OWNER,
             "analyze_context",
             lambda: product_owner.analyze_context(state["instruction"], state["context"]),
         )
-        return {"questions": result.output, "records": [run]}
+        if not result.asked:
+            return {"records": [run]}
+        answers = [answer_record(None, [asked["question"]], asked["answer"], asked["at"]) for asked in result.asked]
+        return {"context": state["context"] + prompts.answers_section(result.asked), "records": [run, *answers]}
 
     return analyze_context
-
-
-def ask_human(state: GenerateState):
-    answers = interrupt(prompts.questions_message(state["questions"]))
-    record = answer_record(None, state["questions"], answers, now())
-    return {"context": state["context"] + prompts.answers_section(state["questions"], answers), "records": [record]}
 
 
 def make_propose_product_goal(product_owner: ProductOwner):

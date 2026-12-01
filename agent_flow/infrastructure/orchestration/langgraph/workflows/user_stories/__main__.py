@@ -13,6 +13,7 @@ from agent_flow.config import (
     JIRA_PROJECT_KEY,
     JIRA_SITE,
     OPENROUTER_API_KEY,
+    PO_MAX_QUESTIONS,
     PO_MAX_REFINEMENTS,
     PO_MODEL,
     POSTGRES_URI,
@@ -24,6 +25,7 @@ from agent_flow.domain.story_run import NotRunOwner, RunStatus, StoriesAlreadySa
 from agent_flow.infrastructure.agents.product_owner.langchain.product_owner import LangChainProductOwner
 from agent_flow.infrastructure.chat_model.openrouter import build_openrouter_model
 from agent_flow.infrastructure.orchestration.langgraph.checkpointer import open_checkpointer
+from agent_flow.infrastructure.orchestration.langgraph.interrupts import ask_human
 from agent_flow.infrastructure.orchestration.langgraph.user_stories_workflow import LangGraphStoryWorkflow
 from agent_flow.infrastructure.orchestration.langgraph.workflows.user_stories import build_user_stories_graph
 from agent_flow.infrastructure.platform.machine_id import machine_id
@@ -81,7 +83,9 @@ def check_jira():
 def build_user_stories(backlogs, checkpointer) -> UserStories:
     model = build_openrouter_model(PO_MODEL, api_key=OPENROUTER_API_KEY)
     jira = JiraMcpClient(JIRA_SITE, JIRA_EMAIL, JIRA_API_TOKEN)
-    product_owner = LangChainProductOwner(model, jira=jira, project_key=JIRA_PROJECT_KEY)
+    product_owner = LangChainProductOwner(
+        model, ask=ask_human, max_questions=PO_MAX_QUESTIONS, jira=jira, project_key=JIRA_PROJECT_KEY
+    )
     graph = build_user_stories_graph(product_owner, PO_MAX_REFINEMENTS, checkpointer=checkpointer)
     stories = UserStories(backlogs, LangGraphStoryWorkflow(graph), machine_id(), run_now)
     stories.recover()

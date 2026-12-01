@@ -1,8 +1,10 @@
 import pytest
 from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
-from langchain_core.messages import AIMessage, ToolMessage
+from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
+from langgraph.checkpoint.memory import InMemorySaver
 from pydantic import Field
 
+from agent_flow.domain.backlog import Backlog
 from agent_flow.domain.story import new_story
 from agent_flow.infrastructure.agents.product_owner.langchain.product_owner import (
     TASKS,
@@ -10,8 +12,13 @@ from agent_flow.infrastructure.agents.product_owner.langchain.product_owner impo
     LangChainProductOwner,
     add_tokens,
 )
+from agent_flow.infrastructure.agents.product_owner.langchain.timing import read_time
 from agent_flow.infrastructure.agents.product_owner.langchain.tools import list_approved_stories, list_sections, read_section
+from agent_flow.infrastructure.orchestration.langgraph.interrupts import ask_human
+from agent_flow.infrastructure.orchestration.langgraph.user_stories_workflow import LangGraphStoryWorkflow
+from agent_flow.infrastructure.orchestration.langgraph.workflows.user_stories import build_user_stories_graph
 from agent_flow.infrastructure.story_tracker.jira_mcp import JiraMcpClient
+from tests.fakes import QUESTION, TEACHERS
 
 DOCUMENT = """# Room booking
 
@@ -87,13 +94,104 @@ def test_the_agent_reads_the_context_with_its_tools():
     assert tool_results(model)[:2] == ["Users\nScope", "- Teachers book rooms."]
 
 
+def never_ask(questions):
+    pytest.fail(f"the human was asked {questions}")
+
+
 def test_the_context_is_not_in_the_message():
-    model = scripted(call("Analysis", "1", questions=["Who approves special rooms?"]))
+    model = scripted(call("Analysis", "1"))
 
-    questions = LangChainProductOwner(model).analyze_context("Write the stories", DOCUMENT).output
+    result = LangChainProductOwner(model, ask=never_ask).analyze_context("Write the stories", DOCUMENT)
 
-    assert questions == ["Who approves special rooms?"]
+    assert result.asked == []
     assert "Teachers book rooms" not in str(model.sent[0])
+
+
+def test_the_analysis_asks_with_options_and_keeps_only_each_question_and_its_answer():
+    asked = []
+
+    def ask(questions):
+        asked.append(questions)
+        return [TEACHERS]
+
+    model = scripted(call("ask_human", "1", questions=[QUESTION]), call("Analysis", "2"))
+
+    result = LangChainProductOwner(model, ask=ask).analyze_context("Write the stories", DOCUMENT)
+
+    assert asked == [[QUESTION]]
+    assert [(pair["question"], pair["answer"]) for pair in result.asked] == [("Who books the rooms?", "Teachers")]
+    assert tool_results(model) == ["Q: Who books the rooms?\nA: Teachers"]
+
+
+def test_past_its_limit_the_product_owner_asks_nothing_more():
+    asked = []
+
+    def ask(questions):
+        asked.append(questions)
+        return [TEACHERS]
+
+    model = scripted(
+        call("ask_human", "1", questions=[QUESTION]),
+        call("ask_human", "2", questions=[QUESTION]),
+        call("Analysis", "3"),
+    )
+
+    result = LangChainProductOwner(model, ask=ask, max_questions=1).analyze_context("Write the stories", DOCUMENT)
+
+    assert len(asked) == len(result.asked) == 1
+    assert tool_results(model)[-1].startswith("Nothing was asked: only 0 of your 1 questions are left.")
+
+
+def test_a_question_that_breaks_the_rules_goes_back_to_the_model():
+    one_option = {**QUESTION, "options": QUESTION["options"][:1]}
+    model = scripted(call("ask_human", "1", questions=[one_option]), call("Analysis", "2"))
+
+    result = LangChainProductOwner(model, ask=never_ask).analyze_context("Write the stories", DOCUMENT)
+
+    assert result.asked == []
+    assert "give 2 to 4 options, or none" in tool_results(model)[0]
+
+
+def test_without_a_way_to_ask_the_product_owner_cannot_analyze():
+    with pytest.raises(RuntimeError):
+        LangChainProductOwner(scripted()).analyze_context("Write the stories", DOCUMENT)
+
+
+def test_the_analysis_pauses_the_flow_and_resumes_from_the_question():
+    model = scripted(
+        call("ask_human", "1", questions=[QUESTION]),
+        call("Analysis", "2"),
+        call("ProductGoalAnswer", "3", goal="Teachers book rooms."),
+    )
+    stories = LangGraphStoryWorkflow(
+        build_user_stories_graph(LangChainProductOwner(model, ask=ask_human), 3, checkpointer=InMemorySaver())
+    )
+
+    step = stories.generate("run-1", Backlog("b1", "Write the stories", DOCUMENT))
+    assert step.questions == [QUESTION]
+
+    step = stories.answer("run-1", [TEACHERS])
+    assert step.question.startswith("The Product Owner proposes this product goal:")
+    assert len(model.sent) == 3
+    assert [m.content for m in model.sent[1] if isinstance(m, ToolMessage)] == ["Q: Who books the rooms?\nA: Teachers"]
+
+
+def test_the_time_of_a_run_adds_up_its_model_and_tool_calls_only():
+    messages = [
+        HumanMessage("Write the stories"),
+        AIMessage("", response_metadata={"started_at": "2026-11-30T12:00:00+00:00", "duration_s": 1.5}),
+        ToolMessage("Teachers", tool_call_id="1", response_metadata={"started_at": "2026-11-30T13:00:00+00:00", "duration_s": 0.25}),
+    ]
+
+    assert read_time(messages) == ("2026-11-30T12:00:00+00:00", 1.75)
+    assert read_time(messages[:1]) == (None, None)
+
+
+def test_each_run_reports_when_it_started_and_how_long_it_worked():
+    result = LangChainProductOwner(scripted(call("Analysis", "1")), ask=never_ask).analyze_context("Write", DOCUMENT)
+
+    assert result.started_at is not None
+    assert result.duration_s is not None
 
 
 def test_the_stories_are_asked_with_the_product_goal():
@@ -203,7 +301,7 @@ def test_the_answer_comes_with_the_model_and_the_tokens_of_all_its_calls():
 
 
 def test_without_reported_tokens_the_usage_is_none():
-    result = LangChainProductOwner(scripted(call("Analysis", "1", questions=[]))).analyze_context("Write", DOCUMENT)
+    result = LangChainProductOwner(scripted(call("Analysis", "1")), ask=never_ask).analyze_context("Write", DOCUMENT)
 
     assert result.usage is None
 

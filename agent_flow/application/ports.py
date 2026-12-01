@@ -8,7 +8,7 @@ from agent_flow.domain.agent_run import AgentResult
 from agent_flow.domain.backlog import Backlog
 from agent_flow.domain.development import Development, DevelopmentEvent, Stage
 from agent_flow.domain.planning import Planning
-from agent_flow.domain.question import Question, Reply
+from agent_flow.domain.question import Answer, Question, Reply
 from agent_flow.domain.records import Record
 from agent_flow.domain.sprint import Sprint
 from agent_flow.domain.sprint_plan import BacklogItem, SprintPlan
@@ -87,6 +87,16 @@ class Developer(Protocol):
         ...
 
 
+class AskHuman(Protocol):
+    """Shows an agent's questions to the human and returns one answer per question, in order.
+
+    It may pause the flow until the human answers.
+    """
+
+    @abstractmethod
+    def __call__(self, questions: list[Question]) -> list[Answer]: ...
+
+
 class ProductOwner(Protocol):
     """Each method returns its answer in AgentResult.output, with the model and the tokens it used.
 
@@ -94,8 +104,11 @@ class ProductOwner(Protocol):
     """
 
     @abstractmethod
-    def analyze_context(self, instruction: str, context: str) -> AgentResult[list[str]]:
-        """Questions for the human before writing the stories (empty when the context is enough)."""
+    def analyze_context(self, instruction: str, context: str) -> AgentResult[None]:
+        """Ask the human what the context is missing to write the stories; the answers are in AgentResult.asked.
+
+        It asks nothing when the context is enough.
+        """
         ...
 
     @abstractmethod

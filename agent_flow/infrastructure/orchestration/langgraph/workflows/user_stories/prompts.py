@@ -1,6 +1,8 @@
 from agent_flow.domain.product_goal import MAX_PRODUCT_GOAL_REFINEMENTS
-from agent_flow.domain.story import format_story, numbered
+from agent_flow.domain.question import AskedQuestion, format_asked
+from agent_flow.domain.story import format_story
 
+PRODUCT_OWNER_ASKS = "The Product Owner needs your answers to go on."
 REVIEW_OPTIONS = 'Reply "aprobar" to approve it, "rechazar" to reject it, or write your feedback to refine it.'
 PRODUCT_GOAL_OPTIONS = 'Reply "aprobar" to approve it, or write your feedback so the Product Owner proposes it again.'
 LAST_PRODUCT_GOAL_OPTIONS = (
@@ -13,16 +15,8 @@ def product_goal_message(goal, refinements):
     return "The Product Owner proposes this product goal:\n" + goal + "\n\n" + options
 
 
-def questions_message(questions):
-    return (
-        "Before writing the user stories I need to clarify:\n"
-        + numbered(questions)
-        + "\n\nAnswer each question by its number. If you do not know an answer, say so."
-    )
-
-
-def answers_section(questions, answers):
-    return "\n\n## Questions answered by the human\n" + numbered(questions) + "\n\nAnswers:\n" + answers
+def answers_section(asked: list[AskedQuestion]) -> str:
+    return "\n\n## Questions answered by the human\n" + format_asked(asked)
 
 
 def review_message(story, number, total):

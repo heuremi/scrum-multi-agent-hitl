@@ -16,6 +16,7 @@ Sources of the quality rubric in system_prompts/story_rules.md:
 from pathlib import Path
 
 from agent_flow.domain.definition_of_done import load_definition_of_done
+from agent_flow.domain.question import MAX_OPTIONS, MAX_QUESTIONS_PER_CALL, MIN_OPTIONS
 from agent_flow.domain.sprint_plan import BacklogItem, format_backlog_item
 from agent_flow.domain.story import UserStory, format_story, numbered
 
@@ -46,7 +47,19 @@ def with_tools(prompt: str, *guides: str) -> str:
     return prompt.rstrip("\n") + "\n\nHow to use your tools:\n" + "".join(guides)
 
 
-ANALYZE_SYSTEM = with_tools(load_prompt("analyze").replace("{{NOT_TO_ASK}}", NOT_TO_ASK), READ_CONTEXT)
+def analyze_system(max_questions: int) -> str:
+    """The analyze task, with the limits of ask_human; max_questions is how many it may ask in all."""
+    prompt = (
+        load_prompt("analyze")
+        .replace("{{NOT_TO_ASK}}", NOT_TO_ASK)
+        .replace("{{MAX_QUESTIONS}}", str(max_questions))
+        .replace("{{MAX_QUESTIONS_PER_CALL}}", str(MAX_QUESTIONS_PER_CALL))
+        .replace("{{MIN_OPTIONS}}", str(MIN_OPTIONS))
+        .replace("{{MAX_OPTIONS}}", str(MAX_OPTIONS))
+    )
+    return with_tools(prompt, READ_CONTEXT)
+
+
 PROPOSE_PRODUCT_GOAL_SYSTEM = with_tools(load_prompt("propose_product_goal"), READ_CONTEXT)
 GENERATE_SYSTEM = with_tools(load_prompt("generate").replace("{{STORY_RULES}}", STORY_RULES), READ_CONTEXT)
 REFINE_SYSTEM = with_tools(load_prompt("refine").replace("{{STORY_RULES}}", STORY_RULES), READ_CONTEXT, READ_APPROVED)

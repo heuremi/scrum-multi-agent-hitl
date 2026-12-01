@@ -8,9 +8,7 @@ from pydantic import BaseModel, Field, field_validator
 
 
 class Analysis(BaseModel):
-    """Questions for the human before writing the stories."""
-
-    questions: list[str] = Field(description="One question per missing piece of information. Empty when the context is enough.")
+    """Call it when nothing that blocks the stories is left to ask: the context and the human's answers are enough."""
 
 
 class DraftAnswer(BaseModel):

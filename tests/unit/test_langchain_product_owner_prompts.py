@@ -13,7 +13,7 @@ DRAFT = {
     "open_questions": [],
 }
 SYSTEMS = [
-    prompts.ANALYZE_SYSTEM,
+    prompts.analyze_system(15),
     prompts.PROPOSE_PRODUCT_GOAL_SYSTEM,
     prompts.GENERATE_SYSTEM,
     prompts.REFINE_SYSTEM,
@@ -24,6 +24,15 @@ SYSTEMS = [
 @pytest.mark.parametrize("system", [prompts.GENERATE_SYSTEM, prompts.REFINE_SYSTEM, prompts.ADD_STORY_SYSTEM])
 def test_the_tasks_that_write_stories_know_the_definition_of_done(system):
     assert load_definition_of_done().strip() in system
+    assert "{{" not in system
+
+
+def test_the_analyze_task_knows_the_limits_of_its_questions():
+    system = prompts.analyze_system(7)
+
+    assert "Each call takes 1 to 4 questions" in system
+    assert "give 2 to 4 of them as options" in system
+    assert "ask at most 7 questions in total" in system
     assert "{{" not in system
 
 

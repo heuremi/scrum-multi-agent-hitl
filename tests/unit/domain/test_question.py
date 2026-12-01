@@ -1,6 +1,6 @@
 import pytest
 
-from agent_flow.domain.question import InvalidReply, answer_problem, check_reply
+from agent_flow.domain.question import InvalidReply, answer_problem, answer_text, check_reply
 from tests.fakes import QUESTION
 
 SEVERAL = {**QUESTION, "multi_select": True}
@@ -53,3 +53,15 @@ def test_answers_that_fit(question, given):
 )
 def test_answers_that_do_not_fit(question, given):
     assert answer_problem(question, given) is not None
+
+
+@pytest.mark.parametrize(
+    "given, text",
+    [
+        (answer(["Teachers"]), "Teachers"),
+        (answer(["Teachers", "Everyone"], other=" And the staff "), "Teachers, Everyone, And the staff"),
+        (answer(unknown=True), "No sé"),
+    ],
+)
+def test_only_the_answer_is_kept_as_text(given, text):
+    assert answer_text(given) == text

@@ -6,11 +6,12 @@ from agent_flow.domain.question import Reply
 from agent_flow.domain.records import Record
 from agent_flow.domain.story import UserStory
 from agent_flow.domain.story_run import Flow
-from agent_flow.infrastructure.orchestration.langgraph.interrupts import pending_interrupt
+from agent_flow.infrastructure.orchestration.langgraph.interrupts import asked_questions, pending_interrupt
 from agent_flow.infrastructure.orchestration.langgraph.workflows.user_stories import (
     initial_add_state,
     initial_generate_state,
     initial_refine_state,
+    prompts,
 )
 
 
@@ -61,6 +62,9 @@ class LangGraphStoryWorkflow(StoryWorkflow):
         interrupt = pending_interrupt(snapshot)
         if interrupt is None:
             raise RuntimeError(f"Run {run_id!r} stopped without a question")
+        questions = asked_questions(interrupt.value)
+        if questions:
+            return WaitingForAnswer(prompts.PRODUCT_OWNER_ASKS, questions)
         return WaitingForAnswer(question=interrupt.value)
 
     def _snapshot(self, run_id):
