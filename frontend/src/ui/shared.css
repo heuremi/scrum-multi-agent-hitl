@@ -448,6 +448,7 @@
   }
 
   /* With approve and send, both share the first row within thumb reach; abandon drops below. */
+  .foot:has(.foot__approve) .foot__reject,
   .foot:has(.foot__approve) .foot__approve,
   .foot:has(.foot__approve) .foot__primary {
     flex: 1 1 0;
