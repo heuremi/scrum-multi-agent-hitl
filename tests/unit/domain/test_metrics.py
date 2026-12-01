@@ -243,6 +243,34 @@ def test_refined_versions_and_refinements_until_approval():
     assert metrics.average_refinements_to_approve == 1.5
 
 
+def test_the_refinements_of_a_story_add_up_across_flows():
+    records = [
+        *tagged("generate", "r1", [
+            story_review("US-1", None),
+            run("refine_story", 1.0, USAGE),
+            story_review("US-1", "approved"),
+            story_review("US-2", "rejected"),
+        ]),
+        *tagged("refine", "r2", [
+            story_review("US-1", None),
+            run("refine_story", 1.0, USAGE),
+            story_review("US-1", None),
+            run("refine_story", 1.0, USAGE),
+            story_review("US-1", "approved"),
+        ]),
+        *tagged("add", "r3", [run("add_story", 1.0, USAGE), story_review("US-3", "approved")]),
+        *tagged("refine", "r4", [
+            story_review("US-1", None),
+            run("refine_story", 1.0, USAGE),
+            story_review("US-1", "rejected"),
+        ]),
+    ]
+
+    stories = backlog_metrics(records).stories
+
+    assert [(s.story, s.refinements) for s in stories] == [("US-1", 4), ("US-2", 0), ("US-3", 0)]
+
+
 def test_a_flow_without_finished_runs_has_no_rates():
     metrics = backlog_metrics([])
 

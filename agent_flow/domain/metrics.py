@@ -57,6 +57,24 @@ class FlowMetrics:
 
 
 @dataclass(frozen=True)
+class ReviewedStory:
+    """How many times the Product Owner refined a story in one run, and the status the story ended the run with."""
+
+    run: str | None
+    story: str
+    refinements: int
+    status: str
+
+
+@dataclass(frozen=True)
+class StoryRefinements:
+    """Every version the Product Owner refined of a story: while writing it and in each later request, also rejected."""
+
+    story: str
+    refinements: int
+
+
+@dataclass(frozen=True)
 class StoriesMetrics(FlowMetrics):
     """The metrics of a flow that writes new stories; the rate is None while no story was reviewed."""
 
@@ -94,6 +112,7 @@ class BacklogMetrics:
     generate: GenerateMetrics
     add: StoriesMetrics
     refine: RefineMetrics
+    stories: list[StoryRefinements]
 
 
 def development_metrics(records: list[Record]) -> DevelopmentMetrics:
@@ -127,12 +146,13 @@ def backlog_metrics(records: list[Record]) -> BacklogMetrics:
         generate=generate_metrics(of_flow(records, Flow.GENERATE)),
         add=stories_metrics(of_flow(records, Flow.ADD)),
         refine=refine_metrics(of_flow(records, Flow.REFINE)),
+        stories=refinements_per_story(records),
     )
 
 
 def flow_metrics(records: list[Record]) -> FlowMetrics:
     return FlowMetrics(
-        runs=len(by_run(records)),
+        runs=len({record.get("run") for record in records}),
         tokens=tokens(records),
         duration_s=duration(records),
         human_clarifications=human_clarifications(records),
@@ -140,11 +160,12 @@ def flow_metrics(records: list[Record]) -> FlowMetrics:
 
 
 def stories_metrics(records: list[Record]) -> StoriesMetrics:
-    statuses = final_statuses(records)
+    stories = reviewed_stories(records)
+    accepted = [story for story in stories if story.status == APPROVED]
     return StoriesMetrics(
         **vars(flow_metrics(records)),
-        stories_reviewed=len(statuses),
-        story_acceptance_rate=rate(statuses.count(APPROVED), len(statuses)),
+        stories_reviewed=len(stories),
+        story_acceptance_rate=rate(len(accepted), len(stories)),
     )
 
 
@@ -157,9 +178,9 @@ def generate_metrics(records: list[Record]) -> GenerateMetrics:
 
 
 def refine_metrics(records: list[Record]) -> RefineMetrics:
-    requests = by_run(records).values()
-    versions = sum(len(refinements(request)) for request in requests)
-    approved_requests = [len(refinements(request)) for request in requests if final_statuses(request) == [APPROVED]]
+    requests = reviewed_stories(records)
+    versions = sum(request.refinements for request in requests)
+    approved_requests = [request.refinements for request in requests if request.status == APPROVED]
     return RefineMetrics(
         **vars(flow_metrics(records)),
         refined_versions=versions,
@@ -168,28 +189,27 @@ def refine_metrics(records: list[Record]) -> RefineMetrics:
     )
 
 
-def final_statuses(records: list[Record]) -> list[str]:
-    """The status each story ended its run with; a review that sent the story back to refine leaves none."""
-    final = {}
+def reviewed_stories(records: list[Record]) -> list[ReviewedStory]:
+    """One entry per story that ended a run; each review without status sent the story back to refine once."""
+    refinements, final = {}, {}
     for review in reviews(records, "story"):
-        if review.get("status") is not None:
-            final[review.get("run"), review["story"]] = review["status"]
-    return list(final.values())
+        key = review.get("run"), review["story"]
+        if review.get("status") is None:
+            refinements[key] = refinements.get(key, 0) + 1
+        else:
+            final[key] = review["status"]
+    return [ReviewedStory(*key, refinements.get(key, 0), status) for key, status in final.items()]
 
 
-def refinements(records: list[Record]) -> list[Record]:
-    return [run for run in of_kind(records, AGENT_RUN) if run["action"] == "refine_story"]
+def refinements_per_story(records: list[Record]) -> list[StoryRefinements]:
+    total = {}
+    for reviewed in reviewed_stories(records):
+        total[reviewed.story] = total.get(reviewed.story, 0) + reviewed.refinements
+    return [StoryRefinements(story, refinements) for story, refinements in total.items()]
 
 
 def proposals(records: list[Record], step: str) -> list[Record]:
     return [proposal for proposal in of_kind(records, AGENT_PROPOSAL) if proposal["step"] == step]
-
-
-def by_run(records: list[Record]) -> dict[str | None, list[Record]]:
-    runs = {}
-    for record in records:
-        runs.setdefault(record.get("run"), []).append(record)
-    return runs
 
 
 def of_flow(records: list[Record], flow: Flow) -> list[Record]:

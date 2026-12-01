@@ -223,6 +223,7 @@ def test_metrics_of_each_flow_of_the_finished_runs():
     metrics = client.get("/api/backlog/metrics").json()
 
     assert (metrics["generate"]["runs"], metrics["generate"]["story_acceptance_rate"]) == (1, 1.0)
+    assert metrics["stories"] == [{"story": "US-1", "refinements": 0}]
     assert (metrics["generate"]["product_goal_iterations"], metrics["generate"]["total_tokens"]) == (None, 0)
     assert (metrics["add"]["runs"], metrics["add"]["story_acceptance_rate"]) == (0, None)
     assert (metrics["refine"]["refined_versions"], metrics["refine"]["average_refinements_to_approve"]) == (0, None)

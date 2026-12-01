@@ -123,9 +123,17 @@ class RefineMetricsResponse(FlowMetricsResponse):
     average_refinements_to_approve: float | None
 
 
+class StoryRefinementsResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    story: str
+    refinements: int
+
+
 class BacklogMetricsResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     generate: GenerateMetricsResponse
     add: StoriesMetricsResponse
     refine: RefineMetricsResponse
+    stories: list[StoryRefinementsResponse]
