@@ -21,15 +21,16 @@ def now():
 
 
 def run_agent[T](agent: str, action: str, call: Callable[[], AgentResult[T]]) -> tuple[AgentResult[T], AgentRun]:
+    """Run the agent and record it; an agent that paused to ask gives its own start and time, without the wait."""
     at, start = now(), time.perf_counter()
     result = call()
     record: AgentRun = {
         "kind": AGENT_RUN,
-        "at": at,
+        "at": result.started_at or at,
         "agent": agent,
         "action": action,
         "model": result.model,
-        "duration_s": round(time.perf_counter() - start, 3),
+        "duration_s": result.duration_s if result.duration_s is not None else round(time.perf_counter() - start, 3),
         "success": result.success,
         "usage": result.usage,
         "questions": result.questions,

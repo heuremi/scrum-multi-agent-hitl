@@ -8,7 +8,7 @@ from agent_flow.domain.story import APPROVED, REJECTED, new_story, reopen
 from agent_flow.infrastructure.orchestration.langgraph.user_stories_workflow import LangGraphStoryWorkflow
 from agent_flow.infrastructure.orchestration.langgraph.workflows.user_stories import build_user_stories_graph
 from agent_flow.infrastructure.repository.memory.backlog import MemoryBacklogRepository
-from tests.fakes import DEFAULT_PRODUCT_GOAL, FakeProductOwner
+from tests.fakes import DEFAULT_PRODUCT_GOAL, QUESTION, TEACHERS, FakeProductOwner
 
 DRAFT = {
     "as_a": "student",
@@ -29,21 +29,21 @@ def backlog(*stories):
 
 
 def test_generate_runs_until_every_story_is_reviewed():
-    stories = workflow(FakeProductOwner(questions=["Who are the users?"], stories=[DRAFT]))
+    stories = workflow(FakeProductOwner(asks={"analyze_context": [QUESTION]}, stories=[DRAFT]))
 
     step = stories.generate("run-1", backlog())
-    assert isinstance(step, WaitingForAnswer)
-    assert "Who are the users?" in step.question
+    assert step == WaitingForAnswer("The Product Owner needs your answers to go on.", [QUESTION])
 
-    step = stories.answer("run-1", "1. Students")
+    step = stories.answer("run-1", [TEACHERS])
     assert step.question.startswith("The Product Owner proposes this product goal:")
+    assert step.questions == []
 
     step = stories.answer("run-1", "aprobar")
     assert "Story 1 of 1" in step.question
 
     step = stories.answer("run-1", "aprobar")
     assert isinstance(step, StoriesReviewed)
-    assert "Students" in step.context
+    assert "Q: Who books the rooms?\nA: Teachers" in step.context
     assert step.product_goal == DEFAULT_PRODUCT_GOAL
     assert [s["status"] for s in step.new_stories] == [APPROVED]
     assert step.refined_stories == []

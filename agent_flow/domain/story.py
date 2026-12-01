@@ -1,4 +1,3 @@
-from difflib import SequenceMatcher
 from typing import TypedDict
 
 PENDING = "pending"
@@ -8,18 +7,17 @@ NEEDS_HUMAN_VALIDATION = "needs_human_validation"
 
 APPROVE_WORDS = {"aprobar", "approve"}
 REJECT_WORDS = {"rechazar", "reject"}
-UNKNOWN_WORDS = {"no sé", "no se", "nose", "no lo sé", "no lo se", ""}
-
-SIMILAR_QUESTION = 0.7
 
 ALL_REVIEWED = "all_reviewed"
-ANSWER_QUESTION = "answer_question"
 REFINE = "refine"
 REVIEW = "review"
 
 
 class StoryDraft(TypedDict):
-    """What the Product Owner writes for a story."""
+    """What the Product Owner writes for a story.
+
+    open_questions are the questions about the story that the human did not know: the client answers them.
+    """
 
     as_a: str
     i_want: str
@@ -34,9 +32,6 @@ class UserStory(StoryDraft):
     status: str
     refinements: int
     feedback_history: list[str]
-    client_questions: list[str]
-    answers: list[str]
-    applied_answers: int
     tracker_key: str
 
 
@@ -58,9 +53,7 @@ def format_story(story: UserStory) -> str:
         "Source: " + story["source"],
     ]
     if story["open_questions"]:
-        lines += ["", "Open questions:", numbered(story["open_questions"])]
-    if story["client_questions"]:
-        lines += ["", "Pending, to resolve with the client:", numbered(story["client_questions"])]
+        lines += ["", "Pending, to resolve with the client:", numbered(story["open_questions"])]
     return "\n".join(lines)
 
 
@@ -80,9 +73,6 @@ def new_story(number: int, draft: StoryDraft) -> UserStory:
         "status": PENDING,
         "refinements": 0,
         "feedback_history": [],
-        "client_questions": [],
-        "answers": [],
-        "applied_answers": 0,
         "tracker_key": "",
     }
 
@@ -110,10 +100,6 @@ def update_story(stories: list[UserStory], index: int, changes: dict) -> list[Us
     return [{**story, **changes} if i == index else story for i, story in enumerate(stories)]
 
 
-def has_new_answers(story: UserStory) -> bool:
-    return len(story["answers"]) > story["applied_answers"]
-
-
 def has_new_feedback(story: UserStory) -> bool:
     return len(story["feedback_history"]) > story["refinements"]
 
@@ -121,10 +107,7 @@ def has_new_feedback(story: UserStory) -> bool:
 def next_story_step(stories: list[UserStory], index: int) -> str:
     if index >= len(stories):
         return ALL_REVIEWED
-    story = stories[index]
-    if story["open_questions"]:
-        return ANSWER_QUESTION
-    if has_new_answers(story) or has_new_feedback(story):
+    if has_new_feedback(stories[index]):
         return REFINE
     return REVIEW
 
@@ -139,15 +122,3 @@ def review_decision(reply: str, refinements: int, max_refinements: int) -> str |
     if refinements >= max_refinements:
         return NEEDS_HUMAN_VALIDATION
     return None
-
-
-def is_unknown_answer(reply: str) -> bool:
-    return reply.strip().lower() in UNKNOWN_WORDS
-
-
-def is_client_question(question: str, client_questions: list[str]) -> bool:
-    """True if the question is a pending client question, even if the model reworded it."""
-    return any(
-        SequenceMatcher(None, question.lower(), pending.lower()).ratio() >= SIMILAR_QUESTION
-        for pending in client_questions
-    )

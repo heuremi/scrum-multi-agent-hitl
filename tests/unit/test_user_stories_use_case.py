@@ -2,10 +2,11 @@ import pytest
 
 from agent_flow.application.use_cases.user_stories import UserStories
 from agent_flow.domain.backlog import Backlog, BacklogExists, NoBacklog, RunInProgress, StoryNotFound
+from agent_flow.domain.question import InvalidReply
 from agent_flow.domain.story import APPROVED, NEEDS_HUMAN_VALIDATION, PENDING, REJECTED, new_story
 from agent_flow.domain.story_run import Flow, RunStatus, StoriesAlreadySaved, WrongRunStatus
 from agent_flow.infrastructure.repository.memory.backlog import MemoryBacklogRepository
-from tests.fakes import FakeStoryWorkflow, reviewed, waiting
+from tests.fakes import QUESTION, FakeStoryWorkflow, reviewed, waiting
 
 DRAFT = {
     "as_a": "student",
@@ -65,6 +66,23 @@ def test_a_question_leaves_the_run_waiting_and_the_answer_goes_to_the_same_run()
     stories.answer("Students")
 
     assert workflow.calls[1] == ("answer", run.id, "Students")
+    assert current(backlogs).status == RunStatus.FINISHED
+
+
+def test_questions_with_options_keep_the_run_waiting_until_each_has_a_fitting_answer():
+    stories, workflow, backlogs = service(waiting("The Product Owner asks:", [QUESTION]), reviewed())
+    teachers = {"selected": ["Teachers"], "other": "", "unknown": False}
+
+    run = stories.generate("Write the stories", "Context")
+    assert current(backlogs).questions == [QUESTION]
+
+    with pytest.raises(InvalidReply):
+        stories.answer("Teachers")
+    assert current(backlogs).status == RunStatus.WAITING
+
+    stories.answer([teachers])
+
+    assert workflow.calls[1] == ("answer", run.id, [teachers])
     assert current(backlogs).status == RunStatus.FINISHED
 
 

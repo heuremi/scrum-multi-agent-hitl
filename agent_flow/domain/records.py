@@ -1,7 +1,8 @@
 from typing import NotRequired, TypedDict
 
 from agent_flow.domain.agent_run import CodeChanges, Usage
-from agent_flow.domain.story import APPROVED, REJECTED, is_unknown_answer
+from agent_flow.domain.question import AskedQuestion
+from agent_flow.domain.story import APPROVED, REJECTED
 
 # Values of Record["kind"].
 AGENT_RUN = "agent_run"
@@ -45,10 +46,11 @@ class StoryReview(HumanReview):
 
 
 class HumanAnswer(Record):
-    """The human's answer to questions of the Product Owner; one reply can answer several questions.
+    """The human's answer to one question of the Product Owner (records from older runs may hold several).
 
-    story is None for the questions about the context, asked before writing the stories.
-    unknown is True when the human did not know the answer, so the question is left for the client.
+    story is the story the Product Owner was refining or adding, or None when it asked about the context
+    or while generating the stories. unknown is True when the human answered "No sé", so the question is
+    left for the client.
     """
 
     story: str | None
@@ -85,14 +87,14 @@ def story_review_record(story: str, status: str | None, reply: str, at: str) -> 
     }
 
 
-def answer_record(story: str | None, questions: list[str], answer: str, at: str) -> HumanAnswer:
+def answer_record(story: str | None, asked: AskedQuestion) -> HumanAnswer:
     return {
         "kind": HUMAN_ANSWER,
-        "at": at,
+        "at": asked["at"],
         "story": story,
-        "questions": questions,
-        "answer": answer,
-        "unknown": is_unknown_answer(answer),
+        "questions": [asked["question"]],
+        "answer": asked["answer"],
+        "unknown": asked["unknown"],
     }
 
 

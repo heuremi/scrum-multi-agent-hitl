@@ -8,6 +8,7 @@ from agent_flow.domain.agent_run import AgentResult
 from agent_flow.domain.backlog import Backlog
 from agent_flow.domain.development import Development, DevelopmentEvent, Stage
 from agent_flow.domain.planning import Planning
+from agent_flow.domain.question import Answer, Question, Reply
 from agent_flow.domain.records import Record
 from agent_flow.domain.sprint import Sprint
 from agent_flow.domain.sprint_plan import BacklogItem, SprintPlan
@@ -86,15 +87,28 @@ class Developer(Protocol):
         ...
 
 
+class AskHuman(Protocol):
+    """Shows an agent's questions to the human and returns one answer per question, in order.
+
+    It may pause the flow by raising instead of returning: the agent's call is then run again once the
+    human answered, so an agent that asks must resume from the steps it already did, not start over.
+    """
+
+    @abstractmethod
+    def __call__(self, questions: list[Question]) -> list[Answer]: ...
+
+
 class ProductOwner(Protocol):
     """Each method returns its answer in AgentResult.output, with the model and the tokens it used.
 
     A run that does not give an answer raises instead of returning success=False.
+    The tasks that write or analyze stories may ask the human while they work: the questions and
+    the answers are in AgentResult.asked.
     """
 
     @abstractmethod
-    def analyze_context(self, instruction: str, context: str) -> AgentResult[list[str]]:
-        """Questions for the human before writing the stories (empty when the context is enough)."""
+    def analyze_context(self, instruction: str, context: str) -> AgentResult[None]:
+        """Ask the human what the context is missing to write the stories; it asks nothing when the context is enough."""
         ...
 
     @abstractmethod
@@ -115,7 +129,6 @@ class ProductOwner(Protocol):
         product_goal: str,
         story: UserStory,
         approved: list[UserStory],
-        new_answers: list[str],
         new_feedback: str,
     ) -> AgentResult[StoryDraft]: ...
 
@@ -204,7 +217,10 @@ class DevelopmentHistory(Protocol):
 
 @dataclass
 class WaitingForAnswer:
+    """questions holds what the agent asked with options, one answer each; when it is empty, the question is answered with a text."""
+
     question: str
+    questions: list[Question] = field(default_factory=list)
 
 
 @dataclass
@@ -327,7 +343,7 @@ class StoryWorkflow(Protocol):
         ...
 
     @abstractmethod
-    def answer(self, run_id: str, reply: str) -> StoryStep: ...
+    def answer(self, run_id: str, reply: Reply) -> StoryStep: ...
 
     @abstractmethod
     def retry(self, run_id: str) -> StoryStep:

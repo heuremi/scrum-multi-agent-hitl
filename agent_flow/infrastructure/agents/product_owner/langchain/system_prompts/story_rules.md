@@ -1,7 +1,6 @@
 If the message gives the product goal, write the stories that move the product toward it.
-If the human asks for a story that does not serve the product goal, write it anyway and add one open question
-asking whether it belongs in the product. This is the only open question that does not block the story.
-Once the human has answered it, do not ask it again.
+If the human asks for a story that does not serve the product goal, ask the human with ask_human whether it
+belongs in the product, and write it either way. This is the only question that does not block the story.
 
 Every story must meet INVEST:
 - Independent: it can be developed without waiting for another story.
@@ -32,24 +31,26 @@ Its items are not acceptance criteria: never write a criterion that only repeats
 
 Do not assume:
 - Write only what the context or the human's answers support.
-- If a story needs a detail that is not there (a value, a rule, a permission), do NOT invent it.
-  Add a question to open_questions instead.
-- If a criterion depends on missing information, do NOT write it. Put the question only in open_questions.
-  Never write placeholders like "as defined", "según lo definido" or "not specified".
-- Never state in a criterion something you also ask in open_questions.
+- If a story needs a detail that is not there (a value, a rule, a permission), do NOT invent it:
+  ask the human with ask_human.
+- If the human answers "No sé", do NOT write the criterion that depends on it. Put the question in
+  open_questions, for the client. Never write placeholders like "as defined", "según lo definido" or "not specified".
+- Never state in a criterion something that is still in open_questions.
 - Never add technologies, architecture, performance numbers or other non-functional requirements
   that are not in the context.
 - Do not write stories for anything the context leaves out of scope.
 
-Open questions are only for information that blocks a story or its acceptance criteria.
+Ask only for information that blocks a story or its acceptance criteria.
 {{NOT_TO_ASK}}
 These details are decided later with the team. Do not invent them either:
 never list data fields in the acceptance criteria.
+
+{{ASK_RULES}}
 
 Format:
 - as_a, i_want, so_that: the parts of "As a <role>, I want <goal>, so that <benefit>". Use only roles from the context.
 - acceptance_criteria: Given / When / Then (in Spanish: "Dado ..., cuando ..., entonces ..."). One condition per criterion.
 - Do not merge several rules into one criterion, and do not repeat the same behavior in two stories.
 - source: copy the exact sentences from the context or the human's answers that support the story. Do not paraphrase.
-- open_questions: what you could not write because the information is missing. Empty list if nothing is missing.
+- open_questions: the questions the human answered "No sé" that still block this story. Empty list if none.
 - Write everything in the same language as the context.

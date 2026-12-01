@@ -21,7 +21,7 @@ def test_real_implementations_have_every_port_method():
     OpenCodeDeveloper("workdir", model="model")
     OpenRouterChatModel("model", api_key="key")
     jira = JiraMcpClient("https://example.atlassian.net", "email", "token")
-    LangChainProductOwner(build_openrouter_model("model", api_key="key"), jira=jira, project_key="SCRUM")
+    LangChainProductOwner(build_openrouter_model("model", api_key="key"), max_questions=10, jira=jira, project_key="SCRUM")
     JiraMcpProductBacklog(jira, "SCRUM", "customfield_10016")
     GitWorkdir("workdir")
     LangGraphDevelopmentWorkflow(graph=None)

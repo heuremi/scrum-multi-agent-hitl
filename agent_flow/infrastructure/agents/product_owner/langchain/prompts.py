@@ -16,6 +16,7 @@ Sources of the quality rubric in system_prompts/story_rules.md:
 from pathlib import Path
 
 from agent_flow.domain.definition_of_done import load_definition_of_done
+from agent_flow.domain.question import MAX_OPTIONS, MAX_QUESTIONS_PER_CALL, MIN_OPTIONS
 from agent_flow.domain.sprint_plan import BacklogItem, format_backlog_item
 from agent_flow.domain.story import UserStory, format_story, numbered
 
@@ -27,15 +28,18 @@ def load_prompt(name: str) -> str:
 
 
 NOT_TO_ASK = load_prompt("not_to_ask").strip()
+ASK_RULES = load_prompt("ask_rules").strip()
 STORY_RULES = (
     load_prompt("story_rules")
     .replace("{{NOT_TO_ASK}}", NOT_TO_ASK)
+    .replace("{{ASK_RULES}}", ASK_RULES)
     .replace("{{DEFINITION_OF_DONE}}", load_definition_of_done().strip())
 )
 
 READ_CONTEXT = (
     "- The context document is not in the message. Call list_sections, "
     "then read_section for every section you need.\n"
+    "- Read each section only once: what you read stays in this conversation.\n"
     "- Never write about a section you did not read.\n"
     "- If list_sections shows answers from the human, always read them: they complete or correct the rest.\n"
 )
@@ -46,13 +50,39 @@ def with_tools(prompt: str, *guides: str) -> str:
     return prompt.rstrip("\n") + "\n\nHow to use your tools:\n" + "".join(guides)
 
 
-ANALYZE_SYSTEM = with_tools(load_prompt("analyze").replace("{{NOT_TO_ASK}}", NOT_TO_ASK), READ_CONTEXT)
+def with_limits(prompt: str, max_questions: int) -> str:
+    """The prompt of a task that asks the human, with the limits of ask_human; max_questions is the total of a run."""
+    return (
+        prompt.replace("{{MAX_QUESTIONS}}", str(max_questions))
+        .replace("{{MAX_QUESTIONS_PER_CALL}}", str(MAX_QUESTIONS_PER_CALL))
+        .replace("{{MIN_OPTIONS}}", str(MIN_OPTIONS))
+        .replace("{{MAX_OPTIONS}}", str(MAX_OPTIONS))
+    )
+
+
+ANALYZE = load_prompt("analyze").replace("{{NOT_TO_ASK}}", NOT_TO_ASK).replace("{{ASK_RULES}}", ASK_RULES)
+GENERATE = load_prompt("generate").replace("{{STORY_RULES}}", STORY_RULES)
+REFINE = load_prompt("refine").replace("{{STORY_RULES}}", STORY_RULES)
+ADD_STORY = load_prompt("add_story").replace("{{STORY_RULES}}", STORY_RULES)
+
+
+def analyze_system(max_questions: int) -> str:
+    return with_tools(with_limits(ANALYZE, max_questions), READ_CONTEXT)
+
+
+def generate_system(max_questions: int) -> str:
+    return with_tools(with_limits(GENERATE, max_questions), READ_CONTEXT)
+
+
+def refine_system(max_questions: int) -> str:
+    return with_tools(with_limits(REFINE, max_questions), READ_CONTEXT, READ_APPROVED)
+
+
+def add_story_system(max_questions: int) -> str:
+    return with_tools(with_limits(ADD_STORY, max_questions), READ_CONTEXT, READ_APPROVED)
+
+
 PROPOSE_PRODUCT_GOAL_SYSTEM = with_tools(load_prompt("propose_product_goal"), READ_CONTEXT)
-GENERATE_SYSTEM = with_tools(load_prompt("generate").replace("{{STORY_RULES}}", STORY_RULES), READ_CONTEXT)
-REFINE_SYSTEM = with_tools(load_prompt("refine").replace("{{STORY_RULES}}", STORY_RULES), READ_CONTEXT, READ_APPROVED)
-ADD_STORY_SYSTEM = with_tools(
-    load_prompt("add_story").replace("{{STORY_RULES}}", STORY_RULES), READ_CONTEXT, READ_APPROVED
-)
 # No tools for the sprint planning tasks: the backlog is in the message.
 PROPOSE_GOAL_SYSTEM = load_prompt("propose_goal")
 PROPOSE_CANDIDATES_SYSTEM = load_prompt("propose_candidates")
@@ -76,17 +106,13 @@ def propose_product_goal_message(instruction: str, previous: str | None, feedbac
     return message
 
 
-def refine_message(
-    instruction: str, product_goal: str, story: UserStory, new_answers: list[str], new_feedback: str
-) -> str:
-    """The story to refine and what the human said about it since the last version."""
-    previous = story["feedback_history"][:-1] if new_feedback else story["feedback_history"]
+def refine_message(instruction: str, product_goal: str, story: UserStory, new_feedback: str) -> str:
+    """The story to refine, the human's new feedback (the last of its history) and the feedback already applied."""
     return (
         task_message(instruction, product_goal)
         + "\n\nStory to refine:\n" + format_story(story)
-        + "\n\nNew answers to its open questions:\n" + (numbered(new_answers) or "(none)")
-        + "\n\nNew feedback:\n" + (new_feedback or "(none)")
-        + "\n\nPrevious feedback (already applied):\n" + (numbered(previous) or "(none)")
+        + "\n\nNew feedback:\n" + new_feedback
+        + "\n\nPrevious feedback (already applied):\n" + (numbered(story["feedback_history"][:-1]) or "(none)")
     )
 
 

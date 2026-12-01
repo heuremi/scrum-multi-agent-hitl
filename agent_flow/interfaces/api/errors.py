@@ -14,11 +14,13 @@ from agent_flow.domain.sprint import (
     PlanningInProgress,
     SprintAlreadyPlanned,
 )
+from agent_flow.domain.question import InvalidReply
 from agent_flow.domain.story_run import NotRunOwner, StoriesAlreadySaved, WrongRunStatus
 from agent_flow.domain.task import InvalidIssueKeyError, NoDevelopment, TaskAlreadyDone, TaskInProgress
 
 STATUS_CODES = {
     InvalidIssueKeyError: 422,
+    InvalidReply: 422,
     NoDevelopment: 404,
     NotOwner: 403,
     TaskAlreadyDone: 409,

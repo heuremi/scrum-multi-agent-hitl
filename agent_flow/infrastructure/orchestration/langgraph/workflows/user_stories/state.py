@@ -17,7 +17,6 @@ class ReviewInput(TypedDict):
 
 
 class GenerateInput(ReviewInput):
-    questions: list[str]
     product_goal_feedback: str
     product_goal_refinements: int
     product_goal_approved: bool
@@ -61,7 +60,6 @@ def initial_generate_state(backlog: Backlog):
     return {
         **initial_review_state(backlog),
         "flow": Flow.GENERATE,
-        "questions": [],
         "product_goal": "",
         "product_goal_feedback": "",
         "product_goal_refinements": 0,

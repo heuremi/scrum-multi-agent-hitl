@@ -13,16 +13,19 @@ from agent_flow.config import (
     JIRA_PROJECT_KEY,
     JIRA_SITE,
     OPENROUTER_API_KEY,
+    PO_MAX_QUESTIONS,
     PO_MAX_REFINEMENTS,
     PO_MODEL,
     POSTGRES_URI,
 )
 from agent_flow.domain.backlog import Backlog, BacklogExists, NoBacklog, NoRun, RunInProgress, StoryNotFound
+from agent_flow.domain.question import Answer, Question, answer_problem
 from agent_flow.domain.story import format_story
 from agent_flow.domain.story_run import NotRunOwner, RunStatus, StoriesAlreadySaved, StoryRun, WrongRunStatus
 from agent_flow.infrastructure.agents.product_owner.langchain.product_owner import LangChainProductOwner
 from agent_flow.infrastructure.chat_model.openrouter import build_openrouter_model
 from agent_flow.infrastructure.orchestration.langgraph.checkpointer import open_checkpointer
+from agent_flow.infrastructure.orchestration.langgraph.interrupts import ask_human
 from agent_flow.infrastructure.orchestration.langgraph.user_stories_workflow import LangGraphStoryWorkflow
 from agent_flow.infrastructure.orchestration.langgraph.workflows.user_stories import build_user_stories_graph
 from agent_flow.infrastructure.platform.machine_id import machine_id
@@ -80,7 +83,9 @@ def check_jira():
 def build_user_stories(backlogs, checkpointer) -> UserStories:
     model = build_openrouter_model(PO_MODEL, api_key=OPENROUTER_API_KEY)
     jira = JiraMcpClient(JIRA_SITE, JIRA_EMAIL, JIRA_API_TOKEN)
-    product_owner = LangChainProductOwner(model, jira=jira, project_key=JIRA_PROJECT_KEY)
+    product_owner = LangChainProductOwner(
+        model, ask=ask_human, max_questions=PO_MAX_QUESTIONS, jira=jira, project_key=JIRA_PROJECT_KEY
+    )
     graph = build_user_stories_graph(product_owner, PO_MAX_REFINEMENTS, checkpointer=checkpointer)
     stories = UserStories(backlogs, LangGraphStoryWorkflow(graph), machine_id(), run_now)
     stories.recover()
@@ -110,9 +115,37 @@ def converse(stories: UserStories, ask=input) -> StoryRun:
     run = stories.current_run()
     while run.status == RunStatus.WAITING:
         print(run.question)
-        stories.answer(ask("\nYour reply: "))
+        if run.questions:
+            stories.answer([answer_question(question, ask) for question in run.questions])
+        else:
+            stories.answer(ask("\nYour reply: "))
         run = stories.current_run()
     return run
+
+
+def answer_question(question: Question, ask=input) -> Answer:
+    """Show the question with its options, another answer and "I don't know", and ask until the choice fits it."""
+    options = question["options"]
+    other, unknown = len(options) + 1, len(options) + 2
+    print(f"\n[{question['header']}] {question['question']}")
+    for number, option in enumerate(options, start=1):
+        print(f"  {number}. {option['label']}: {option['description']}")
+    print(f"  {other}. Another answer\n  {unknown}. I don't know")
+    how = "the numbers, separated by commas" if question["multi_select"] else "a number"
+    while True:
+        numbers = [int(part) for part in ask(f"Choose {how}: ").replace(",", " ").split() if part.isdigit()]
+        if not numbers or not all(1 <= number <= unknown for number in numbers):
+            print(f"Choose between 1 and {unknown}.")
+            continue
+        answer: Answer = {
+            "selected": [options[number - 1]["label"] for number in numbers if number < other],
+            "other": ask("Your answer: ") if other in numbers else "",
+            "unknown": unknown in numbers,
+        }
+        problem = answer_problem(question, answer)
+        if problem is None:
+            return answer
+        print(problem)
 
 
 def report(run: StoryRun) -> None:

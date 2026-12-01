@@ -50,7 +50,7 @@ def current_run(service: UserStoriesDep):
 
 @router.post("/run/answer", status_code=202, response_model=StoryRunResponse)
 def answer(body: AnswerRequest, service: UserStoriesDep):
-    return StoryRunResponse.from_run(service.answer(body.answer), service.machine)
+    return StoryRunResponse.from_run(service.answer(body.reply()), service.machine)
 
 
 @router.post("/run/retry", status_code=202, response_model=StoryRunResponse)

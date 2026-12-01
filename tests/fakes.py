@@ -14,6 +14,8 @@ from agent_flow.application.ports import (
     Workdir,
 )
 from agent_flow.domain.agent_run import AgentResult
+from agent_flow.domain.question import answered
+from agent_flow.infrastructure.orchestration.langgraph.interrupts import ask_human
 
 
 def published(plan, sprint_id="42"):
@@ -101,12 +103,15 @@ class FakeChatModel(ChatModel):
 
 
 DEFAULT_PRODUCT_GOAL = "Students follow their courses in one place."
+ANSWERED_AT = "2026-11-30T12:00:00+00:00"
 
 
 class FakeProductOwner(ProductOwner):
     """Returns the scripted answers; refined and added drafts, goals and candidate lists are used in order.
 
     The product goals too; when none is left, it proposes DEFAULT_PRODUCT_GOAL.
+    asks maps a method (analyze_context, generate_stories, refine_story, add_story) to the questions it asks
+    every time it runs, with the flow's real pause, as the agent's ask_human tool does.
 
     publish_stories keeps the key of a story that has one and gives FAKE-1, FAKE-2... to the new ones;
     fail_publishing=True makes it raise instead.
@@ -114,7 +119,7 @@ class FakeProductOwner(ProductOwner):
 
     def __init__(
         self,
-        questions=(),
+        asks=None,
         stories=(),
         refined=(),
         added=(),
@@ -123,7 +128,7 @@ class FakeProductOwner(ProductOwner):
         fail_publishing=False,
         product_goals=(),
     ):
-        self.questions = list(questions)
+        self.asks = dict(asks or {})
         self.product_goals = list(product_goals)
         self.stories = list(stories)
         self.refined = list(refined)
@@ -137,9 +142,15 @@ class FakeProductOwner(ProductOwner):
     def _result(self, output):
         return AgentResult(success=True, output=output, model="fake-model")
 
+    def _asking(self, task, output):
+        """Ask the task's questions first: a resumed node runs again, and the output must be taken once."""
+        questions = self.asks.get(task, [])
+        asked = answered(questions, ask_human(questions), ANSWERED_AT) if questions else []
+        return AgentResult(success=True, output=output(), model="fake-model", asked=asked)
+
     def analyze_context(self, instruction, context):
         self.calls.append(("analyze_context",))
-        return self._result(self.questions)
+        return self._asking("analyze_context", lambda: None)
 
     def propose_product_goal(self, instruction, context, previous, feedback):
         self.calls.append(("propose_product_goal", previous, feedback))
@@ -148,18 +159,18 @@ class FakeProductOwner(ProductOwner):
     def generate_stories(self, instruction, context, product_goal):
         self.product_goal_seen = product_goal
         self.calls.append(("generate_stories",))
-        return self._result(self.stories)
+        return self._asking("generate_stories", lambda: self.stories)
 
-    def refine_story(self, instruction, context, product_goal, story, approved, new_answers, new_feedback):
+    def refine_story(self, instruction, context, product_goal, story, approved, new_feedback):
         self.product_goal_seen = product_goal
-        self.calls.append(("refine_story", story["id"], new_answers, new_feedback))
+        self.calls.append(("refine_story", story["id"], new_feedback))
         self.approved_seen = approved
-        return self._result(self.refined.pop(0))
+        return self._asking("refine_story", lambda: self.refined.pop(0))
 
     def add_story(self, instruction, context, product_goal, approved, request):
         self.product_goal_seen = product_goal
         self.calls.append(("add_story", request))
-        return self._result(self.added.pop(0))
+        return self._asking("add_story", lambda: self.added.pop(0))
 
     def propose_goal(self, backlog, capacity, product_goal, previous, feedback):
         self.product_goal_seen = product_goal
@@ -340,8 +351,20 @@ def reviewed(new=(), refined=(), context="Context", published=None, product_goal
     return StoriesReviewed(context, list(new), list(refined), dict(published or {}), product_goal)
 
 
-def waiting(question="Question?"):
-    return WaitingForAnswer(question)
+QUESTION = {
+    "header": "Users",
+    "question": "Who books the rooms?",
+    "options": [
+        {"label": "Teachers", "description": "Only the teachers"},
+        {"label": "Everyone", "description": "Teachers and students"},
+    ],
+    "multi_select": False,
+}
+TEACHERS = {"selected": ["Teachers"], "other": "", "unknown": False}
+
+
+def waiting(question="Question?", questions=()):
+    return WaitingForAnswer(question, list(questions))
 
 
 def finished(outcome="completed", summary="Done."):

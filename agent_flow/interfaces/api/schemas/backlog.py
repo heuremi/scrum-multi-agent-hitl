@@ -1,15 +1,19 @@
-from pydantic import BaseModel
+from pydantic import BaseModel, model_validator
 
 from agent_flow.domain.backlog import Backlog
+from agent_flow.domain.question import Answer, Question, Reply
 from agent_flow.domain.story import UserStory
 from agent_flow.domain.story_run import Flow, RunStatus, StoryRun
 
 
 class StoryRunResponse(BaseModel):
+    """questions holds what the agent asked with options; when it is empty, the question is answered with a text."""
+
     id: str
     flow: Flow
     status: RunStatus
     question: str | None
+    questions: list[Question]
     summary: str | None
     mine: bool
 
@@ -20,6 +24,7 @@ class StoryRunResponse(BaseModel):
             flow=run.flow,
             status=run.status,
             question=run.question,
+            questions=run.questions,
             summary=run.summary,
             mine=run.machine == machine,
         )
@@ -77,4 +82,16 @@ class RefineStoryRequest(BaseModel):
 
 
 class AnswerRequest(BaseModel):
-    answer: str
+    """A text in answer, or, when the run asked with options, one answer per question in answers, in order."""
+
+    answer: str | None = None
+    answers: list[Answer] | None = None
+
+    @model_validator(mode="after")
+    def one_reply(self) -> "AnswerRequest":
+        if (self.answer is None) == (self.answers is None):
+            raise ValueError("send either answer or answers")
+        return self
+
+    def reply(self) -> Reply:
+        return self.answer if self.answers is None else self.answers

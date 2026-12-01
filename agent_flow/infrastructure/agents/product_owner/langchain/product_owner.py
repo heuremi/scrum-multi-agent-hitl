@@ -2,20 +2,29 @@
 
 Each task has its own agent, built once: the model reads the context with read-only tools and
 answers by filling a schema (response_format). For the flow it is a black box behind the
-ProductOwner port: it keeps no memory between calls and never touches the flow's state.
+ProductOwner port: it keeps no memory between calls and never changes the flow's state.
 Only the publish task writes: it creates and updates the approved stories in Jira with its own tools.
+The tasks that analyze the context and write stories can ask the human with ask_human: the run pauses
+until the human answers, so their agents save their steps in the checkpointer of the flow that runs
+them (checkpointer=None), only to resume from them.
+
+A failed step must not be saved, or a retry would resume after it: so a model that answers with plain
+text, or a run past its limit of model calls, raises inside the model call, and the retry calls the
+model again. The limit counts the model calls of each stretch: until the human answers, or until a retry.
 """
 
 from langchain.agents import create_agent
-from langchain.agents.middleware import ModelCallLimitMiddleware
+from langchain.agents.middleware import AgentMiddleware, ModelCallLimitMiddleware
+from langchain.agents.middleware.model_call_limit import ModelCallLimitExceededError
 from langchain.agents.structured_output import ToolStrategy
 from langchain_core.language_models import BaseChatModel
-from langchain_core.messages import AIMessage
+from langchain_core.messages import AIMessage, ToolMessage
 
-from agent_flow.application.ports import ProductOwner
+from agent_flow.application.ports import AskHuman, ProductOwner
 from agent_flow.domain.agent_run import AgentResult, Usage
 from agent_flow.infrastructure.agents.product_owner.langchain import prompts
 from agent_flow.infrastructure.agents.product_owner.langchain.context import PoContext
+from agent_flow.infrastructure.agents.product_owner.langchain.human_tools import make_ask_human, read_asked
 from agent_flow.infrastructure.agents.product_owner.langchain.jira_tools import make_jira_tools
 from agent_flow.infrastructure.agents.product_owner.langchain.schemas import (
     Analysis,
@@ -26,6 +35,7 @@ from agent_flow.infrastructure.agents.product_owner.langchain.schemas import (
     PublishAnswer,
     SprintGoalAnswer,
 )
+from agent_flow.infrastructure.agents.product_owner.langchain.timing import Timing, read_time
 from agent_flow.infrastructure.agents.product_owner.langchain.tools import (
     list_approved_stories,
     list_sections,
@@ -37,21 +47,43 @@ CONTEXT_TOOLS = [list_sections, read_section]
 ALL_TOOLS = [*CONTEXT_TOOLS, list_approved_stories]
 
 TASKS = {
-    "analyze": (prompts.ANALYZE_SYSTEM, CONTEXT_TOOLS, Analysis),
     "propose_product_goal": (prompts.PROPOSE_PRODUCT_GOAL_SYSTEM, CONTEXT_TOOLS, ProductGoalAnswer),
-    "generate": (prompts.GENERATE_SYSTEM, CONTEXT_TOOLS, Generation),
-    "refine": (prompts.REFINE_SYSTEM, ALL_TOOLS, DraftAnswer),
-    "add_story": (prompts.ADD_STORY_SYSTEM, ALL_TOOLS, DraftAnswer),
     "propose_goal": (prompts.PROPOSE_GOAL_SYSTEM, [], SprintGoalAnswer),
     "propose_candidates": (prompts.PROPOSE_CANDIDATES_SYSTEM, [], CandidatesAnswer),
 }
 
+ASKING_TASKS = {
+    "analyze": (prompts.analyze_system, CONTEXT_TOOLS, Analysis),
+    "generate": (prompts.generate_system, CONTEXT_TOOLS, Generation),
+    "refine": (prompts.refine_system, ALL_TOOLS, DraftAnswer),
+    "add_story": (prompts.add_story_system, ALL_TOOLS, DraftAnswer),
+}
+
 MAX_MODEL_CALLS = 20
-PUBLISH_MAX_MODEL_CALLS = 40 
+PUBLISH_MAX_MODEL_CALLS = 40
 
 
 class AgentDidNotAnswer(RuntimeError):
     """The agent stopped without filling its schema."""
+
+
+class MustAnswer(AgentMiddleware):
+    """Keeps the agent working until it fills its schema.
+
+    A model that answers with plain text raises. A schema that failed validation is marked as an error: LangChain
+    leaves it as a success, and when the same turn also called other tools it ends the run without an answer.
+    """
+
+    def wrap_model_call(self, request, handler):
+        response = handler(request)
+        if response.structured_response is not None:
+            return response
+        for message in response.result:
+            if isinstance(message, ToolMessage):
+                message.status = "error"
+        if not any(isinstance(message, AIMessage) and message.tool_calls for message in response.result):
+            raise AgentDidNotAnswer("The Product Owner agent answered with plain text instead of filling the schema.")
+        return response
 
 
 class LangChainProductOwner(ProductOwner):
@@ -59,6 +91,9 @@ class LangChainProductOwner(ProductOwner):
         self,
         model: BaseChatModel,
         max_model_calls: int = MAX_MODEL_CALLS,
+        *,
+        max_questions: int,
+        ask: AskHuman | None = None,
         jira: JiraMcpClient | None = None,
         project_key: str = "",
     ):
@@ -66,6 +101,12 @@ class LangChainProductOwner(ProductOwner):
             task: self._build_agent(model, system_prompt, tools, schema, max_model_calls)
             for task, (system_prompt, tools, schema) in TASKS.items()
         }
+        if ask is not None:
+            ask_human = make_ask_human(ask, max_questions)
+            for task, (system_prompt, tools, schema) in ASKING_TASKS.items():
+                self.agents[task] = self._build_agent(
+                    model, system_prompt(max_questions), [*tools, ask_human], schema, max_model_calls, pauses=True
+                )
         if jira is not None:
             tools = make_jira_tools(jira, project_key)
             self.agents["publish"] = self._build_agent(
@@ -74,7 +115,7 @@ class LangChainProductOwner(ProductOwner):
 
     def analyze_context(self, instruction, context):
         message = prompts.task_message(instruction)
-        return self._ask("analyze", message, PoContext(context), lambda analysis: analysis.questions)
+        return self._ask("analyze", message, PoContext(context), lambda _: None)
 
     def propose_product_goal(self, instruction, context, previous, feedback):
         message = prompts.propose_product_goal_message(instruction, previous, feedback)
@@ -86,8 +127,8 @@ class LangChainProductOwner(ProductOwner):
             "generate", message, PoContext(context), lambda generation: [d.model_dump() for d in generation.stories]
         )
 
-    def refine_story(self, instruction, context, product_goal, story, approved, new_answers, new_feedback):
-        message = prompts.refine_message(instruction, product_goal, story, new_answers, new_feedback)
+    def refine_story(self, instruction, context, product_goal, story, approved, new_feedback):
+        message = prompts.refine_message(instruction, product_goal, story, new_feedback)
         return self._ask("refine", message, PoContext(context, approved), lambda draft: draft.model_dump())
 
     def add_story(self, instruction, context, product_goal, approved, request):
@@ -110,28 +151,47 @@ class LangChainProductOwner(ProductOwner):
             "publish", message, PoContext(""), lambda answer: {story.id: story.key for story in answer.stories}
         )
 
-    def _build_agent(self, model, system_prompt, tools, schema, max_model_calls):
+    def _build_agent(self, model, system_prompt, tools, schema, max_model_calls, pauses=False):
+        """An agent that pauses to ask the human keeps its steps in the checkpointer of the flow, to resume from them."""
         return create_agent(
             model=model,
             tools=tools,
             system_prompt=system_prompt,
             response_format=ToolStrategy(schema),
             context_schema=PoContext,
-            middleware=[ModelCallLimitMiddleware(run_limit=max_model_calls)],
-            checkpointer=False,
+            middleware=[
+                Timing(),
+                MustAnswer(),
+                ModelCallLimitMiddleware(run_limit=max_model_calls, exit_behavior="error"),
+            ],
+            checkpointer=None if pauses else False,
         )
 
     def _ask(self, task, message, context, read):
         """Run the task's agent until it fills its schema; the output is what read takes from the validated answer."""
-        result = self.agents[task].invoke({"messages": [{"role": "user", "content": message}]}, context=context)
+        if task not in self.agents:
+            raise RuntimeError(f"The Product Owner cannot do the '{task}' task: it was built without a way to ask the human")
+        try:
+            result = self.agents[task].invoke({"messages": [{"role": "user", "content": message}]}, context=context)
+        except ModelCallLimitExceededError as error:
+            raise AgentDidNotAnswer(
+                f"The Product Owner agent did not finish the '{task}' task: it reached its limit of model calls."
+            ) from error
         answer = result.get("structured_response")
         if answer is None:
-            raise AgentDidNotAnswer(
-                f"The Product Owner agent did not finish the '{task}' task: it answered with plain text"
-                " instead of filling the schema, or reached its limit of model calls."
-            )
-        model, usage = read_usage(result["messages"])
-        return AgentResult(success=True, output=read(answer), model=model, usage=usage)
+            raise AgentDidNotAnswer(f"The Product Owner agent ended the '{task}' task without filling its schema.")
+        messages = result["messages"]
+        model, usage = read_usage(messages)
+        started_at, duration_s = read_time(messages)
+        return AgentResult(
+            success=True,
+            output=read(answer),
+            model=model,
+            usage=usage,
+            asked=read_asked(messages),
+            started_at=started_at,
+            duration_s=duration_s,
+        )
 
 
 def read_usage(messages) -> tuple[str | None, Usage | None]:

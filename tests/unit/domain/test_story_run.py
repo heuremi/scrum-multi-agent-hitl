@@ -1,9 +1,12 @@
 import pytest
 
 from agent_flow.domain.backlog import Backlog, NoRun, RunInProgress
+from agent_flow.domain.question import InvalidReply
 from agent_flow.domain.story_run import Flow, NotRunOwner, RunStatus, StoriesAlreadySaved, StoryRun, WrongRunStatus
+from tests.fakes import QUESTION
 
 MACHINE = "this-machine"
+TEACHERS = {"selected": ["Teachers"], "other": "", "unknown": False}
 
 
 def run(status=RunStatus.RUNNING):
@@ -15,14 +18,26 @@ def test_a_question_waits_and_the_answer_runs_again():
     story_run.wait_for_answer("Who uses it?")
     assert (story_run.status, story_run.question) == (RunStatus.WAITING, "Who uses it?")
 
-    story_run.answer(MACHINE)
+    story_run.answer(MACHINE, "Students")
     assert (story_run.status, story_run.question) == (RunStatus.RUNNING, None)
+
+
+def test_questions_with_options_wait_for_one_fitting_answer_each():
+    story_run = run()
+    story_run.wait_for_answer("The Product Owner asks:", [QUESTION])
+
+    with pytest.raises(InvalidReply):
+        story_run.answer(MACHINE, "Teachers")
+    assert story_run.status == RunStatus.WAITING
+
+    story_run.answer(MACHINE, [TEACHERS])
+    assert (story_run.status, story_run.question, story_run.questions) == (RunStatus.RUNNING, None, [])
 
 
 @pytest.mark.parametrize("status", [RunStatus.RUNNING, RunStatus.STOPPED, RunStatus.FINISHED])
 def test_only_a_waiting_run_takes_an_answer(status):
     with pytest.raises(WrongRunStatus):
-        run(status).answer(MACHINE)
+        run(status).answer(MACHINE, "Students")
 
 
 def test_a_stopped_run_can_be_retried():
@@ -82,10 +97,10 @@ def test_a_running_or_finished_run_cannot_be_abandoned(status):
         run(status).abandon(MACHINE)
 
 
-@pytest.mark.parametrize("action", ["answer", "retry", "abandon"])
-def test_only_the_machine_that_started_it_can_continue_it(action):
+@pytest.mark.parametrize("action, args", [("answer", ["Students"]), ("retry", []), ("abandon", [])])
+def test_only_the_machine_that_started_it_can_continue_it(action, args):
     with pytest.raises(NotRunOwner):
-        getattr(run(RunStatus.STOPPED if action == "retry" else RunStatus.WAITING), action)("other-machine")
+        getattr(run(RunStatus.STOPPED if action == "retry" else RunStatus.WAITING), action)("other-machine", *args)
 
 
 def test_a_backlog_starts_one_run_at_a_time():
