@@ -2,7 +2,6 @@ import pytest
 
 from agent_flow.domain.story import (
     ALL_REVIEWED,
-    ANSWER_QUESTION,
     APPROVED,
     NEEDS_HUMAN_VALIDATION,
     PENDING,
@@ -10,7 +9,6 @@ from agent_flow.domain.story import (
     REJECTED,
     REVIEW,
     approved_context,
-    is_client_question,
     is_unknown_answer,
     new_story,
     reopen,
@@ -50,12 +48,8 @@ def test_all_reviewed_when_the_index_passes_the_last_story():
     assert next_story_step([story()], 1) == ALL_REVIEWED
 
 
-def test_open_questions_are_answered_first():
-    assert next_story_step([story(open_questions=["Which roles?"])], 0) == ANSWER_QUESTION
-
-
-def test_new_answers_refine_the_story():
-    assert next_story_step([story(answers=["Q: Which roles?\nA: Students"])], 0) == REFINE
+def test_questions_left_for_the_client_do_not_stop_the_review():
+    assert next_story_step([story(open_questions=["Which roles?"])], 0) == REVIEW
 
 
 def test_new_feedback_refines_the_story():
@@ -73,9 +67,6 @@ def test_update_story_returns_a_copy():
     assert stories[0]["status"] != APPROVED
 
 
-def test_reworded_client_question_is_recognized():
-    assert is_client_question("What's the budget?", ["What is the budget?"])
-    assert not is_client_question("Who are the users?", ["What is the budget?"])
 
 
 def test_unknown_reply():

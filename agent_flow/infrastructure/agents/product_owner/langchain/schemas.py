@@ -21,7 +21,9 @@ class DraftAnswer(BaseModel):
     source: str = Field(
         description="The exact sentences from the context or the human's answers that support the story."
     )
-    open_questions: list[str] = Field(description="Doubts about this story that the human must answer.")
+    open_questions: list[str] = Field(
+        description="The questions about this story the human answered 'No sé': the client answers them. Empty if none."
+    )
 
     @field_validator("as_a", "i_want", "so_that", "source")
     @classmethod

@@ -1,16 +1,14 @@
 from langgraph.types import interrupt
 
 from agent_flow.application.ports import ProductOwner
+from agent_flow.domain.agent_run import AgentResult
 from agent_flow.domain.product_goal import PRODUCT_GOAL, GoalReview, product_goal_review
-from agent_flow.domain.records import answer_record, proposal_record, review_record, story_review_record
+from agent_flow.domain.records import HumanAnswer, answer_record, proposal_record, review_record, story_review_record
 from agent_flow.domain.story import (
     APPROVED,
     NEEDS_HUMAN_VALIDATION,
     UserStory,
     approved_context,
-    has_new_feedback,
-    is_client_question,
-    is_unknown_answer,
     new_story,
     next_story_number,
     review_decision,
@@ -28,6 +26,15 @@ from agent_flow.infrastructure.orchestration.langgraph.workflows.user_stories.st
 PRODUCT_OWNER = "product_owner"
 
 
+def human_answers(context: str, result: AgentResult, story: str | None = None) -> tuple[str, list[HumanAnswer]]:
+    """What the human answered to the Product Owner in its run: the context with the answers, and one record each.
+
+    story is the story the run was about, or None when it was about the whole context.
+    """
+    records = [answer_record(story, [asked["question"]], asked["answer"], asked["at"]) for asked in result.asked]
+    return prompts.with_answers(context, result.asked), records
+
+
 def make_analyze_context(product_owner: ProductOwner):
     """The Product Owner asks the human what the context is missing; the answers join the context."""
 
@@ -37,10 +44,8 @@ def make_analyze_context(product_owner: ProductOwner):
             "analyze_context",
             lambda: product_owner.analyze_context(state["instruction"], state["context"]),
         )
-        if not result.asked:
-            return {"records": [run]}
-        answers = [answer_record(None, [asked["question"]], asked["answer"], asked["at"]) for asked in result.asked]
-        return {"context": state["context"] + prompts.answers_section(result.asked), "records": [run, *answers]}
+        context, answers = human_answers(state["context"], result)
+        return {"context": context, "records": [run, *answers]}
 
     return analyze_context
 
@@ -86,25 +91,10 @@ def make_generate_stories(product_owner: ProductOwner):
             lambda: product_owner.generate_stories(state["instruction"], state["context"], state["product_goal"]),
         )
         stories = [new_story(number, draft) for number, draft in enumerate(result.output, start=1)]
-        return {"in_review": stories, "records": [run]}
+        context, answers = human_answers(state["context"], result)
+        return {"context": context, "in_review": stories, "records": [run, *answers]}
 
     return generate_stories
-
-
-def answer_question(state: ReviewState):
-    index = state["current_index"]
-    story = state["in_review"][index]
-    question = story["open_questions"][0]
-    reply = interrupt(prompts.question_message(story, question))
-    record = answer_record(story["id"], [question], reply, now())
-    remaining = story["open_questions"][1:]
-
-    if is_unknown_answer(reply):
-        changes = {"open_questions": remaining, "client_questions": story["client_questions"] + [question]}
-    else:
-        changes = {"open_questions": remaining, "answers": story["answers"] + [f"Q: {question}\nA: {reply}"]}
-
-    return {"in_review": update_story(state["in_review"], index, changes), "records": [record]}
 
 
 def make_review_story(max_refinements):
@@ -134,12 +124,12 @@ def make_review_story(max_refinements):
 
 
 def make_refine_story(product_owner: ProductOwner):
+    """The Product Owner applies the human's new feedback, the last one of the story's history."""
+
     def refine_story(state: ReviewState):
         index = state["current_index"]
         story = state["in_review"][index]
         approved = approved_context(state["existing_stories"], state["in_review"])
-        new_answers = story["answers"][story["applied_answers"]:]
-        new_feedback = story["feedback_history"][-1] if has_new_feedback(story) else ""
 
         result, run = run_agent(
             PRODUCT_OWNER,
@@ -150,19 +140,16 @@ def make_refine_story(product_owner: ProductOwner):
                 state["product_goal"],
                 story,
                 approved,
-                new_answers,
-                new_feedback,
+                story["feedback_history"][-1],
             ),
         )
-        draft = result.output
-        open_questions = [q for q in draft["open_questions"] if not is_client_question(q, story["client_questions"])]
-        changes = {
-            **draft,
-            "open_questions": open_questions,
-            "refinements": story["refinements"] + (1 if has_new_feedback(story) else 0),
-            "applied_answers": len(story["answers"]),
+        changes = {**result.output, "refinements": story["refinements"] + 1}
+        context, answers = human_answers(state["context"], result, story["id"])
+        return {
+            "context": context,
+            "in_review": update_story(state["in_review"], index, changes),
+            "records": [run, *answers],
         }
-        return {"in_review": update_story(state["in_review"], index, changes), "records": [run]}
 
     return refine_story
 
@@ -177,7 +164,9 @@ def make_add_story(product_owner: ProductOwner):
                 state["instruction"], state["context"], state["product_goal"], approved, state["request"]
             ),
         )
-        return {"in_review": [new_story(next_story_number(state["existing_stories"]), result.output)], "records": [run]}
+        story = new_story(next_story_number(state["existing_stories"]), result.output)
+        context, answers = human_answers(state["context"], result, story["id"])
+        return {"context": context, "in_review": [story], "records": [run, *answers]}
 
     return add_story
 

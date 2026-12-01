@@ -3,7 +3,6 @@ from langgraph.graph import END, START, StateGraph
 from agent_flow.application.ports import ProductOwner
 from agent_flow.domain.story_run import Flow
 from agent_flow.infrastructure.orchestration.langgraph.workflows.user_stories.nodes import (
-    answer_question,
     make_add_story,
     make_analyze_context,
     make_generate_stories,
@@ -28,15 +27,14 @@ from agent_flow.infrastructure.orchestration.langgraph.workflows.user_stories.st
     UserStoriesState,
 )
 
-REVIEW_NODES = ["answer_question", "refine_story", "review_story"]
+REVIEW_NODES = ["refine_story", "review_story"]
 PUBLISH = "publish"
 
 
 def build_review_graph(product_owner: ProductOwner, max_refinements: int):
-    """For each story of the run, in order: the human answers its questions, then approves, rejects or refines it."""
+    """For each story of the run, in order: the human approves, rejects or refines it."""
     builder = StateGraph(ReviewState, input_schema=ReviewInput)
 
-    builder.add_node("answer_question", answer_question)
     builder.add_node("refine_story", make_refine_story(product_owner))
     builder.add_node("review_story", make_review_story(max_refinements))
 

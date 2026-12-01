@@ -101,14 +101,13 @@ class ProductOwner(Protocol):
     """Each method returns its answer in AgentResult.output, with the model and the tokens it used.
 
     A run that does not give an answer raises instead of returning success=False.
+    The tasks that write or analyze stories may ask the human while they work: the questions and
+    the answers are in AgentResult.asked.
     """
 
     @abstractmethod
     def analyze_context(self, instruction: str, context: str) -> AgentResult[None]:
-        """Ask the human what the context is missing to write the stories; the answers are in AgentResult.asked.
-
-        It asks nothing when the context is enough.
-        """
+        """Ask the human what the context is missing to write the stories; it asks nothing when the context is enough."""
         ...
 
     @abstractmethod
@@ -129,7 +128,6 @@ class ProductOwner(Protocol):
         product_goal: str,
         story: UserStory,
         approved: list[UserStory],
-        new_answers: list[str],
         new_feedback: str,
     ) -> AgentResult[StoryDraft]: ...
 

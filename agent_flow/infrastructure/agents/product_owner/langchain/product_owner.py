@@ -4,8 +4,9 @@ Each task has its own agent, built once: the model reads the context with read-o
 answers by filling a schema (response_format). For the flow it is a black box behind the
 ProductOwner port: it keeps no memory between calls and never touches the flow's state.
 Only the publish task writes: it creates and updates the approved stories in Jira with its own tools.
-The analyze task can ask the human with ask_human: the run pauses until the human answers, so its
-agent saves its steps in the checkpointer of the flow that runs it (checkpointer=None).
+The tasks that analyze the context and write stories can ask the human with ask_human: the run pauses
+until the human answers, so their agents save their steps in the checkpointer of the flow that runs
+them (checkpointer=None).
 """
 
 from langchain.agents import create_agent
@@ -42,11 +43,15 @@ ALL_TOOLS = [*CONTEXT_TOOLS, list_approved_stories]
 
 TASKS = {
     "propose_product_goal": (prompts.PROPOSE_PRODUCT_GOAL_SYSTEM, CONTEXT_TOOLS, ProductGoalAnswer),
-    "generate": (prompts.GENERATE_SYSTEM, CONTEXT_TOOLS, Generation),
-    "refine": (prompts.REFINE_SYSTEM, ALL_TOOLS, DraftAnswer),
-    "add_story": (prompts.ADD_STORY_SYSTEM, ALL_TOOLS, DraftAnswer),
     "propose_goal": (prompts.PROPOSE_GOAL_SYSTEM, [], SprintGoalAnswer),
     "propose_candidates": (prompts.PROPOSE_CANDIDATES_SYSTEM, [], CandidatesAnswer),
+}
+
+ASKING_TASKS = {
+    "analyze": (prompts.analyze_system, CONTEXT_TOOLS, Analysis),
+    "generate": (prompts.generate_system, CONTEXT_TOOLS, Generation),
+    "refine": (prompts.refine_system, ALL_TOOLS, DraftAnswer),
+    "add_story": (prompts.add_story_system, ALL_TOOLS, DraftAnswer),
 }
 
 MAX_MODEL_CALLS = 20
@@ -73,10 +78,11 @@ class LangChainProductOwner(ProductOwner):
             for task, (system_prompt, tools, schema) in TASKS.items()
         }
         if ask is not None:
-            tools = [*CONTEXT_TOOLS, make_ask_human(ask, max_questions)]
-            self.agents["analyze"] = self._build_agent(
-                model, prompts.analyze_system(max_questions), tools, Analysis, max_model_calls, pauses=True
-            )
+            ask_human = make_ask_human(ask, max_questions)
+            for task, (system_prompt, tools, schema) in ASKING_TASKS.items():
+                self.agents[task] = self._build_agent(
+                    model, system_prompt(max_questions), [*tools, ask_human], schema, max_model_calls, pauses=True
+                )
         if jira is not None:
             tools = make_jira_tools(jira, project_key)
             self.agents["publish"] = self._build_agent(
@@ -84,8 +90,6 @@ class LangChainProductOwner(ProductOwner):
             )
 
     def analyze_context(self, instruction, context):
-        if "analyze" not in self.agents:
-            raise RuntimeError("The Product Owner has no way to ask the human")
         message = prompts.task_message(instruction)
         return self._ask("analyze", message, PoContext(context), lambda _: None)
 
@@ -99,8 +103,8 @@ class LangChainProductOwner(ProductOwner):
             "generate", message, PoContext(context), lambda generation: [d.model_dump() for d in generation.stories]
         )
 
-    def refine_story(self, instruction, context, product_goal, story, approved, new_answers, new_feedback):
-        message = prompts.refine_message(instruction, product_goal, story, new_answers, new_feedback)
+    def refine_story(self, instruction, context, product_goal, story, approved, new_feedback):
+        message = prompts.refine_message(instruction, product_goal, story, new_feedback)
         return self._ask("refine", message, PoContext(context, approved), lambda draft: draft.model_dump())
 
     def add_story(self, instruction, context, product_goal, approved, request):
@@ -137,6 +141,8 @@ class LangChainProductOwner(ProductOwner):
 
     def _ask(self, task, message, context, read):
         """Run the task's agent until it fills its schema; the output is what read takes from the validated answer."""
+        if task not in self.agents:
+            raise RuntimeError(f"The Product Owner cannot do the '{task}' task: it was built without a way to ask the human")
         result = self.agents[task].invoke({"messages": [{"role": "user", "content": message}]}, context=context)
         answer = result.get("structured_response")
         if answer is None:

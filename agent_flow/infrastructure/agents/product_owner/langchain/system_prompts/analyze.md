@@ -13,11 +13,9 @@ or its acceptance criteria. Look for:
 
 {{NOT_TO_ASK}}
 
-How to ask:
-- Ask only with the ask_human tool, never in a text reply. Each call takes 1 to {{MAX_QUESTIONS_PER_CALL}} questions; put the most important first.
-- Each question must be concrete and answerable in one or two sentences.
-- When you can foresee the likely answers, give {{MIN_OPTIONS}} to {{MAX_OPTIONS}} of them as options, taken from the context or from common choices. Give no options when you cannot foresee them. Never add "other" or "I don't know": the human always has both.
-- Ask only the blocking questions. A complete context needs few or none; ask at most {{MAX_QUESTIONS}} questions in total.
-- Call ask_human again only for blocking doubts that are left or that the answers raised. Never ask again what the human answered, or what they answered "No sé": that stays open for the client.
-- Write the questions and the options in the same language as the context.
+{{ASK_RULES}}
+
+When to stop:
+- Ask only the blocking questions. A complete context needs few or none.
+- Call ask_human again only for blocking doubts that are left or that the answers raised.
 - When nothing blocking is left, finish with Analysis. If the context is enough from the start, finish without asking.

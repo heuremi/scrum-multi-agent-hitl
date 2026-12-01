@@ -5,8 +5,9 @@ from langgraph.checkpoint.memory import InMemorySaver
 from pydantic import Field
 
 from agent_flow.domain.backlog import Backlog
-from agent_flow.domain.story import new_story
+from agent_flow.domain.story import new_story, reopen
 from agent_flow.infrastructure.agents.product_owner.langchain.product_owner import (
+    ASKING_TASKS,
     TASKS,
     AgentDidNotAnswer,
     LangChainProductOwner,
@@ -81,6 +82,10 @@ def tool_results(model):
     return [message.content for message in model.sent[-1] if isinstance(message, ToolMessage)]
 
 
+def never_ask(questions):
+    pytest.fail(f"the human was asked {questions}")
+
+
 def test_the_agent_reads_the_context_with_its_tools():
     model = scripted(
         call("list_sections", "1"),
@@ -88,15 +93,10 @@ def test_the_agent_reads_the_context_with_its_tools():
         call("Generation", "3", stories=[DRAFT]),
     )
 
-    stories = LangChainProductOwner(model).generate_stories("Write the stories", DOCUMENT, "").output
+    stories = LangChainProductOwner(model, ask=never_ask).generate_stories("Write the stories", DOCUMENT, "").output
 
     assert stories == [DRAFT]
     assert tool_results(model)[:2] == ["Users\nScope", "- Teachers book rooms."]
-
-
-def never_ask(questions):
-    pytest.fail(f"the human was asked {questions}")
-
 
 def test_the_context_is_not_in_the_message():
     model = scripted(call("Analysis", "1"))
@@ -152,9 +152,28 @@ def test_a_question_that_breaks_the_rules_goes_back_to_the_model():
     assert "give 2 to 4 options, or none" in tool_results(model)[0]
 
 
-def test_without_a_way_to_ask_the_product_owner_cannot_analyze():
+def test_without_a_way_to_ask_the_product_owner_cannot_analyze_or_write_stories():
+    owner = LangChainProductOwner(scripted())
+
     with pytest.raises(RuntimeError):
-        LangChainProductOwner(scripted()).analyze_context("Write the stories", DOCUMENT)
+        owner.analyze_context("Write the stories", DOCUMENT)
+    with pytest.raises(RuntimeError):
+        owner.generate_stories("Write the stories", DOCUMENT, "")
+
+
+def test_a_refinement_pauses_inside_the_review_and_resumes_from_the_question():
+    model = scripted(call("ask_human", "1", questions=[QUESTION]), call("DraftAnswer", "2", **DRAFT))
+    stories = LangGraphStoryWorkflow(
+        build_user_stories_graph(LangChainProductOwner(model, ask=ask_human), 3, checkpointer=InMemorySaver())
+    )
+    backlog = Backlog("b1", "Write the stories", DOCUMENT, [new_story(1, DRAFT)])
+
+    step = stories.refine("run-1", backlog, reopen(backlog.stories[0], "Shorter"))
+    assert step.questions == [QUESTION]
+
+    step = stories.answer("run-1", [TEACHERS])
+    assert step.question.startswith("Story 1 of 1")
+    assert len(model.sent) == 2
 
 
 def test_the_analysis_pauses_the_flow_and_resumes_from_the_question():
@@ -197,7 +216,7 @@ def test_each_run_reports_when_it_started_and_how_long_it_worked():
 def test_the_stories_are_asked_with_the_product_goal():
     model = scripted(call("Generation", "1", stories=[DRAFT]))
 
-    LangChainProductOwner(model).generate_stories("Write the stories", DOCUMENT, "Teachers book rooms.")
+    LangChainProductOwner(model, ask=never_ask).generate_stories("Write the stories", DOCUMENT, "Teachers book rooms.")
 
     message = model.sent[0][-1].content
     assert message == "Instruction from the student:\nWrite the stories\n\nProduct goal:\nTeachers book rooms."
@@ -234,7 +253,7 @@ def test_the_agent_sees_the_approved_stories():
         call("DraftAnswer", "2", **{**DRAFT, "i_want": "to cancel a booking"}),
     )
 
-    draft = LangChainProductOwner(model).add_story("Write the stories", DOCUMENT, "", approved, "Cancel a booking").output
+    draft = LangChainProductOwner(model, ask=never_ask).add_story("Write the stories", DOCUMENT, "", approved, "Cancel a booking").output
 
     assert draft["i_want"] == "to cancel a booking"
     assert "[US-1]" in tool_results(model)[0]
@@ -247,7 +266,7 @@ def test_a_validation_error_goes_back_to_the_model():
     )
     story = new_story(1, DRAFT)
 
-    draft = LangChainProductOwner(model).refine_story("Write the stories", DOCUMENT, "", story, [], [], "Shorter").output
+    draft = LangChainProductOwner(model, ask=never_ask).refine_story("Write the stories", DOCUMENT, "", story, [], "Shorter").output
 
     assert draft == DRAFT
     assert "must not be empty" in tool_results(model)[0]
@@ -257,14 +276,14 @@ def test_a_plain_text_answer_is_an_error():
     model = scripted(AIMessage(content="Here are your stories."))
 
     with pytest.raises(AgentDidNotAnswer):
-        LangChainProductOwner(model).generate_stories("Write the stories", DOCUMENT, "")
+        LangChainProductOwner(model, ask=never_ask).generate_stories("Write the stories", DOCUMENT, "")
 
 
 def test_the_agent_stops_at_the_call_limit():
     model = scripted(call("list_sections", "1"), call("Generation", "2", stories=[DRAFT]))
 
     with pytest.raises(AgentDidNotAnswer):
-        LangChainProductOwner(model, max_model_calls=1).generate_stories("Write the stories", DOCUMENT, "")
+        LangChainProductOwner(model, max_model_calls=1, ask=never_ask).generate_stories("Write the stories", DOCUMENT, "")
 
     assert len(model.sent) == 1
 
@@ -275,7 +294,7 @@ def test_an_api_error_reaches_the_flow_as_it_is():
         yield
 
     with pytest.raises(RuntimeError, match="401 invalid API key"):
-        LangChainProductOwner(ScriptedChatModel(messages=failing())).generate_stories("Write the stories", DOCUMENT, "")
+        LangChainProductOwner(ScriptedChatModel(messages=failing()), ask=never_ask).generate_stories("Write the stories", DOCUMENT, "")
 
 
 def test_the_answer_comes_with_the_model_and_the_tokens_of_all_its_calls():
@@ -286,7 +305,7 @@ def test_the_answer_comes_with_the_model_and_the_tokens_of_all_its_calls():
         ),
     )
 
-    result = LangChainProductOwner(model).generate_stories("Write the stories", DOCUMENT, "")
+    result = LangChainProductOwner(model, ask=never_ask).generate_stories("Write the stories", DOCUMENT, "")
 
     assert result.success
     assert result.model == "openai/gpt-test"
@@ -312,6 +331,17 @@ def test_each_task_prompt_names_exactly_its_tools(task):
 
     for tool in [list_sections, read_section, list_approved_stories]:
         assert (tool.name in system_prompt) == (tool in tools), tool.name
+    assert "ask_human" not in system_prompt
+
+
+@pytest.mark.parametrize("task", ASKING_TASKS)
+def test_each_asking_task_prompt_names_its_tools_and_ask_human(task):
+    system_prompt, tools, _ = ASKING_TASKS[task]
+    prompt = system_prompt(10)
+
+    for tool in [list_sections, read_section, list_approved_stories]:
+        assert (tool.name in prompt) == (tool in tools), tool.name
+    assert "ask_human" in prompt
 
 
 BACKLOG = [{"key": "SCRUM-1", "summary": "Book a room", "description": "As a teacher I want to book a room.", "story_points": None}]

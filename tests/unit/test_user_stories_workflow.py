@@ -29,7 +29,7 @@ def backlog(*stories):
 
 
 def test_generate_runs_until_every_story_is_reviewed():
-    stories = workflow(FakeProductOwner(questions=[QUESTION], stories=[DRAFT]))
+    stories = workflow(FakeProductOwner(asks={"analyze_context": [QUESTION]}, stories=[DRAFT]))
 
     step = stories.generate("run-1", backlog())
     assert step == WaitingForAnswer("The Product Owner needs your answers to go on.", [QUESTION])

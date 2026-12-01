@@ -15,18 +15,16 @@ def product_goal_message(goal, refinements):
     return "The Product Owner proposes this product goal:\n" + goal + "\n\n" + options
 
 
-def answers_section(asked: list[AskedQuestion]) -> str:
-    return "\n\n## Questions answered by the human\n" + format_asked(asked)
+ANSWERS_HEADING = "## Questions answered by the human"
+
+
+def with_answers(context: str, asked: list[AskedQuestion]) -> str:
+    """The context with the human's new answers at the end, in the one section that keeps them all."""
+    if not asked:
+        return context
+    separator = "\n\n" if ANSWERS_HEADING in context else f"\n\n{ANSWERS_HEADING}\n"
+    return context + separator + format_asked(asked)
 
 
 def review_message(story, number, total):
     return f"Story {number} of {total}\n\n" + format_story(story) + "\n\n" + REVIEW_OPTIONS
-
-
-def question_message(story, question):
-    left = len(story["open_questions"])
-    return (
-        f"Question about {story['id']} ({left} left): {story['i_want']}\n\n"
-        + question
-        + '\n\nAnswer this question, or reply "no sé" if you do not know (it will stay pending).'
-    )
