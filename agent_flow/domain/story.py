@@ -7,7 +7,6 @@ NEEDS_HUMAN_VALIDATION = "needs_human_validation"
 
 APPROVE_WORDS = {"aprobar", "approve"}
 REJECT_WORDS = {"rechazar", "reject"}
-UNKNOWN_WORDS = {"no sé", "no se", "nose", "no lo sé", "no lo se", ""}
 
 ALL_REVIEWED = "all_reviewed"
 REFINE = "refine"
@@ -123,7 +122,3 @@ def review_decision(reply: str, refinements: int, max_refinements: int) -> str |
     if refinements >= max_refinements:
         return NEEDS_HUMAN_VALIDATION
     return None
-
-
-def is_unknown_answer(reply: str) -> bool:
-    return reply.strip().lower() in UNKNOWN_WORDS

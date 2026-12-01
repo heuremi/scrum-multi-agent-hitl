@@ -1,6 +1,6 @@
 import pytest
 
-from agent_flow.domain.question import InvalidReply, answer_problem, answer_text, check_reply
+from agent_flow.domain.question import InvalidReply, answer_problem, answer_text, answered, check_reply
 from tests.fakes import QUESTION
 
 SEVERAL = {**QUESTION, "multi_select": True}
@@ -65,3 +65,9 @@ def test_answers_that_do_not_fit(question, given):
 )
 def test_only_the_answer_is_kept_as_text(given, text):
     assert answer_text(given) == text
+
+
+def test_only_the_no_se_choice_marks_an_answer_as_unknown():
+    pairs = answered([QUESTION, QUESTION], [answer(other="no se"), answer(unknown=True)], "2026-11-30T12:00:00+00:00")
+
+    assert [(pair["answer"], pair["unknown"]) for pair in pairs] == [("no se", False), ("No sé", True)]

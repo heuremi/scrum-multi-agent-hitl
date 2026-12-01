@@ -39,6 +39,7 @@ STORY_RULES = (
 READ_CONTEXT = (
     "- The context document is not in the message. Call list_sections, "
     "then read_section for every section you need.\n"
+    "- Read each section only once: what you read stays in this conversation.\n"
     "- Never write about a section you did not read.\n"
     "- If list_sections shows answers from the human, always read them: they complete or correct the rest.\n"
 )

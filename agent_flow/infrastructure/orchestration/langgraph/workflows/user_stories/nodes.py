@@ -31,7 +31,7 @@ def human_answers(context: str, result: AgentResult, story: str | None = None) -
 
     story is the story the run was about, or None when it was about the whole context.
     """
-    records = [answer_record(story, [asked["question"]], asked["answer"], asked["at"]) for asked in result.asked]
+    records = [answer_record(story, asked) for asked in result.asked]
     return prompts.with_answers(context, result.asked), records
 
 

@@ -2,15 +2,20 @@
 
 Each task has its own agent, built once: the model reads the context with read-only tools and
 answers by filling a schema (response_format). For the flow it is a black box behind the
-ProductOwner port: it keeps no memory between calls and never touches the flow's state.
+ProductOwner port: it keeps no memory between calls and never changes the flow's state.
 Only the publish task writes: it creates and updates the approved stories in Jira with its own tools.
 The tasks that analyze the context and write stories can ask the human with ask_human: the run pauses
 until the human answers, so their agents save their steps in the checkpointer of the flow that runs
-them (checkpointer=None).
+them (checkpointer=None), only to resume from them.
+
+A failed step must not be saved, or a retry would resume after it: so a model that answers with plain
+text, or a run past its limit of model calls, raises inside the model call, and the retry calls the
+model again. The limit counts the model calls of each stretch: until the human answers, or until a retry.
 """
 
 from langchain.agents import create_agent
-from langchain.agents.middleware import ModelCallLimitMiddleware
+from langchain.agents.middleware import AgentMiddleware, ModelCallLimitMiddleware
+from langchain.agents.middleware.model_call_limit import ModelCallLimitExceededError
 from langchain.agents.structured_output import ToolStrategy
 from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import AIMessage
@@ -61,6 +66,17 @@ PUBLISH_MAX_MODEL_CALLS = 40
 
 class AgentDidNotAnswer(RuntimeError):
     """The agent stopped without filling its schema."""
+
+
+class MustAnswer(AgentMiddleware):
+    """Raises when the model answers with plain text instead of calling a tool or filling the schema."""
+
+    def wrap_model_call(self, request, handler):
+        response = handler(request)
+        called = any(isinstance(message, AIMessage) and message.tool_calls for message in response.result)
+        if response.structured_response is None and not called:
+            raise AgentDidNotAnswer("The Product Owner agent answered with plain text instead of filling the schema.")
+        return response
 
 
 class LangChainProductOwner(ProductOwner):
@@ -135,7 +151,11 @@ class LangChainProductOwner(ProductOwner):
             system_prompt=system_prompt,
             response_format=ToolStrategy(schema),
             context_schema=PoContext,
-            middleware=[Timing(), ModelCallLimitMiddleware(run_limit=max_model_calls)],
+            middleware=[
+                Timing(),
+                MustAnswer(),
+                ModelCallLimitMiddleware(run_limit=max_model_calls, exit_behavior="error"),
+            ],
             checkpointer=None if pauses else False,
         )
 
@@ -143,13 +163,13 @@ class LangChainProductOwner(ProductOwner):
         """Run the task's agent until it fills its schema; the output is what read takes from the validated answer."""
         if task not in self.agents:
             raise RuntimeError(f"The Product Owner cannot do the '{task}' task: it was built without a way to ask the human")
-        result = self.agents[task].invoke({"messages": [{"role": "user", "content": message}]}, context=context)
-        answer = result.get("structured_response")
-        if answer is None:
+        try:
+            result = self.agents[task].invoke({"messages": [{"role": "user", "content": message}]}, context=context)
+        except ModelCallLimitExceededError as error:
             raise AgentDidNotAnswer(
-                f"The Product Owner agent did not finish the '{task}' task: it answered with plain text"
-                " instead of filling the schema, or reached its limit of model calls."
-            )
+                f"The Product Owner agent did not finish the '{task}' task: it reached its limit of model calls."
+            ) from error
+        answer = result["structured_response"]
         messages = result["messages"]
         model, usage = read_usage(messages)
         started_at, duration_s = read_time(messages)

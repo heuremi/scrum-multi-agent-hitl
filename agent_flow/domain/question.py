@@ -43,10 +43,14 @@ UNKNOWN = "No sé"
 
 
 class AskedQuestion(TypedDict):
-    """A question the agent asked and the human's answer as text (never its options); at is when the human answered."""
+    """A question the agent asked and the human's answer as text (never its options).
+
+    unknown is True when the human answered "No sé"; at is when the human answered.
+    """
 
     question: str
     answer: str
+    unknown: bool
     at: str
 
 
@@ -84,7 +88,10 @@ def answer_problem(question: Question, answer: Answer) -> str | None:
 
 
 def answered(questions: list[Question], answers: list[Answer], at: str) -> list[AskedQuestion]:
-    return [{"question": q["question"], "answer": answer_text(a), "at": at} for q, a in zip(questions, answers)]
+    return [
+        {"question": question["question"], "answer": answer_text(answer), "unknown": answer["unknown"], "at": at}
+        for question, answer in zip(questions, answers)
+    ]
 
 
 def answer_text(answer: Answer) -> str:

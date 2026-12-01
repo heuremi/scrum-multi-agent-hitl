@@ -288,6 +288,74 @@ def test_the_agent_stops_at_the_call_limit():
     assert len(model.sent) == 1
 
 
+class Steps:
+    """The model's answers in order; an exception in the list is raised instead, like a failing API."""
+
+    def __init__(self, *steps):
+        self.steps = list(steps)
+
+    def __iter__(self):
+        return self
+
+    def __next__(self):
+        step = self.steps.pop(0)
+        if isinstance(step, Exception):
+            raise step
+        return step
+
+
+@pytest.mark.parametrize(
+    "failure, max_model_calls, error",
+    [
+        ([RuntimeError("503 provider down")], 20, RuntimeError),
+        ([AIMessage(content="No hay nada más que preguntar.")], 20, AgentDidNotAnswer),
+        ([call("list_sections", "2"), call("list_sections", "3")], 2, AgentDidNotAnswer),
+    ],
+)
+def test_a_retry_after_the_human_answered_goes_on_without_asking_again(failure, max_model_calls, error):
+    model = ScriptedChatModel(
+        messages=Steps(
+            call("ask_human", "1", questions=[QUESTION]),
+            *failure,
+            call("Analysis", "4"),
+            call("ProductGoalAnswer", "5", goal="Teachers book rooms."),
+        )
+    )
+    owner = LangChainProductOwner(model, max_model_calls=max_model_calls, ask=ask_human)
+    stories = LangGraphStoryWorkflow(build_user_stories_graph(owner, 3, checkpointer=InMemorySaver()))
+    stories.generate("run-1", Backlog("b1", "Write the stories", DOCUMENT))
+
+    with pytest.raises(error):
+        stories.answer("run-1", [TEACHERS])
+    step = stories.retry("run-1")
+
+    assert step.question.startswith("The Product Owner proposes this product goal:")
+    asked = [m for m in model.sent[-2] if isinstance(m, ToolMessage) and m.name == "ask_human"]
+    assert [m.content for m in asked] == ["Q: Who books the rooms?\nA: Teachers"]
+
+
+def test_only_the_first_ask_human_of_a_turn_asks():
+    asked = []
+
+    def ask(questions):
+        asked.append(questions)
+        return [TEACHERS]
+
+    both = AIMessage(
+        content="",
+        tool_calls=[
+            {"name": "ask_human", "args": {"questions": [QUESTION]}, "id": "1"},
+            {"name": "ask_human", "args": {"questions": [QUESTION]}, "id": "2"},
+        ],
+    )
+    model = scripted(both, call("Analysis", "3"))
+
+    result = LangChainProductOwner(model, ask=ask).analyze_context("Write the stories", DOCUMENT)
+
+    assert len(asked) == len(result.asked) == 1
+    assert "Nothing was asked: put all your questions in a single ask_human call." in tool_results(model)
+
+
 def test_an_api_error_reaches_the_flow_as_it_is():
     def failing():
         raise RuntimeError("401 invalid API key")

@@ -72,6 +72,7 @@ def make_ask_human(ask: AskHuman, max_questions: int):
     """The ask_human tool; ask shows the questions to the human and may pause the run until they answer.
 
     A run asks at most max_questions in all: past that, the tool asks nothing and tells the model how many are left.
+    Only the first ask_human call of a model turn asks: calls made together cannot see each other's questions.
     """
 
     @tool(ASK_HUMAN, args_schema=AskHumanInput, response_format="content_and_artifact")
@@ -81,7 +82,10 @@ def make_ask_human(ask: AskHuman, max_questions: int):
         For each question the human chooses your options, writes another answer, or answers "No sé"
         (they do not know: the client has to answer it later).
         """
-        left = max_questions - len(read_asked(runtime.state["messages"]))
+        messages = runtime.state["messages"]
+        if runtime.tool_call_id != first_ask(messages[-1]):
+            return ONE_CALL, []
+        left = max_questions - len(read_asked(messages))
         if len(questions) > left:
             return too_many(left, max_questions), []
         asked = [question.model_dump() for question in questions]
@@ -89,6 +93,14 @@ def make_ask_human(ask: AskHuman, max_questions: int):
         return format_asked(pairs), pairs
 
     return ask_human
+
+
+ONE_CALL = "Nothing was asked: put all your questions in a single ask_human call."
+
+
+def first_ask(message) -> str | None:
+    """The id of the first ask_human call of the model's message."""
+    return next((call["id"] for call in message.tool_calls if call["name"] == ASK_HUMAN), None)
 
 
 def too_many(left: int, max_questions: int) -> str:

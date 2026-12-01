@@ -9,7 +9,6 @@ from agent_flow.domain.story import (
     REJECTED,
     REVIEW,
     approved_context,
-    is_unknown_answer,
     new_story,
     reopen,
     next_story_step,
@@ -67,10 +66,6 @@ def test_update_story_returns_a_copy():
     assert stories[0]["status"] != APPROVED
 
 
-
-
-def test_unknown_reply():
-    assert is_unknown_answer(" No sé ")
 
 
 def test_new_story_is_not_tracked_yet():
