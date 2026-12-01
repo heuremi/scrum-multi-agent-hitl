@@ -3,7 +3,7 @@ from dataclasses import dataclass
 from agent_flow.domain.agent_run import CodeChanges, Usage
 from agent_flow.domain.product_goal import PRODUCT_GOAL
 from agent_flow.domain.records import AGENT_PROPOSAL, AGENT_RUN, HUMAN_ANSWER, HUMAN_REVIEW, Record
-from agent_flow.domain.story import APPROVED
+from agent_flow.domain.story import APPROVED, NEEDS_HUMAN_VALIDATION, REJECTED
 from agent_flow.domain.story_run import Flow
 
 USAGE_FIELDS = ("input_tokens", "output_tokens", "reasoning_tokens", "cache_read_tokens", "cache_write_tokens")
@@ -76,10 +76,16 @@ class StoryRefinements:
 
 @dataclass(frozen=True)
 class StoriesMetrics(FlowMetrics):
-    """The metrics of a flow that writes new stories; the rate is None while no story was reviewed."""
+    """The metrics of a flow that writes new stories.
+
+    Each reviewed story ends approved, rejected or at the refinement limit, so the three rates add up to 1; they are
+    None while no story was reviewed.
+    """
 
     stories_reviewed: int
     story_acceptance_rate: float | None
+    story_rejection_rate: float | None
+    story_limit_rate: float | None
 
 
 @dataclass(frozen=True)
@@ -160,12 +166,13 @@ def flow_metrics(records: list[Record]) -> FlowMetrics:
 
 
 def stories_metrics(records: list[Record]) -> StoriesMetrics:
-    stories = reviewed_stories(records)
-    accepted = [story for story in stories if story.status == APPROVED]
+    statuses = [story.status for story in reviewed_stories(records)]
     return StoriesMetrics(
         **vars(flow_metrics(records)),
-        stories_reviewed=len(stories),
-        story_acceptance_rate=rate(len(accepted), len(stories)),
+        stories_reviewed=len(statuses),
+        story_acceptance_rate=rate(statuses.count(APPROVED), len(statuses)),
+        story_rejection_rate=rate(statuses.count(REJECTED), len(statuses)),
+        story_limit_rate=rate(statuses.count(NEEDS_HUMAN_VALIDATION), len(statuses)),
     )
 
 

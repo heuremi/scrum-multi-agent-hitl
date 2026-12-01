@@ -186,6 +186,7 @@ def test_metrics_of_the_project_start():
     assert metrics.human_clarifications == 2
     assert (metrics.product_goal_iterations, metrics.product_goal_approved) == (2, True)
     assert (metrics.stories_reviewed, metrics.story_acceptance_rate) == (3, 0.667)
+    assert (metrics.story_rejection_rate, metrics.story_limit_rate) == (0.333, 0.0)
 
 
 def test_a_product_goal_the_human_wrote_after_the_last_proposal_is_not_approved():
@@ -212,6 +213,7 @@ def test_the_stories_added_outside_the_project_start_count_apart():
 
     assert (metrics.add.runs, metrics.add.duration_s, metrics.add.human_clarifications) == (2, 5.0, 1)
     assert (metrics.add.stories_reviewed, metrics.add.story_acceptance_rate) == (2, 0.5)
+    assert (metrics.add.story_rejection_rate, metrics.add.story_limit_rate) == (0.0, 0.5)
     assert (metrics.generate.stories_reviewed, metrics.generate.story_acceptance_rate) == (1, 1.0)
 
 
@@ -275,5 +277,6 @@ def test_a_flow_without_finished_runs_has_no_rates():
     metrics = backlog_metrics([])
 
     assert (metrics.generate.runs, metrics.generate.total_tokens, metrics.generate.story_acceptance_rate) == (0, 0, None)
+    assert (metrics.add.story_rejection_rate, metrics.add.story_limit_rate) == (None, None)
     assert (metrics.generate.product_goal_iterations, metrics.generate.product_goal_approved) == (None, None)
     assert (metrics.refine.refinement_acceptance_rate, metrics.refine.average_refinements_to_approve) == (None, None)

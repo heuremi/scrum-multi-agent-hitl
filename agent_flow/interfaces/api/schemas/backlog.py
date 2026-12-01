@@ -110,6 +110,8 @@ class FlowMetricsResponse(BaseModel):
 class StoriesMetricsResponse(FlowMetricsResponse):
     stories_reviewed: int
     story_acceptance_rate: float | None
+    story_rejection_rate: float | None
+    story_limit_rate: float | None
 
 
 class GenerateMetricsResponse(StoriesMetricsResponse):
