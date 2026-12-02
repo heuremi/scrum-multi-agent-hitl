@@ -14,11 +14,18 @@ import StopTitle from './StopTitle'
 
 /** The ceremony as a vertical line: Why, What, How and Close are its stations. Without a planning it only shows what comes. */
 export default function Agenda(props: Partial<Live>) {
-  const [hint, setHint] = useState<ReplyAction | null>(null)
   const live = props.sprint && props.agenda && props.history ? (props as Live) : null
   const planning = live?.sprint.planning
   const position = live?.agenda.position ?? null
   const unknown = planning?.status === 'waiting' && !position
+  const asked = `${planning?.id}:${planning?.question}`
+  // A button that leaves with its question never reports a blur or a pointer leave, so a hint only counts for the question it was given on.
+  const [given, setGiven] = useState<{ action: ReplyAction; asked: string } | null>(null)
+  const hint = given?.asked === asked ? given.action : null
+
+  function setHint(action: ReplyAction | null) {
+    setGiven(action ? { action, asked } : null)
+  }
 
   return (
     <>
