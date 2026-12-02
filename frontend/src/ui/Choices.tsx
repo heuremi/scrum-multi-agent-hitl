@@ -1,5 +1,5 @@
-import { dontKnow, pick, UNKNOWN, write, type Choice } from '../model/answers'
-import type { Question } from '../model/backlog'
+import { dontKnow, pick, UNKNOWN, write, type Choice, type Question } from './answers'
+import './questions.css'
 
 type Props = {
   id: string
@@ -7,11 +7,13 @@ type Props = {
   choice: Choice
   problem: string | null
   disabled: boolean
+  /** What "No sé" means for the agent that asks. */
+  unknownNote: string
   onChange: (choice: Choice) => void
 }
 
-/** One question of the PO: its options as rows to choose, another answer written, or "No sé". */
-export default function Choices({ id, question, choice, problem, disabled, onChange }: Props) {
+/** One question an agent asks: its options as rows to choose, another answer written, or "No sé". */
+export default function Choices({ id, question, choice, problem, disabled, unknownNote, onChange }: Props) {
   const several = question.multi_select
   const type = several ? 'checkbox' : 'radio'
   const open = question.options.length === 0
@@ -66,7 +68,7 @@ export default function Choices({ id, question, choice, problem, disabled, onCha
           name={id}
           checked={choice.unknown}
           label={UNKNOWN}
-          description="Queda pendiente para resolver con el cliente."
+          description={unknownNote}
           onChange={() => onChange(choice.unknown ? { ...choice, unknown: false, writing: open } : dontKnow(choice))}
         />
       </div>

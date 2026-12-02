@@ -1,4 +1,7 @@
-import type { Answer, Question } from './backlog'
+import type { components } from '../api/schema'
+
+export type Question = components['schemas']['Question']
+export type Answer = components['schemas']['Answer']
 
 /** How the human answers one question: the options chosen, another answer written, or "No sé". */
 export type Choice = { selected: string[]; writing: boolean; other: string; unknown: boolean }

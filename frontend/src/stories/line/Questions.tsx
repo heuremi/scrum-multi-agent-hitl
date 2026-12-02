@@ -4,9 +4,9 @@ import ConfirmAbandon from '../../ui/ConfirmAbandon'
 import ErrorAlert from '../../ui/ErrorAlert'
 import SystemNote from '../../ui/SystemNote'
 import { useConfirm } from '../../ui/useConfirm'
-import { answerOf, emptyChoice, problemOf, type Choice } from '../model/answers'
+import { answerOf, emptyChoice, problemOf, type Choice } from '../../ui/answers'
+import Choices from '../../ui/Choices'
 import { useAbandon, useAnswer } from '../queries'
-import Choices from './Choices'
 import type { Live } from './live'
 
 const ABANDON = '¿Abandonar la generación del backlog? Se cierra sin guardar sus historias; después puedes generarlo de nuevo.'
@@ -68,6 +68,7 @@ export default function Questions({ live }: { live: Live }) {
             choice={choices[index]}
             problem={checked ? problems[index] : null}
             disabled={busy}
+            unknownNote="Queda pendiente para resolver con el cliente."
             onChange={(next) => setChoices((all) => all.map((choice, at) => (at === index ? next : choice)))}
           />
         ))}
