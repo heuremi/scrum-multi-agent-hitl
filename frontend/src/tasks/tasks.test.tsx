@@ -545,6 +545,26 @@ test('abandoning from the questions asks for confirmation first', async () => {
   expect(sent('POST /api/tasks/SCRUM-25/development/abandon')).toHaveLength(1)
 })
 
+test('answered questions show each question with its answer', async () => {
+  replies['GET /api/tasks/SCRUM-25/development'] = { body: development({ status: 'running', question: null }) }
+  const history: DevelopmentEvent[] = [
+    { kind: 'run', title: 'plan', detail: '' },
+    { kind: 'question', title: '', detail: DEVELOPER_ASKS },
+    { kind: 'answer', title: '', detail: 'Q: Which language?\nA: Python\n\nQ: Which names?\nA: No sé' },
+    { kind: 'run', title: 'plan', detail: '' },
+  ]
+
+  renderAt('/tasks/SCRUM-25')
+  await screen.findByText(/El Developer está trabajando/)
+  history.forEach((event, position) => FakeEventSource.streams[0].send(position, event))
+
+  expect(screen.getByText('El Developer necesita tus respuestas para seguir.')).toBeTruthy()
+  expect(screen.queryByText(DEVELOPER_ASKS)).toBeNull()
+  expect(screen.getByText('Which language?').tagName).toBe('DT')
+  expect(screen.getByText('Python').tagName).toBe('DD')
+  expect(screen.getByText('No sé').tagName).toBe('DD')
+})
+
 test('the questions of another machine are listed without a form', async () => {
   replies['GET /api/tasks/SCRUM-25/development'] = { body: asking([LANGUAGE], { mine: false }) }
 

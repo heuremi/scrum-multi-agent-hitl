@@ -11,6 +11,7 @@ import SystemNote from '../ui/SystemNote'
 import YourAnswer from '../ui/YourAnswer'
 import { POLL_MS, useAbandon, useAnswer, useDevelopment, useRetry, useStartDevelopment } from './queries'
 import { ActivityGroup, ActivityList, ActivityToggle } from './Activity'
+import { askedPairs } from './asked'
 import DeveloperQuestions from './DeveloperQuestions'
 import { stepsOf, useDevelopmentEvents, type AgentEvent, type Step } from './events'
 import StageRail from './StageRail'
@@ -243,11 +244,11 @@ function Conversation({ development, steps, onHint }: { development: Development
       {steps.slice(0, last).map((step, index) => (
         <Fragment key={index}>
           {step.question ? (
-            <DeveloperMessage label="Pregunta" text={step.question} events={step.activity} />
+            <DeveloperMessage label="Pregunta" text={questionText(step.question)} events={step.activity} />
           ) : (
             step.activity.length > 0 && <ActivityGroup events={step.activity} />
           )}
-          {step.answer && <YourAnswer text={step.answer} />}
+          {step.answer && <Answer text={step.answer} />}
           {step.stopped && <SystemNote>El paso se cortó y lo reintentaste.</SystemNote>}
         </Fragment>
       ))}
@@ -329,6 +330,26 @@ function Output({
         </>
       )
   }
+}
+
+/** The human's answer: each question with its answer when it was given with options, else its text. */
+function Answer({ text }: { text: string }) {
+  const pairs = askedPairs(text)
+  if (!pairs) {
+    return <YourAnswer text={text} />
+  }
+  return (
+    <YourAnswer>
+      <dl className="asked">
+        {pairs.map((pair, index) => (
+          <div key={index}>
+            <dt>{pair.question}</dt>
+            <dd>{pair.answer}</dd>
+          </div>
+        ))}
+      </dl>
+    </YourAnswer>
+  )
 }
 
 function DeveloperMessage({ label, text, events }: { label: string; text: string; events: AgentEvent[] }) {
