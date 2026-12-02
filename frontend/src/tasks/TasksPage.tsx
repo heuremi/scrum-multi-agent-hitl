@@ -4,7 +4,7 @@ import { errorMessage } from '../api/client'
 import Icon from '../ui/Icon'
 import { useStartDevelopment, useTasks } from './queries'
 import StatusBadge from '../ui/StatusBadge'
-import { badgeOf, isOpen, isRunning, type Task } from './status'
+import { badgeOf, isOpen, isRunning, stageIndex, stageLabel, toneOf, type Task } from './status'
 import './tasks.css'
 
 export default function TasksPage() {
@@ -121,7 +121,6 @@ const ROW_ACTION: Record<string, string> = { waiting: 'Responder', stopped: 'Rei
 function TaskTable({ tasks }: { tasks: Task[] }) {
   const rows = [...tasks].sort((a, b) => RANK(a) - RANK(b))
   const polling = tasks.some((task) => isRunning(task.development))
-
   return (
     <section className="card table-card" aria-labelledby="tasks-title">
       <header className="card__head">
@@ -162,6 +161,9 @@ function TaskTable({ tasks }: { tasks: Task[] }) {
                 </td>
                 <td className="cell-status">
                   <StatusBadge {...badgeOf(development)} />
+                  {stageIndex(development) >= 0 && toneOf(development) !== 'completed' && (
+                    <span className="cell-stage">Etapa: {stageLabel(development)}</span>
+                  )}
                 </td>
                 <td className="cell-machine">
                   {development.mine ? (

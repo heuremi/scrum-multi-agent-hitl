@@ -4,7 +4,26 @@ import type { Tone } from '../ui/StatusBadge'
 export type Development = components['schemas']['DevelopmentResponse']
 export type Task = components['schemas']['TaskResponse']
 export type Action = 'answer' | 'retry' | 'abandon'
+export type Stage = NonNullable<Development['stage']>
 export type { Tone }
+
+export const STAGES: { id: Stage; label: string }[] = [
+  { id: 'prepare_repo', label: 'Preparar repositorio' },
+  { id: 'plan', label: 'Plan' },
+  { id: 'code', label: 'Código' },
+]
+
+export function stageIndex(development: Development): number {
+  return STAGES.findIndex((stage) => stage.id === development.stage)
+}
+
+export function stageLabel(development: Development): string {
+  const index = stageIndex(development)
+  if (index >= 0) {
+    return STAGES[index].label
+  }
+  return isOpen(development) ? 'Todavía ninguna' : 'No registrada'
+}
 
 const OUTCOMES: Record<string, string> = {
   completed: 'Completado',
