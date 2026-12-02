@@ -101,12 +101,23 @@
   --navy-raised: #22325a;
   --navy-text: #c5cde0;
   --navy-muted: #8d98b3;
+  --navy-mark: #5c6a8c;
+  --on-navy: #ffffff;
+  --on-navy-soft: #e6ebf5;
   --ground: #f3f5f9;
   --surface: #ffffff;
   --surface-sunken: #f7f8fb;
   --border: #dfe4ee;
   --border-soft: #e9edf4;
   --border-strong: #b9c2d4;
+  /* fields need 3:1 against white, the ground and the waiting tint (WCAG 1.4.11) */
+  --border-field: #808ba1;
+  --border-field-hover: #6b7589;
+  --border-readonly: #c9d0dd;
+  --row-hover: #f6f8fc;
+  --skeleton: #e6eaf2;
+  --selection: #cfe0f5;
+  --danger-hover: #a5170f;
   --ink: #14213d;
   --muted: #56627d;
   --faint: #6b7589;
@@ -153,7 +164,7 @@ body {
 }
 
 ::selection {
-  background: #cfe0f5;
+  background: var(--selection);
   color: var(--ink);
 }
 
@@ -209,7 +220,7 @@ p {
 
 .brand {
   padding: 0 0.75rem;
-  color: #fff;
+  color: var(--on-navy);
   font: 700 0.9375rem/1.2 var(--font-cond);
   letter-spacing: 0.06em;
   text-transform: uppercase;
@@ -250,30 +261,33 @@ p {
   box-sizing: border-box;
   width: 0.75rem;
   height: 0.75rem;
-  border: 3px solid #5c6a8c;
+  border: 3px solid var(--navy-mark);
   border-radius: 50%;
   transition:
     border-color 200ms var(--ease-out),
     background-color 200ms var(--ease-out);
 }
 
-.nav__link:hover {
-  background: var(--navy-hover);
-  color: #fff;
+/* Hover only with a real pointer: a tap on a touch screen would leave it stuck. */
+@media (hover: hover) and (pointer: fine) {
+  .nav__link:hover {
+    background: var(--navy-hover);
+    color: var(--on-navy);
+  }
 }
 
 .nav__link.active {
   background: var(--navy-raised);
-  color: #fff;
+  color: var(--on-navy);
 }
 
 .nav__link.active::before {
-  border-color: #fff;
-  background: #fff;
+  border-color: var(--on-navy);
+  background: var(--on-navy);
 }
 
 .nav__link:focus-visible {
-  outline-color: #fff;
+  outline-color: var(--on-navy);
 }
 
 .content {
@@ -350,22 +364,38 @@ p {
   border: 1px solid var(--navy);
   border-radius: var(--radius-sm);
   background: var(--navy);
-  color: #fff;
+  color: var(--on-navy);
   font: 700 0.9375rem/1.2 var(--font);
   white-space: nowrap;
   cursor: pointer;
   transition:
     background-color 150ms var(--ease-out),
     border-color 150ms var(--ease-out),
-    color 150ms var(--ease-out);
+    color 150ms var(--ease-out),
+    transform 160ms var(--ease-out);
 }
 
-.button:hover:not(:disabled) {
-  background: var(--navy-raised);
+@media (hover: hover) and (pointer: fine) {
+  .button:hover:not(:disabled) {
+    background: var(--navy-raised);
+  }
+
+  .button--secondary:hover:not(:disabled) {
+    background: var(--ground);
+  }
+
+  .button--danger:hover:not(:disabled) {
+    background: var(--danger-hover);
+  }
+
+  .button--quiet-danger:hover:not(:disabled) {
+    background: var(--tint-danger);
+  }
 }
 
+/* The press confirms itself: a small scale reads at any button size. */
 .button:active:not(:disabled) {
-  transform: translateY(1px);
+  transform: scale(0.97);
 }
 
 .button:disabled {
@@ -379,17 +409,9 @@ p {
   color: var(--ink);
 }
 
-.button--secondary:hover:not(:disabled) {
-  background: var(--ground);
-}
-
 .button--danger {
   border-color: var(--text-stopped);
   background: var(--text-stopped);
-}
-
-.button--danger:hover:not(:disabled) {
-  background: #a5170f;
 }
 
 .button--quiet-danger {
@@ -397,10 +419,6 @@ p {
   border-color: transparent;
   background: transparent;
   color: var(--text-stopped);
-}
-
-.button--quiet-danger:hover:not(:disabled) {
-  background: var(--tint-danger);
 }
 
 .field {
@@ -419,7 +437,7 @@ p {
   box-sizing: border-box;
   min-height: 2.5rem;
   padding: 0.5rem 0.75rem;
-  border: 1px solid var(--border-strong);
+  border: 1px solid var(--border-field);
   border-radius: var(--radius-sm);
   background: var(--surface);
   color: var(--ink);
@@ -433,8 +451,10 @@ p {
   color: var(--faint);
 }
 
-.input:hover {
-  border-color: #8f9ab0;
+@media (hover: hover) and (pointer: fine) {
+  .input:hover {
+    border-color: var(--border-field-hover);
+  }
 }
 
 .input:focus-visible {
@@ -541,7 +561,7 @@ p {
   padding: 0.75rem 0.875rem;
   border-radius: var(--radius-sm);
   background: var(--navy);
-  color: #e6ebf5;
+  color: var(--on-navy-soft);
 }
 
 .markdown pre code {
@@ -580,7 +600,7 @@ p {
   display: block;
   height: 0.875rem;
   border-radius: 4px;
-  background: #e6eaf2;
+  background: var(--skeleton);
 }
 
 .visually-hidden {
@@ -638,11 +658,16 @@ p {
   }
 }
 
+/* Reduced motion is gentler, not none: the pulses (all movement) stop and nothing moves,
+   but the short colour and opacity changes stay, because they help follow the state. */
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
   *::after {
     animation: none !important;
-    transition: none !important;
+  }
+
+  .button {
+    transition-property: background-color, border-color, color;
   }
 }

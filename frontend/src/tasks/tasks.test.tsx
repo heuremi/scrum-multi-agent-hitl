@@ -80,6 +80,7 @@ function development(changes: Partial<Development> = {}): Development {
     id: '7c1e9a42-5b1d-4f7e-9a51-2f0c8d3e6b10',
     task_key: 'SCRUM-25',
     status: 'waiting',
+    stage: 'plan',
     question: 'Proposed plan:\n1. Add sumar(a, b).\n\nReply "yes" to approve, or describe the changes you want.',
     outcome: null,
     summary: null,
@@ -112,7 +113,13 @@ test('the list shows each task with its development', async () => {
       {
         key: 'SCRUM-18',
         done: true,
-        development: development({ task_key: 'SCRUM-18', status: 'finished', question: null, outcome: 'completed' }),
+        development: development({
+          task_key: 'SCRUM-18',
+          status: 'finished',
+          stage: 'code',
+          question: null,
+          outcome: 'completed',
+        }),
       },
       {
         key: 'SCRUM-31',
@@ -127,10 +134,45 @@ test('the list shows each task with its development', async () => {
   const running = (await screen.findByRole('link', { name: 'SCRUM-31' })).closest('tr')!
   expect(within(running).getByText('Developer trabajando')).toBeTruthy()
   expect(within(running).getByText('Otra máquina')).toBeTruthy()
+  expect(within(running).getByText('Etapa: Plan')).toBeTruthy()
   const finished = screen.getByRole('link', { name: 'SCRUM-18' })
   expect(finished.getAttribute('href')).toBe('/tasks/SCRUM-18')
   expect(within(finished.closest('tr')!).getByText('Completado')).toBeTruthy()
   expect(within(finished.closest('tr')!).getByText('Sí')).toBeTruthy()
+  expect(within(finished.closest('tr')!).queryByText(/Etapa:/)).toBeNull()
+})
+
+test('the details show the stage the development is in', async () => {
+  replies['GET /api/tasks/SCRUM-25/development'] = { body: development({ stage: 'code' }) }
+
+  renderAt('/tasks/SCRUM-25')
+
+  const stages = await screen.findByRole('region', { name: 'Etapa' })
+  const current = within(stages).getByText('Código').closest('li')!
+  expect(current.getAttribute('aria-current')).toBe('step')
+  expect(within(stages).getAllByText(', hecha')).toHaveLength(2)
+  expect(within(stages).getByRole('status').textContent).toBe('Etapa: Código')
+})
+
+test('a development without a stage says so', async () => {
+  replies['GET /api/tasks/SCRUM-25/development'] = { body: development({ status: 'running', stage: null, question: null }) }
+
+  renderAt('/tasks/SCRUM-25')
+
+  expect(await screen.findByText('Todavía no empieza la primera etapa.')).toBeTruthy()
+  expect(screen.queryByRole('listitem', { current: 'step' })).toBeNull()
+})
+
+test('a finished development recorded before stages shows no stages ahead', async () => {
+  replies['GET /api/tasks/SCRUM-25/development'] = {
+    body: development({ status: 'finished', stage: null, question: null, outcome: 'completed' }),
+  }
+
+  renderAt('/tasks/SCRUM-25')
+
+  const stages = await screen.findByRole('region', { name: 'Etapa' })
+  expect(within(stages).getByText('Este desarrollo no registró su etapa.')).toBeTruthy()
+  expect(within(stages).queryByRole('list')).toBeNull()
 })
 
 test('starting a development opens it with the key the API returns', async () => {

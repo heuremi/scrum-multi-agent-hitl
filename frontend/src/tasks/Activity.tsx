@@ -47,7 +47,7 @@ export function ActivityToggle({
     <button type="button" className="activity-toggle" aria-expanded={open} onClick={onToggle}>
       {live && <span className="live__dot" aria-hidden="true" />}
       <span>{label}</span>
-      <Icon name={open ? 'chevron-down' : 'chevron-right'} />
+      <Icon name="chevron-right" className="chevron" />
     </button>
   )
 }
@@ -72,7 +72,7 @@ function ActivityRow({ event, now }: { event: AgentEvent; now: boolean }) {
         <Title event={event} />
       </span>
       {now && <span className="activity__now">Ahora</span>}
-      {expandable && <Icon name={open ? 'chevron-down' : 'chevron-right'} />}
+      {expandable && <Icon name="chevron-right" className="chevron" />}
     </>
   )
 

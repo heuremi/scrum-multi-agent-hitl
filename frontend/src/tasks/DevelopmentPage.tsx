@@ -12,6 +12,7 @@ import YourAnswer from '../ui/YourAnswer'
 import { POLL_MS, useAbandon, useAnswer, useDevelopment, useRetry, useStartDevelopment } from './queries'
 import { ActivityGroup, ActivityList, ActivityToggle } from './Activity'
 import { stepsOf, useDevelopmentEvents, type AgentEvent, type Step } from './events'
+import StageRail from './StageRail'
 import StatusMap from './StatusMap'
 import { actionsOf, badgeOf, isOpen, outcomeLabel, statusLabel, type Action, type Development } from './status'
 import './tasks.css'
@@ -109,7 +110,11 @@ function Detail({ development }: { development: Development }) {
         <StatusMap development={development} highlight={hint} />
       </section>
       <div className="detail-grid">
-        <section className="card conversation-card">
+        <section className="card conversation-card" aria-labelledby="conversation-title">
+          {/* the tabs are the visible head; this names the card so «Resumen» hangs from it */}
+          <h2 className="visually-hidden" id="conversation-title">
+            Conversación con el Developer
+          </h2>
           <Tabs tab={tab} onChange={setTab} count={activity.length} live={live} />
           <div
             className="conversation"
@@ -390,6 +395,7 @@ function Details({ development }: { development: Development }) {
       <h2 className="card__title" id="details-title">
         Detalles
       </h2>
+      <StageRail development={development} />
       <dl>
         <dt>Estado</dt>
         <dd>{statusLabel(development)}</dd>

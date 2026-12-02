@@ -119,8 +119,19 @@
   border-bottom: 0;
 }
 
-.tasks-table tbody tr:hover {
-  background: #f6f8fc;
+@media (hover: hover) and (pointer: fine) {
+  .tasks-table tbody tr:hover {
+    background: var(--row-hover);
+  }
+
+  .tasks-table tbody tr:hover .row-link {
+    text-decoration: underline;
+  }
+}
+
+/* The press answers at once; the yellow row keeps its field (yellow only says «espera tu respuesta»). */
+.tasks-table tbody tr:not(.is-yours):active {
+  background: var(--ground);
 }
 
 .tasks-table tbody tr.is-yours {
@@ -149,10 +160,6 @@
   outline-offset: -2px;
 }
 
-.tasks-table tbody tr:hover .row-link {
-  text-decoration: underline;
-}
-
 .other-machine {
   display: inline-flex;
   flex-wrap: wrap;
@@ -166,7 +173,7 @@
   align-items: center;
   gap: 0.25rem;
   padding: 0.0625rem 0.5rem;
-  border: 1px solid #c9d0dd;
+  border: 1px solid var(--border-readonly);
   border-radius: 999px;
   font-size: 0.75rem;
   font-weight: 500;
@@ -217,13 +224,14 @@
   border-bottom: 1px solid var(--border-soft);
 }
 
+/* The map picks its layout by the width of its own card, not the window (the sidebar and the grid change it). */
+.map-card {
+  container-type: inline-size;
+}
+
 .map-scroll {
   overflow-x: auto;
   padding: 0.375rem 1.25rem 0.5rem;
-}
-
-.map-scroll.is-panning {
-  mask-image: linear-gradient(to right, transparent, #000 2rem, #000 calc(100% - 2rem), transparent);
 }
 
 .map {
@@ -233,6 +241,24 @@
   max-width: 52rem;
   height: auto;
   margin-inline: auto;
+}
+
+/* The same map drawn tall (trunk top to bottom), for cards narrower than the wide map needs. */
+.map.map--tall {
+  display: none;
+  min-width: 0;
+  max-width: 23rem;
+}
+
+/* 42rem of wide map plus the scroller's 2.5rem of padding: below that it would have to pan and cut names. */
+@container (max-width: 44.5rem) {
+  .map.map--wide {
+    display: none;
+  }
+
+  .map.map--tall {
+    display: block;
+  }
 }
 
 .map text {
@@ -426,7 +452,126 @@
 .map .map-here text {
   font-size: 15px;
   font-weight: 700;
-  fill: #fff;
+  fill: var(--on-navy);
+}
+
+/* The stage in Details: the three stages on a rail, green up to the current one, which is a navy ring. */
+
+.stage-rail {
+  margin-top: 0.875rem;
+  padding-bottom: 0.875rem;
+  border-bottom: 1px solid var(--border-soft);
+}
+
+.stage-rail__title {
+  font: 700 0.8125rem/1.2 var(--font-cond);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.stage-rail__stops {
+  margin: 0.5rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.stage-rail__stop {
+  position: relative;
+  display: grid;
+  grid-template-columns: 2rem minmax(0, 1fr);
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2.375rem;
+}
+
+.stage-rail__stop:not(:last-child)::after {
+  content: '';
+  position: absolute;
+  z-index: 0;
+  top: 50%;
+  left: calc(1rem - 3px);
+  width: 6px;
+  height: 100%;
+  background: var(--line-pending);
+  transition: background-color 200ms var(--ease-out);
+}
+
+.stage-rail__stop.is-passed::after {
+  background: var(--line-completed);
+}
+
+.stage-rail__dot {
+  position: relative;
+  z-index: 2;
+  justify-self: center;
+  box-sizing: border-box;
+  width: 1rem;
+  height: 1rem;
+  border: 4px solid var(--line-pending);
+  border-radius: 50%;
+  background: var(--surface);
+  transition: border-color 200ms var(--ease-out);
+}
+
+.stage-rail__stop.is-passed .stage-rail__dot {
+  border-color: var(--line-completed);
+}
+
+.stage-rail__stop.is-here .stage-rail__dot {
+  width: 1.5rem;
+  height: 1.5rem;
+  border: 5px solid var(--navy);
+}
+
+/* A still halo: the map already pulses while the Developer works; the rail says where, not whether. */
+.stage-rail__stop.is-here::before {
+  content: '';
+  position: absolute;
+  z-index: 1;
+  top: calc(50% - 1.25rem);
+  left: calc(1rem - 1.25rem);
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: 50%;
+  background: var(--navy);
+  opacity: 0.2;
+}
+
+.stage-rail__name {
+  font-size: 0.9375rem;
+  font-weight: 500;
+  color: var(--muted);
+  transition: color 200ms var(--ease-out);
+}
+
+.stage-rail__stop.is-passed .stage-rail__name {
+  color: var(--ink);
+}
+
+.stage-rail__stop.is-here .stage-rail__name {
+  font: 700 1.1875rem/1.2 var(--font-cond);
+  letter-spacing: 0.02em;
+  color: var(--ink);
+}
+
+.stage-rail__note {
+  margin-top: 0.375rem;
+  font-size: 0.8125rem;
+  color: var(--muted);
+}
+
+/* The stage in the list: under the sign, lined up with the status name. */
+
+.cell-stage {
+  display: block;
+  margin: 0.125rem 0 0 2rem;
+  font-size: 0.8125rem;
+  color: var(--muted);
+}
+
+.tasks-table tbody tr.is-yours .cell-stage {
+  color: var(--tint-waiting-text);
 }
 
 .detail-grid {
@@ -461,13 +606,17 @@
   color: var(--muted);
   font: 600 0.9375rem/1.2 var(--font);
   cursor: pointer;
-  transition:
-    color 150ms var(--ease-out),
-    border-color 150ms var(--ease-out);
 }
 
-.tabs__tab:hover {
-  color: var(--ink);
+/* No transition: arrow keys switch tabs, and a keyboard action should land at once. */
+@media (hover: hover) and (pointer: fine) {
+  .tabs__tab:hover {
+    color: var(--ink);
+  }
+}
+
+.tabs__tab:active {
+  background: var(--ground);
 }
 
 .tabs__tab[aria-selected='true'] {
@@ -510,9 +659,42 @@
   cursor: pointer;
 }
 
-.activity-toggle:hover {
-  background: var(--ground);
+@media (hover: hover) and (pointer: fine) {
+  .activity-toggle:hover {
+    background: var(--ground);
+    color: var(--ink);
+  }
+}
+
+.activity-toggle:active {
+  background: var(--border-soft);
   color: var(--ink);
+}
+
+/* One chevron that turns to open, instead of two icons swapping. */
+.chevron {
+  transition: transform 150ms var(--ease-out);
+}
+
+[aria-expanded='true'] > .chevron {
+  transform: rotate(90deg);
+}
+
+/* On a touch screen the tabs and the counter reach about 44px high; the counter keeps its look. */
+@media (pointer: coarse) {
+  .tabs__tab {
+    padding-block: 0.75rem;
+  }
+
+  .activity-toggle {
+    position: relative;
+  }
+
+  .activity-toggle::after {
+    content: '';
+    position: absolute;
+    inset: -0.625rem -0.25rem;
+  }
 }
 
 .activity-group .activity-list,
@@ -572,9 +754,19 @@ button.activity__row {
   cursor: pointer;
 }
 
-button.activity__row:hover,
 .activity__row[aria-expanded='true'] {
   background: var(--surface-sunken);
+}
+
+/* On a touch screen a stuck :hover would leave a closed row looking open. */
+@media (hover: hover) and (pointer: fine) {
+  button.activity__row:hover {
+    background: var(--surface-sunken);
+  }
+}
+
+button.activity__row:active {
+  background: var(--ground);
 }
 
 .activity__row:focus-visible {
@@ -590,7 +782,7 @@ button.activity__row:hover,
   padding: 0.0625rem 0.5rem;
   border-radius: 999px;
   background: var(--navy);
-  color: #fff;
+  color: var(--on-navy);
   font: 700 0.75rem/1.4 var(--font);
 }
 
@@ -639,7 +831,7 @@ button.activity__row:hover,
   padding: 0.625rem 0.75rem;
   border-radius: var(--radius-sm);
   background: var(--navy);
-  color: #e6ebf5;
+  color: var(--on-navy-soft);
   font: 0.8125rem/1.5 var(--font-mono);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -718,18 +910,5 @@ button.activity__row:hover,
 
   .map-card {
     order: 1;
-  }
-
-  .map {
-    min-width: 44rem;
-  }
-
-  .map text {
-    font-size: 20px;
-  }
-
-  .map .map-edge__label,
-  .map .map-here text {
-    font-size: 17px;
   }
 }
