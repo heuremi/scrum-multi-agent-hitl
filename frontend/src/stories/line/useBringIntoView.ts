@@ -21,16 +21,26 @@ export function useBringIntoView(titleId: string | null, question: string) {
     if (!title || !station) {
       return
     }
-    const pinned = station.querySelector('.decision, .ask > .foot')
-    const covered = pinned && getComputedStyle(pinned).position === 'sticky' ? pinned.getBoundingClientRect().height : 0
-    const room = window.innerHeight - covered
-    const top = station.getBoundingClientRect().top
-    if (top >= room * 0.75 || room - top < GLIMPSE) {
-      station.scrollIntoView?.({ block: 'start' })
-      window.scrollBy?.(0, -16)
-    }
-    if (focusOnLine.current && (document.activeElement === null || document.activeElement === document.body)) {
-      title.focus({ preventScroll: true })
+    let gone = false
+    // Measured once the fonts are in: before, the line still has the fallback font's heights and the station would end up cut.
+    void (document.fonts?.ready ?? Promise.resolve()).then(() => {
+      if (gone) {
+        return
+      }
+      const pinned = station.querySelector('.decision, .ask > .foot')
+      const covered = pinned && getComputedStyle(pinned).position === 'sticky' ? pinned.getBoundingClientRect().height : 0
+      const room = window.innerHeight - covered
+      const top = station.getBoundingClientRect().top
+      if (top >= room * 0.75 || room - top < GLIMPSE) {
+        station.scrollIntoView?.({ block: 'start' })
+        window.scrollBy?.(0, -16)
+      }
+      if (focusOnLine.current && (document.activeElement === null || document.activeElement === document.body)) {
+        title.focus({ preventScroll: true })
+      }
+    })
+    return () => {
+      gone = true
     }
   }, [titleId, question])
 }

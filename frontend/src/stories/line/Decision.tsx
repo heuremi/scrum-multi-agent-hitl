@@ -33,10 +33,12 @@ export function StoryDecision({ prompt, live, onHint }: Props<Extract<Prompt, { 
   if (!live.run.mine) {
     return <OtherMachine />
   }
+  // A word joiner after each hyphen keeps the key whole when the placeholder wraps.
+  const key = prompt.story.id.replaceAll('-', '-\u2060')
   return (
     <ReplyForm
       {...reply.form}
-      placeholder={`Describe los cambios que quieres en ${prompt.story.id}`}
+      placeholder={`Describe los cambios que quieres en ${key}`}
       submitLabel="Pedir cambios"
       shortcutHint={`${modKey()} + Enter para pedir cambios`}
       onHint={onHint}
