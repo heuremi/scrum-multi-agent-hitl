@@ -4,7 +4,12 @@ from fastapi import APIRouter
 
 from agent_flow.interfaces.api.dependencies import SprintPlanningDep
 from agent_flow.interfaces.api.schemas.answers import AnswerRequest
-from agent_flow.interfaces.api.schemas.planning import PlanningResponse, SprintResponse, StartPlanningRequest
+from agent_flow.interfaces.api.schemas.planning import (
+    PlanningMetricsResponse,
+    PlanningResponse,
+    SprintResponse,
+    StartPlanningRequest,
+)
 
 router = APIRouter(prefix="/sprint", tags=["sprint planning"])
 
@@ -47,3 +52,9 @@ def abandon(service: SprintPlanningDep):
 def records(service: SprintPlanningDep, sprint: int | None = None):
     """Records of the last finished planning of a sprint (the current one by default), for metrics."""
     return service.records(sprint)
+
+
+@router.get("/planning/metrics", response_model=PlanningMetricsResponse)
+def metrics(service: SprintPlanningDep, sprint: int | None = None):
+    """Metrics of the last finished planning of a sprint (the current one by default)."""
+    return PlanningMetricsResponse.model_validate(service.metrics(sprint))

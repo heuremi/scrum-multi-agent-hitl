@@ -14,6 +14,7 @@ from agent_flow.application.ports import (
     WaitingForAnswer,
 )
 from agent_flow.domain.development import Status
+from agent_flow.domain.metrics import PlanningMetrics, planning_metrics
 from agent_flow.domain.outcomes import COMPLETED
 from agent_flow.domain.planning import Planning
 from agent_flow.domain.question import Reply
@@ -99,6 +100,9 @@ class SprintPlanning:
 
     def records(self, sprint_number: int | None = None) -> list[Record]:
         return self.workflow.records(self.finished_planning(sprint_number).id)
+
+    def metrics(self, sprint_number: int | None = None) -> PlanningMetrics:
+        return planning_metrics(self.records(sprint_number))
 
     def recover(self) -> None:
         """Stop the step that was running when the previous process died."""

@@ -1,4 +1,4 @@
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 
 from agent_flow.domain.development import Status
 from agent_flow.domain.planning import Planning
@@ -57,3 +57,50 @@ class StartPlanningRequest(BaseModel):
 
     capacity: int
     weeks: int
+
+
+class AgentCostResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    tokens: dict[str, int]
+    total_tokens: int
+    duration_s: float
+
+
+class StoryEstimateResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    story: str
+    proposed: float
+    approved: float
+    deviation: float
+
+
+class StoryTaskReviewsResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    story: str
+    reviewed: int
+    approved: int
+    acceptance_rate: float | None
+
+
+class PlanningMetricsResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    product_owner: AgentCostResponse
+    developer: AgentCostResponse
+    human_clarifications: int
+    sprint_goal_iterations: int | None
+    sprint_goal_approved: bool | None
+    candidates_iterations: int | None
+    candidates_approved: bool | None
+    selection_iterations: int | None
+    selection_approved: bool | None
+    task_proposals_reviewed: int
+    task_acceptance_rate: float | None
+    tasks_per_story: list[StoryTaskReviewsResponse]
+    estimates: list[StoryEstimateResponse]
+    estimation_deviation: float | None
+    task_hours: list[StoryEstimateResponse]
+    task_hours_deviation: float | None

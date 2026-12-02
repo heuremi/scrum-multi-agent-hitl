@@ -180,6 +180,18 @@ def test_the_records_of_an_earlier_sprint_stay_available():
         service.records()
 
 
+def test_the_metrics_come_from_the_records_of_the_last_finished_planning():
+    service, workflow = build(finished())
+    service.start(capacity=20, weeks=2)
+    workflow.recorded = [
+        {"kind": "agent_proposal", "at": "2026-12-02T10:00:00+00:00", "agent": "product_owner", "step": "goal", "round": 1,
+         "story": None, "proposal": {"goal": "Log in"}, "problems": []},
+        {"kind": "human_review", "at": "2026-12-02T10:01:00+00:00", "stage": "goal", "approved": True, "feedback": ""},
+    ]
+
+    assert service.metrics(1).sprint_goal_approved is True
+
+
 def test_the_records_skip_a_later_abandoned_planning_of_the_same_sprint():
     service, _ = build(finished(PLANNING_LIMIT_REACHED, "Not approved."), waiting())
     first = service.start(capacity=20, weeks=2)
