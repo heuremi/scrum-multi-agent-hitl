@@ -158,7 +158,7 @@ export default function ReplyForm({
             >
               Abandonar
             </button>
-            <span className="foot__hint">{shortcutHint}</span>
+            <span className="foot__hint foot__hint--keys">{shortcutHint}</span>
             {reject && (
               <button
                 ref={confirm.trigger('reject')}

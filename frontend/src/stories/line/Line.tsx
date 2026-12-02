@@ -13,13 +13,20 @@ import { useBringIntoView } from './useBringIntoView'
 
 /** The backlog as a line: the parts of the generation and each story are its stations, and only the current one opens. */
 export default function Line({ live }: { live: Live }) {
-  const [hint, setHint] = useState<ReplyAction | null>(null)
+  const { run } = live
+  const asked = `${run.id}:${run.question}:${run.questions.length}`
+  // A button that leaves with its question never reports a blur or a pointer leave, so a hint only counts for the question it was given on.
+  const [hint, setHint] = useState<{ action: ReplyAction; asked: string } | null>(null)
   const [opened, setOpened] = useState<ReadonlySet<string>>(() => new Set())
   const stations = lineOf(live.backlog, live.progress)
   const current = stations.find((station) => station.state === 'current')
-  const { run } = live
   const waits = run.status === 'waiting' && run.mine && current !== undefined
-  useBringIntoView(waits ? `station-${keyOf(current)}` : null, `${run.id}:${run.question}:${run.questions.length}`)
+  const previewing = hint?.asked === asked && hint.action === 'approve'
+  useBringIntoView(waits ? `station-${keyOf(current)}` : null, asked)
+
+  function point(action: ReplyAction | null) {
+    setHint(action ? { action, asked } : null)
+  }
 
   function toggle(key: string) {
     setOpened((all) => {
@@ -32,23 +39,24 @@ export default function Line({ live }: { live: Live }) {
   }
 
   return (
-    <ol className={`agenda ${hint === 'approve' ? 'agenda--preview' : ''}`} aria-label="Recorrido del backlog">
+    <ol className={`agenda ${previewing ? 'agenda--preview' : ''}`} aria-label="Recorrido del backlog">
       {stations.map((station) => {
         const key = keyOf(station)
         const open = opened.has(key)
+        const titleId = `station-${key}`
         return (
           <Stop
             key={key}
-            id={`station-${key}`}
+            id={titleId}
             label={topicOf(station)}
             title={<StationTitle station={station} />}
             state={station.state}
             tone={toneOf(station, live)}
             leadsOn={approvable(station, live)}
             yours={station.state === 'current' && run.status === 'waiting' && run.mine}
-            aside={<StationAside station={station} live={live} open={open} onToggle={() => toggle(key)} />}
+            aside={<StationAside station={station} live={live} titleId={titleId} open={open} onToggle={() => toggle(key)} />}
           >
-            <StationBody station={station} live={live} open={open} onHint={setHint} />
+            <StationBody station={station} live={live} open={open} onHint={point} />
           </Stop>
         )
       })}

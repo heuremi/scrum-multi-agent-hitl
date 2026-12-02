@@ -127,6 +127,7 @@
 }
 
 .stop__card {
+  container-type: inline-size;
   display: flex;
   flex-direction: column;
   gap: 0.75rem;
@@ -176,6 +177,7 @@
   font: 700 1.1875rem/1.25 var(--font-cond);
   letter-spacing: 0.02em;
   text-wrap: balance;
+  overflow-wrap: anywhere;
 }
 
 .stop--ahead .stop__title {
@@ -204,6 +206,19 @@
   padding: 0.625rem 0 1rem;
   border-radius: 0 0 var(--radius) var(--radius);
   background: var(--tint-waiting);
+}
+
+/* What takes focus in the station scrolls clear of the pinned decision (WCAG 2.4.11), tall as it gets with a written reply and an error. */
+.stop--yours:has(.decision) {
+  --pinned-room: 17rem;
+}
+
+.stop--yours .stop__card :is(a[href], button, input, select, textarea, summary, [tabindex]) {
+  scroll-margin-bottom: var(--pinned-room, 0);
+}
+
+.stop--yours .decision :is(a[href], button, input, select, textarea, summary, [tabindex]) {
+  scroll-margin-bottom: 0;
 }
 
 /* The proposal fades into the decision, so a cut table reads as "more below". */
@@ -326,24 +341,27 @@
 }
 
 @media (max-width: 45rem) {
+  /* The rail and the card's sides keep their size in px (the same as in rem at 100%), so larger text takes the width, not the chrome. */
   .agenda {
-    --rail-x: 1.0625rem;
+    --dot: 26px;
+    --dot-now: 34px;
+    --rail-x: 17px;
     --body-indent: 0;
   }
 
   .stop {
-    grid-template-columns: 2.25rem minmax(0, 1fr);
+    grid-template-columns: 36px minmax(0, 1fr);
   }
 
   .stop--current .stop__rail::before {
-    top: calc(var(--dot-y) - var(--dot-now) / 2 - 0.3125rem);
-    left: calc(var(--rail-x) - var(--dot-now) / 2 - 0.3125rem);
-    width: calc(var(--dot-now) + 0.625rem);
-    height: calc(var(--dot-now) + 0.625rem);
+    top: calc(var(--dot-y) - var(--dot-now) / 2 - 5px);
+    left: calc(var(--rail-x) - var(--dot-now) / 2 - 5px);
+    width: calc(var(--dot-now) + 10px);
+    height: calc(var(--dot-now) + 10px);
   }
 
   .stop__card {
-    padding: 0.75rem 0.875rem 0.875rem;
+    padding: 0.75rem 14px 0.875rem;
   }
 
   /* The topic stays on its title's row (never above it) and a long title wraps beside it; the state goes below. */
@@ -360,10 +378,32 @@
     grid-column: 1 / -1;
     margin-left: 0;
   }
+}
 
-  /* On a phone the decision would cover a quarter of the screen: it stays after the proposal. */
+/* A card narrower than about twelve of its text sizes (a phone with large text) gives the title the whole row; its topic and state follow it, never above. */
+@container (max-width: 12rem) {
+  .stop__head {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .stop__title {
+    grid-row: 1;
+  }
+
+  .stop__aside {
+    margin-left: 0;
+  }
+}
+
+/* On a phone, or in a window too short for it (a phone on its side, a zoomed projector), the decision would cover the proposal: it stays after it. */
+@media (max-width: 45rem), (max-height: 35rem) {
   .stop--yours .decision {
     position: static;
+  }
+
+  .stop--yours:has(.decision) {
+    --pinned-room: 0;
   }
 
   .stop--yours .decision::before {

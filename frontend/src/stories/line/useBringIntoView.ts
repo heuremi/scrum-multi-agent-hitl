@@ -1,16 +1,36 @@
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
 
-/**
- * Brings the station that waits for the human into view when a new question arrives, if it starts low on the screen:
- * on a phone the stations already decided push it below the fold.
- */
+/** On a short window, less than this much of a station in view (px) also counts as starting low. */
+const GLIMPSE = 192
+
+/** Brings the station that asks next into view when it starts low (counting what stays pinned at the window's foot), and gives its title the focus a reply took away. */
 export function useBringIntoView(titleId: string | null, question: string) {
+  const focusOnLine = useRef(false)
+
   useEffect(() => {
-    const station = titleId ? document.getElementById(titleId)?.closest('li') : null
-    if (!station || station.getBoundingClientRect().top < window.innerHeight * 0.75) {
+    function note(event: FocusEvent) {
+      focusOnLine.current = event.target instanceof Element && event.target.closest('.agenda') !== null
+    }
+    document.addEventListener('focusin', note)
+    return () => document.removeEventListener('focusin', note)
+  }, [])
+
+  useEffect(() => {
+    const title = titleId ? document.getElementById(titleId) : null
+    const station = title?.closest('li')
+    if (!title || !station) {
       return
     }
-    station.scrollIntoView?.({ block: 'start' })
-    window.scrollBy?.(0, -16)
+    const pinned = station.querySelector('.decision, .ask > .foot')
+    const covered = pinned && getComputedStyle(pinned).position === 'sticky' ? pinned.getBoundingClientRect().height : 0
+    const room = window.innerHeight - covered
+    const top = station.getBoundingClientRect().top
+    if (top >= room * 0.75 || room - top < GLIMPSE) {
+      station.scrollIntoView?.({ block: 'start' })
+      window.scrollBy?.(0, -16)
+    }
+    if (focusOnLine.current && (document.activeElement === null || document.activeElement === document.body)) {
+      title.focus({ preventScroll: true })
+    }
   }, [titleId, question])
 }

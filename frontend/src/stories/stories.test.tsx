@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { Backlog, Question, Story, StoryRun } from './model/backlog'
 import { QUESTIONS } from './model/questions.fixture'
@@ -143,6 +143,41 @@ test('a story in review shows its parts and is rejected with the word the backen
   await waitFor(() => expect(sent('POST /api/backlog/run/answer')).toEqual([{ answer: 'rechazar' }]))
 })
 
+test('after a decision, the focus waits on the title of the station that asks next', async () => {
+  replies['GET /api/backlog'] = [
+    { body: backlog({ run: run({ question: QUESTIONS.goal }) }) },
+    { body: backlog({ run: run({ question: QUESTIONS.reviewWithoutPending }) }) },
+  ]
+  replies['POST /api/backlog/run/answer'] = { body: run({ status: 'running' }) }
+
+  renderPage()
+  const approve = await screen.findByRole('button', { name: 'Aprobar' })
+  approve.focus()
+  fireEvent.click(approve)
+
+  await waitFor(() => expect(document.activeElement?.tagName).toBe('H2'))
+  expect(document.activeElement?.textContent).toMatch(/^US-1 Consultar la disponibilidad/)
+})
+
+test('pointing at Aprobar lights the rail only while its question stands', async () => {
+  replies['GET /api/backlog'] = [
+    { body: backlog({ run: run({ question: QUESTIONS.goal }) }) },
+    { body: backlog({ run: run({ question: QUESTIONS.reviewWithoutPending }) }) },
+  ]
+  replies['POST /api/backlog/run/answer'] = { body: run({ status: 'running' }) }
+  const line = () => screen.getByRole('list', { name: 'Recorrido del backlog' })
+
+  renderPage()
+  const approve = await screen.findByRole('button', { name: 'Aprobar' })
+  act(() => approve.focus())
+  expect(line().className).toContain('agenda--preview')
+  fireEvent.click(approve)
+
+  // The button leaves with its question without a blur or a pointer leave: the next question starts unlit.
+  await screen.findByRole('heading', { name: /^US-1 Consultar la disponibilidad/ })
+  expect(line().className).not.toContain('agenda--preview')
+})
+
 test('a generated backlog lists each story with its decision and its key in Jira', async () => {
   const story = (id: string, status: string, key: string): Story => ({
     id,
@@ -169,9 +204,9 @@ test('a generated backlog lists each story with its decision and its key in Jira
   expect(screen.getByText('Rechazada')).toBeTruthy()
   expect(screen.queryByRole('button', { name: 'Aprobar' })).toBeNull()
 
-  // Each decided story keeps one line; its state opens it.
+  // Each decided story keeps one line; its state opens it, and is named with its station.
   const criterion = () => screen.getAllByText('Dado que la sala está libre, cuando la reservo, entonces queda reservada.')[0]
-  const approved = screen.getByRole('button', { name: /^Aprobada · SCRUM-41/ })
+  const approved = screen.getByRole('button', { name: 'US-1 Reservar una sala disponible Aprobada · SCRUM-41' })
   expect(approved.getAttribute('aria-expanded')).toBe('false')
   expect(criterion().closest('[hidden]')).not.toBeNull()
   fireEvent.click(approved)

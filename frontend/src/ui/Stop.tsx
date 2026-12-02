@@ -5,7 +5,7 @@ import './agenda.css'
 export type StopState = 'done' | 'current' | 'ahead'
 
 type Props = {
-  /** The id of the station's title, which names the station for assistive technology. */
+  /** The id of the station's title, which names the station for assistive technology and can take focus from a script. */
   id: string
   label: string
   title: ReactNode
@@ -34,7 +34,7 @@ export default function Stop({ id, label, title, state, tone, leadsOn = false, y
       <section className="stop__card">
         <header className="stop__head">
           <span className="stop__topic">{label}</span>
-          <h2 className="stop__title" id={id}>
+          <h2 className="stop__title" id={id} tabIndex={-1}>
             {title}
           </h2>
           <div className="stop__aside">{aside}</div>

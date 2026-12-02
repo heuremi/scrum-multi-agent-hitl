@@ -225,6 +225,7 @@
 }
 
 .reply__box {
+  container-type: inline-size;
   min-width: 0;
   overflow: hidden;
   border: 1px solid var(--border-strong);
@@ -456,5 +457,42 @@
 
   .foot:has(.foot__approve) .button--quiet-danger {
     order: 1;
+  }
+}
+
+/* A box under 16rem (a small phone, or larger text, since rem grows with it) tightens the buttons of its foot and wraps their words instead of cutting them. */
+@container (max-width: 16rem) {
+  .foot .button {
+    max-width: 100%;
+    padding-inline: 0.625rem;
+    white-space: normal;
+    overflow-wrap: break-word;
+    text-align: center;
+  }
+}
+
+/* On touch, the reply keeps 16px text so the phone does not zoom in on it, and the agent's text opens from a fingertip-tall row. */
+@media (pointer: coarse) {
+  .reply__input {
+    font-size: 1rem;
+  }
+
+  /* Without a keyboard its shortcut is noise, and its room lets the buttons share one row. */
+  .foot__hint--keys {
+    display: none;
+  }
+
+  .foot__hint--keys + .button {
+    margin-left: auto;
+  }
+
+  .verbatim-toggle summary {
+    position: relative;
+  }
+
+  .verbatim-toggle summary::after {
+    content: '';
+    position: absolute;
+    inset: -0.75rem 0;
   }
 }

@@ -8,10 +8,10 @@ import type { Live } from './live'
 import { hasMore, moreId } from './more'
 import { keyOf } from './names'
 
-type Props = { station: Station; live: Live; open: boolean; onToggle: () => void }
+type Props = { station: Station; live: Live; titleId: string; open: boolean; onToggle: () => void }
 
 /** The right side of a station's title: where it is, or what was decided there; a decided station opens from it. */
-export default function StationAside({ station, live, open, onToggle }: Props) {
+export default function StationAside({ station, live, titleId, open, onToggle }: Props) {
   if (station.state === 'current') {
     return <span className={`stop__state stop__state--${live.run.status}`}>{currentAside(station, live)}</span>
   }
@@ -24,7 +24,9 @@ export default function StationAside({ station, live, open, onToggle }: Props) {
   return (
     <button
       type="button"
+      id={`${titleId}-state`}
       className="station-toggle"
+      aria-labelledby={`${titleId} ${titleId}-state`}
       aria-expanded={open}
       aria-controls={moreId(keyOf(station))}
       onClick={onToggle}

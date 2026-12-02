@@ -1,4 +1,4 @@
-import { useId, useState, type SubmitEvent } from 'react'
+import { useId, useState, type FocusEvent, type SubmitEvent } from 'react'
 import { errorMessage } from '../../api/client'
 import ConfirmAbandon from '../../ui/ConfirmAbandon'
 import ErrorAlert from '../../ui/ErrorAlert'
@@ -58,7 +58,7 @@ export default function Questions({ live }: { live: Live }) {
   }
 
   return (
-    <form className="ask" onSubmit={submit} noValidate>
+    <form className="ask" onSubmit={submit} onFocus={liftClear} noValidate>
       <div className="ask__plane">
         {run.questions.map((question, index) => (
           <Choices
@@ -97,4 +97,19 @@ export default function Questions({ live }: { live: Live }) {
       )}
     </form>
   )
+}
+
+/** A text field scrolls only its caret into view, so it can stop under the pinned send row: lift it clear (WCAG 2.4.11). */
+function liftClear(event: FocusEvent<HTMLFormElement>) {
+  const field = event.target
+  const foot = event.currentTarget.querySelector(':scope > .foot')
+  if (!(field instanceof HTMLTextAreaElement) || !foot) {
+    return
+  }
+  requestAnimationFrame(() => {
+    const covered = field.getBoundingClientRect().bottom - foot.getBoundingClientRect().top
+    if (covered > 0) {
+      window.scrollBy(0, covered + 16)
+    }
+  })
 }
