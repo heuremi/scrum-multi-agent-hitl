@@ -32,6 +32,11 @@ LANGUAGE = {"header": "Language", "question": "Which language?", "multi_select":
             "options": [{"label": "Python", "description": "A script."}, {"label": "Go", "description": "A binary."}]}
 PYTHON = {"selected": ["Python"], "other": "", "unknown": False}
 ASKS = "The Developer needs your answers to estimate the candidate stories."
+GOAL_APPROVED = [
+    {"kind": "agent_proposal", "at": "2026-12-02T10:00:00+00:00", "agent": "product_owner", "step": "goal", "round": 1,
+     "story": None, "proposal": {"goal": "Log in"}, "problems": []},
+    {"kind": "human_review", "at": "2026-12-02T10:01:00+00:00", "stage": "goal", "approved": True, "feedback": ""},
+]
 
 
 class UnreachableJira(ProductBacklog):
@@ -43,8 +48,10 @@ def run_now(job):
     job()
 
 
-def build_client(*results, sprints=None, backlog=None, machine=MACHINE, run_in_background=run_now):
-    workflow = FakePlanningWorkflow(results, published=PUBLISHED, records=[{"kind": "agent_proposal"}])
+def build_client(
+    *results, sprints=None, backlog=None, machine=MACHINE, run_in_background=run_now, records=({"kind": "agent_proposal"},)
+):
+    workflow = FakePlanningWorkflow(results, published=PUBLISHED, records=records)
     backlog = FakeProductBacklog(BACKLOG) if backlog is None else backlog
     sprint_planning = SprintPlanning(sprints or MemorySprintRepository(), backlog, MemoryBacklogRepository(), workflow, machine, run_in_background)
     task_development = TaskDevelopment(MemoryTaskRepository(), FakeDevelopmentWorkflow(), MemoryDevelopmentHistory(), machine, run_now)
@@ -119,6 +126,16 @@ def test_records_of_the_last_finished_planning():
     assert client.get("/api/sprint/planning/records", params={"sprint": 9}).status_code == 404
 
 
+def test_metrics_of_the_last_finished_planning():
+    client = build_client(finished(), records=GOAL_APPROVED)
+    client.post("/api/sprint/planning", json=START)
+
+    metrics = client.get("/api/sprint/planning/metrics").json()
+
+    assert (metrics["sprint_goal_approved"], metrics["developer"]["total_tokens"], metrics["estimates"]) == (True, 0, [])
+    assert client.get("/api/sprint/planning/metrics", params={"sprint": 9}).status_code == 404
+
+
 def test_planning_of_another_machine_is_read_only():
     sprints = MemorySprintRepository()
     build_client(waiting(), sprints=sprints, machine="other-machine").post("/api/sprint/planning", json=START)
@@ -191,6 +208,7 @@ def test_start_errors_of_the_product_backlog(backlog, status_code):
         ("post", "/api/sprint/planning", START, 409),  # a planning is open
         ("post", "/api/sprint/planning/retry", None, 409),  # waiting, not stopped
         ("get", "/api/sprint/planning/records", None, 409),  # no finished planning yet
+        ("get", "/api/sprint/planning/metrics", None, 409),  # no finished planning yet
         ("post", "/api/sprint/planning/answer", {}, 422),  # no answer in the body
     ],
 )
