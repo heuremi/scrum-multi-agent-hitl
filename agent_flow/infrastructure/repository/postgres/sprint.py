@@ -1,4 +1,5 @@
 from psycopg.errors import UniqueViolation
+from psycopg.types.json import Jsonb
 
 from agent_flow.application.ports import SprintRepository
 from agent_flow.domain.development import Status
@@ -40,13 +41,14 @@ SCHEMA = (
         updated_at     timestamptz NOT NULL DEFAULT now()
     )
     """,
+    "ALTER TABLE plannings ADD COLUMN IF NOT EXISTS questions jsonb NOT NULL DEFAULT '[]'",
     f"""
     CREATE UNIQUE INDEX IF NOT EXISTS {ONE_PLANNING_PER_SPRINT} ON plannings (sprint_number)
         WHERE status IN ('running', 'waiting', 'stopped') OR outcome = 'completed'
     """,
 )
 
-PLANNING_COLUMNS = "id, sprint_number, machine, status, question, outcome, summary, capacity, weeks"
+PLANNING_COLUMNS = "id, sprint_number, machine, status, question, questions, outcome, summary, capacity, weeks"
 
 UPSERT_SPRINT = """
     INSERT INTO sprints (number, tracker_id) VALUES (%(number)s, %(tracker_id)s)
@@ -61,16 +63,17 @@ INSERT_TASK = """
 
 UPSERT_PLANNING = f"""
     INSERT INTO plannings ({PLANNING_COLUMNS})
-    VALUES (%(id)s, %(sprint_number)s, %(machine)s, %(status)s, %(question)s, %(outcome)s, %(summary)s,
-            %(capacity)s, %(weeks)s)
+    VALUES (%(id)s, %(sprint_number)s, %(machine)s, %(status)s, %(question)s, %(questions)s, %(outcome)s,
+            %(summary)s, %(capacity)s, %(weeks)s)
     ON CONFLICT (id) DO UPDATE
         SET status = EXCLUDED.status,
             question = EXCLUDED.question,
+            questions = EXCLUDED.questions,
             outcome = EXCLUDED.outcome,
             summary = EXCLUDED.summary,
             updated_at = now()
-        WHERE (plannings.status, plannings.question, plannings.outcome, plannings.summary)
-            IS DISTINCT FROM (EXCLUDED.status, EXCLUDED.question, EXCLUDED.outcome, EXCLUDED.summary)
+        WHERE (plannings.status, plannings.question, plannings.questions, plannings.outcome, plannings.summary)
+            IS DISTINCT FROM (EXCLUDED.status, EXCLUDED.question, EXCLUDED.questions, EXCLUDED.outcome, EXCLUDED.summary)
 """
 
 
@@ -155,6 +158,7 @@ def as_row(planning: Planning) -> dict:
         "machine": planning.machine,
         "status": planning.status.value,
         "question": planning.question,
+        "questions": Jsonb(planning.questions),
         "outcome": planning.outcome,
         "summary": planning.summary,
         "capacity": planning.capacity,
@@ -171,6 +175,7 @@ def to_planning(row: dict) -> Planning:
         weeks=row["weeks"],
         status=Status(row["status"]),
         question=row["question"],
+        questions=row["questions"],
         outcome=row["outcome"],
         summary=row["summary"],
     )

@@ -28,6 +28,10 @@ BACKLOG = [
 ]
 
 PUBLISHED = PublishedSprint(sprint_id="42", sprint_backlog={"SCRUM-1": ["TASK-1", "TASK-2"], "SCRUM-2": ["TASK-3"]})
+LANGUAGE = {"header": "Language", "question": "Which language?", "multi_select": False,
+            "options": [{"label": "Python", "description": "A script."}, {"label": "Go", "description": "A binary."}]}
+PYTHON = {"selected": ["Python"], "other": "", "unknown": False}
+ASKS = "The Developer needs your answers to estimate the candidate stories."
 
 
 class UnreachableJira(ProductBacklog):
@@ -206,3 +210,17 @@ def test_openapi_describes_the_planning_routes():
     assert "/api/sprint" in paths
     assert "/api/sprint/planning/answer" in paths
     assert "/api/sprint/planning/records" in paths
+
+
+def test_questions_with_options_are_answered_with_one_answer_each():
+    client = build_client(waiting(ASKS, [LANGUAGE]), finished("completed", "Published as sprint 42."))
+    client.post("/api/sprint/planning", json=START)
+    assert client.get("/api/sprint/planning").json()["questions"] == [LANGUAGE]
+    assert client.post("/api/sprint/planning/answer", json={"answers": [PYTHON]}).status_code == 202
+
+
+def test_a_text_answer_to_questions_with_options_is_422_and_the_planning_keeps_waiting():
+    client = build_client(waiting(ASKS, [LANGUAGE]))
+    client.post("/api/sprint/planning", json=START)
+    assert client.post("/api/sprint/planning/answer", json={"answer": "Python"}).status_code == 422
+    assert client.get("/api/sprint/planning").json()["status"] == "waiting"

@@ -19,15 +19,20 @@ SELECTION = "```json\n" + json.dumps({"story_points": {"SCRUM-1": 3}, "selected"
 TASKS = "```json\n" + json.dumps(
     {"tasks": [{"summary": "Form", "description": "", "acceptance_criteria": ["Shows fields"], "hours": 4}]}
 ) + "\n```"
+LANGUAGE = {"header": "Language", "question": "Which language?", "multi_select": False,
+            "options": [{"label": "Python", "description": "A script."}, {"label": "Go", "description": "A binary."}]}
+PYTHON = {"selected": ["Python"], "other": "", "unknown": False}
+ASKS = AgentResult(True, "", session="s", pending_questions=[LANGUAGE])
 
 
-def build_workflow(developer):
+def build_workflow(developer, max_questions=0):
     graph = build_planning_graph(
         FakeProductOwner(goals=[GOAL], candidates=[["SCRUM-1"]]),
         developer,
         FakeChatModel(default="CHANGES"),
         3,
         checkpointer=InMemorySaver(),
+        max_questions=max_questions,
     )
     return LangGraphPlanningWorkflow(graph)
 
@@ -60,3 +65,61 @@ def test_retry_repeats_a_step_that_failed():
 
     assert isinstance(result, WaitingForAnswer)
     assert result.question.startswith("The Developer gave story points")
+
+
+def test_retry_repeats_a_break_down_that_failed():
+    failed = AgentResult(success=False, output="OpenCode was not found in PATH.")
+    workflow = build_workflow(FakeDeveloper(estimates=[SELECTION], breakdowns=[failed, TASKS]))
+    workflow.start("p1", BACKLOG, 5, *SPRINT, "")
+    workflow.answer("p1", "yes")  # the goal
+    workflow.answer("p1", "yes")  # the candidates
+
+    with pytest.raises(AgentFailed):
+        workflow.answer("p1", "yes")  # the selection, then the break down fails
+
+    result = workflow.retry("p1")
+
+    assert result.question.startswith("The Developer broke SCRUM-1")
+
+
+def test_the_pause_says_the_developer_asks_to_estimate():
+    workflow = build_workflow(FakeDeveloper(estimates=[ASKS, SELECTION], breakdowns=[TASKS]), max_questions=4)
+    workflow.start("p1", BACKLOG, 5, *SPRINT, "")
+    workflow.answer("p1", "yes")  # the goal
+
+    result = workflow.answer("p1", "yes")  # the candidates, then the estimate asks
+
+    assert result == WaitingForAnswer("The Developer needs your answers to estimate the candidate stories.", [LANGUAGE])
+    assert workflow.answer("p1", [PYTHON]).question.startswith("The Developer gave story points")
+
+
+def test_the_pause_names_the_story_the_developer_breaks_down():
+    workflow = build_workflow(FakeDeveloper(estimates=[SELECTION], breakdowns=[ASKS, TASKS]), max_questions=4)
+    workflow.start("p1", BACKLOG, 5, *SPRINT, "")
+    for _ in range(2):
+        workflow.answer("p1", "yes")  # the goal and the candidates
+
+    result = workflow.answer("p1", "yes")  # the selection, then the break down asks
+
+    assert result == WaitingForAnswer(
+        "The Developer needs your answers to break SCRUM-1 Log in (story 1 of 1) into tasks.", [LANGUAGE]
+    )
+    assert workflow.answer("p1", [PYTHON]).question.startswith("The Developer broke SCRUM-1")
+
+
+def test_retry_after_the_answers_repeats_only_the_continuation_with_the_same_answers():
+    failed = AgentResult(False, "OpenCode failed.", session="s")
+    developer = FakeDeveloper(estimates=[ASKS, failed, SELECTION], breakdowns=[TASKS])
+    workflow = build_workflow(developer, max_questions=4)
+    workflow.start("p1", BACKLOG, 5, *SPRINT, "")
+    workflow.answer("p1", "yes")  # the goal
+    workflow.answer("p1", "yes")  # the candidates, then the estimate asks
+    with pytest.raises(AgentFailed):
+        workflow.answer("p1", [PYTHON])  # the continuation fails
+
+    result = workflow.retry("p1")
+
+    assert result.question.startswith("The Developer gave story points")
+    estimates = [(session, [item["answer"] for item in answers], left)
+                 for step, session, answers, left in developer.continued if step == "estimate"]
+    assert estimates == [(None, [], 4), ("s", ["Python"], 3), ("s", ["Python"], 3)]

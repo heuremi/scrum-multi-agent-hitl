@@ -8,6 +8,7 @@ from agent_flow.domain.backlog import Backlog
 from agent_flow.domain.development import Status
 from agent_flow.domain.outcomes import COMPLETED, PLANNING_LIMIT_REACHED
 from agent_flow.domain.planning import NotOwner, WrongStatus
+from agent_flow.domain.question import InvalidReply
 from agent_flow.domain.sprint import EmptyBacklog, NoPlanning, PlanningInProgress
 from agent_flow.infrastructure.repository.memory.backlog import MemoryBacklogRepository
 from agent_flow.infrastructure.repository.memory.sprint import MemorySprintRepository
@@ -15,6 +16,10 @@ from tests.fakes import FakePlanningWorkflow, FakeProductBacklog, finished, wait
 
 MACHINE = "this-machine"
 TODAY = date(2026, 11, 24)
+LANGUAGE = {"header": "Language", "question": "Which language?", "multi_select": False,
+            "options": [{"label": "Python", "description": "A script."}, {"label": "Go", "description": "A binary."}]}
+PYTHON = {"selected": ["Python"], "other": "", "unknown": False}
+ASKS = "The Developer needs your answers to estimate the candidate stories."
 
 
 def item(key):
@@ -220,3 +225,31 @@ def test_recover_stops_the_step_that_was_running():
     build(sprints=sprints)[0].recover()
 
     assert service.current().status == Status.STOPPED
+
+
+def test_questions_with_options_are_kept_and_answered_with_one_answer_each():
+    service, workflow = build(waiting(ASKS, [LANGUAGE]), waiting("Are the tasks OK?"))
+    planning = service.start(capacity=20, weeks=2)
+    assert service.current().questions == [LANGUAGE]
+
+    service.answer([PYTHON])
+
+    assert workflow.calls[-1] == ("answer", planning.id, [PYTHON])
+    assert service.current().questions == []
+
+
+def test_a_text_reply_to_questions_with_options_is_rejected_and_nothing_runs():
+    service, workflow = build(waiting(ASKS, [LANGUAGE]))
+    service.start(capacity=20, weeks=2)
+    with pytest.raises(InvalidReply):
+        service.answer("Python")
+    assert [call[0] for call in workflow.calls] == ["start"]
+    assert service.current().status == Status.WAITING
+
+
+def test_answers_with_options_to_a_review_are_rejected():
+    service, workflow = build(waiting("Is the goal OK?"))
+    service.start(capacity=20, weeks=2)
+    with pytest.raises(InvalidReply):
+        service.answer([PYTHON])
+    assert [call[0] for call in workflow.calls] == ["start"]

@@ -31,7 +31,7 @@ class FakeDeveloper(Developer):
     """estimates, breakdowns and publications are the scripted outputs of their methods, used in order.
 
     plan and code are one output or a list used in order, repeating the last; continued keeps the session,
-    the answers and the questions left of each plan and code call.
+    the answers and the questions left of each plan, code, estimate and break_down call.
     Without scripted publications, publish_sprint answers as if it published the whole plan.
     """
 
@@ -72,12 +72,14 @@ class FakeDeveloper(Developer):
         self.calls.append(("commit",))
         return self._result("Committed.")
 
-    def estimate(self, goal, candidates, capacity, feedback="", session=None):
+    def estimate(self, goal, candidates, capacity, feedback="", session=None, answers=None, questions_left=0):
         self.calls.append(("estimate", goal, [item["key"] for item in candidates], capacity, feedback, session))
+        self.continued.append(("estimate", session, answers or [], questions_left))
         return self._scripted(self.estimates.pop(0))
 
-    def break_down(self, story, story_points, feedback="", session=None):
+    def break_down(self, story, story_points, feedback="", session=None, answers=None, questions_left=0):
         self.calls.append(("break_down", story["key"], story_points, feedback, session))
+        self.continued.append(("break_down", session, answers or [], questions_left))
         return self._scripted(self.breakdowns.pop(0))
 
     def publish_sprint(self, plan, sprint_name, sprint_start, sprint_end, feedback="", session=None):
@@ -296,8 +298,8 @@ class FakePlanningWorkflow(PlanningWorkflow):
         )
         return self._next()
 
-    def answer(self, planning_id, answer):
-        self.calls.append(("answer", planning_id, answer))
+    def answer(self, planning_id, reply):
+        self.calls.append(("answer", planning_id, reply))
         return self._next()
 
     def retry(self, planning_id):

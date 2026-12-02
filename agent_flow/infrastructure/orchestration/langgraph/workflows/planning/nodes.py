@@ -5,6 +5,7 @@ from agent_flow.domain.agent_run import AgentResult
 from agent_flow.domain.outcomes import COMPLETED, PLANNING_LIMIT_REACHED
 from agent_flow.domain.records import proposal_record
 from agent_flow.domain.sprint_plan import candidate_problems, goal_problems, selection_problems, task_problems
+from agent_flow.infrastructure.orchestration.langgraph.developer_step import developer_step
 from agent_flow.infrastructure.orchestration.langgraph.human_review import make_human_review
 from agent_flow.infrastructure.orchestration.langgraph.records import now, run_agent
 from agent_flow.infrastructure.orchestration.langgraph.workflows.planning import answers, prompts
@@ -85,21 +86,19 @@ def make_candidates_proposer(product_owner: ProductOwner):
     return propose_candidates
 
 
-def make_estimator(developer: Developer):
+def make_estimator(developer: Developer, max_questions: int):
     def estimate(state: PlanningState):
         candidates = candidate_items(state)
-        result, run = run_agent(
+        human_feedback = feedback(state, "selection_iterations", "selection_feedback")
+        result, records = developer_step(
             DEVELOPER,
             "estimate",
-            lambda: developer.estimate(
-                state["goal"],
-                candidates,
-                state["capacity"],
-                feedback(state, "selection_iterations", "selection_feedback"),
-                state["developer_session"],
+            lambda session, asked, left: checked(
+                developer.estimate(state["goal"], candidates, state["capacity"], human_feedback, session, asked, left)
             ),
+            state["developer_session"],
+            max_questions,
         )
-        check_success(result)
         selection, notes, problems = answers.read_selection(result.output)
         if selection is not None:
             problems = selection_problems(selection, [item["key"] for item in candidates], state["capacity"])
@@ -110,24 +109,27 @@ def make_estimator(developer: Developer):
             "selection_iterations": iteration,
             "problems": problems,
             "developer_session": result.session,
-            "records": [run, proposal_record(DEVELOPER, SELECTION, iteration, None, dict(selection or {}), problems, now())],
+            "records": [
+                *records,
+                proposal_record(DEVELOPER, SELECTION, iteration, None, dict(selection or {}), problems, now()),
+            ],
         }
 
     return estimate
 
 
-def make_task_writer(developer: Developer):
+def make_task_writer(developer: Developer, max_questions: int):
     def break_down(state: PlanningState):
         story = current_story(state)
         points = state["selection"]["story_points"][story["key"]]
-        result, run = run_agent(
+        human_feedback = feedback(state, "task_iterations", "task_feedback")
+        result, records = developer_step(
             DEVELOPER,
             "break_down",
-            lambda: developer.break_down(
-                story, points, feedback(state, "task_iterations", "task_feedback"), state["developer_session"]
-            ),
+            lambda session, asked, left: checked(developer.break_down(story, points, human_feedback, session, asked, left)),
+            state["developer_session"],
+            max_questions,
         )
-        check_success(result)
         tasks, notes, problems = answers.read_tasks(result.output)
         if tasks is not None:
             problems = task_problems(tasks)
@@ -138,7 +140,10 @@ def make_task_writer(developer: Developer):
             "task_iterations": iteration,
             "problems": problems,
             "developer_session": result.session,
-            "records": [run, proposal_record(DEVELOPER, TASKS, iteration, story["key"], {"tasks": tasks or []}, problems, now())],
+            "records": [
+                *records,
+                proposal_record(DEVELOPER, TASKS, iteration, story["key"], {"tasks": tasks or []}, problems, now()),
+            ],
         }
 
     return break_down
@@ -277,3 +282,9 @@ def publish_feedback(state: PlanningState) -> str:
 def check_success(result: AgentResult) -> None:
     if not result.success:
         raise AgentFailed(f"The developer agent failed: {result.output}")
+
+
+def checked(result: AgentResult[str]) -> AgentResult[str]:
+    """Raise inside the Developer's run: a failed run kept by developer_step would be repeated on every retry."""
+    check_success(result)
+    return result

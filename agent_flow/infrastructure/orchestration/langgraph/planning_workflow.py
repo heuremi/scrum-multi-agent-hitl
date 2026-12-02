@@ -3,10 +3,12 @@ from datetime import date
 from langgraph.types import Command
 
 from agent_flow.application.ports import Finished, PlanningWorkflow, PublishedSprint, StepResult, WaitingForAnswer
+from agent_flow.domain.question import Reply
 from agent_flow.domain.records import Record
 from agent_flow.domain.sprint_plan import BacklogItem
-from agent_flow.infrastructure.orchestration.langgraph.interrupts import pending_interrupt
+from agent_flow.infrastructure.orchestration.langgraph.interrupts import asked_questions, pending_interrupt
 from agent_flow.infrastructure.orchestration.langgraph.workflows.planning import initial_planning_state
+from agent_flow.infrastructure.orchestration.langgraph.workflows.planning.prompts import developer_asks
 
 
 class LangGraphPlanningWorkflow(PlanningWorkflow):
@@ -31,11 +33,11 @@ class LangGraphPlanningWorkflow(PlanningWorkflow):
         self._invoke(planning_id, state)
         return self._result(planning_id)
 
-    def answer(self, planning_id: str, answer: str) -> StepResult:
+    def answer(self, planning_id: str, reply: Reply) -> StepResult:
         interrupt = pending_interrupt(self._snapshot(planning_id))
         if interrupt is None:
             raise RuntimeError(f"Planning {planning_id!r} is not waiting for an answer")
-        self._invoke(planning_id, Command(resume={interrupt.id: answer}))  # only this question takes the answer
+        self._invoke(planning_id, Command(resume={interrupt.id: reply}))  # only this question takes the answer
         return self._result(planning_id)
 
     def retry(self, planning_id: str) -> StepResult:
@@ -59,6 +61,9 @@ class LangGraphPlanningWorkflow(PlanningWorkflow):
         interrupt = pending_interrupt(snapshot)
         if interrupt is None:
             raise RuntimeError(f"Planning {planning_id!r} stopped without a question")
+        questions = asked_questions(interrupt.value)
+        if questions:
+            return WaitingForAnswer(developer_asks(snapshot.values), questions)
         return WaitingForAnswer(question=interrupt.value)
 
     def _values(self, planning_id) -> dict:

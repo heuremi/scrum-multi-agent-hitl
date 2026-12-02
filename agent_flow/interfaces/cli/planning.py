@@ -4,6 +4,7 @@ from agent_flow.application.ports import StoryTrackerError
 from agent_flow.application.use_cases.sprint_planning import SprintPlanning
 from agent_flow.domain.development import Status
 from agent_flow.domain.planning import NotOwner, Planning, WrongStatus
+from agent_flow.domain.question import InvalidReply
 from agent_flow.domain.sprint import (
     EmptyBacklog,
     NoPlanning,
@@ -12,7 +13,7 @@ from agent_flow.domain.sprint import (
     PlanningInProgress,
     SprintAlreadyPlanned,
 )
-from agent_flow.interfaces.cli.common import confirm, print_record
+from agent_flow.interfaces.cli.common import answer_question, confirm, print_record
 
 RULE_ERRORS = (
     EmptyBacklog,
@@ -24,6 +25,7 @@ RULE_ERRORS = (
     NotOwner,
     WrongStatus,
     StoryTrackerError,
+    InvalidReply,
 )
 CURRENT_SPRINT = 0  # value of --metrics when it comes without a sprint number
 
@@ -76,7 +78,10 @@ def plan(sprint_planning: SprintPlanning, capacity, weeks):
         if planning.status == Status.WAITING:
             print()
             print(planning.question)
-            sprint_planning.answer(input("Your reply: "))
+            if planning.questions:
+                sprint_planning.answer([answer_question(question, input) for question in planning.questions])
+            else:
+                sprint_planning.answer(input("Your reply: "))
         elif planning.status == Status.STOPPED and confirm("The step stopped before ending. Retry? [y/n] "):
             sprint_planning.retry()
         else:

@@ -2,6 +2,7 @@ from pydantic import BaseModel
 
 from agent_flow.domain.development import Status
 from agent_flow.domain.planning import Planning
+from agent_flow.domain.question import Question
 from agent_flow.domain.sprint import Sprint
 
 
@@ -12,6 +13,7 @@ class PlanningResponse(BaseModel):
     weeks: int
     status: Status
     question: str | None
+    questions: list[Question]
     outcome: str | None
     summary: str | None
     mine: bool  # started on this machine
@@ -25,6 +27,7 @@ class PlanningResponse(BaseModel):
             weeks=planning.weeks,
             status=planning.status,
             question=planning.question,
+            questions=planning.questions,
             outcome=planning.outcome,
             summary=planning.summary,
             mine=planning.machine == machine,
@@ -54,7 +57,3 @@ class StartPlanningRequest(BaseModel):
 
     capacity: int
     weeks: int
-
-
-class AnswerRequest(BaseModel):
-    answer: str

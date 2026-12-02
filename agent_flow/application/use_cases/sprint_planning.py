@@ -16,6 +16,7 @@ from agent_flow.application.ports import (
 from agent_flow.domain.development import Status
 from agent_flow.domain.outcomes import COMPLETED
 from agent_flow.domain.planning import Planning
+from agent_flow.domain.question import Reply
 from agent_flow.domain.records import Record
 from agent_flow.domain.sprint import EmptyBacklog, NoPlanning, Sprint, sprint_dates, sprint_to_plan
 
@@ -63,11 +64,11 @@ class SprintPlanning:
         backlog = self.backlogs.get()
         return backlog.product_goal if backlog else ""
 
-    def answer(self, answer: str) -> Planning:
+    def answer(self, reply: Reply) -> Planning:
         sprint, planning = self._current()
-        planning.answer(self.machine)
+        planning.answer(self.machine, reply)
         self.sprints.save(sprint)
-        self._run_step(lambda: self.workflow.answer(planning.id, answer))
+        self._run_step(lambda: self.workflow.answer(planning.id, reply))
         return planning
 
     def retry(self) -> Planning:
@@ -134,8 +135,8 @@ class SprintPlanning:
 
         sprint, planning = self._current()
         match result:
-            case WaitingForAnswer(question):
-                planning.wait_for_answer(question)
+            case WaitingForAnswer(question, questions):
+                planning.wait_for_answer(question, questions)
             case Finished(outcome, summary):
                 planning.finish(outcome, summary)
             case None:

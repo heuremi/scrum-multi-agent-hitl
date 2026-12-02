@@ -1,5 +1,6 @@
 import json
 from datetime import date
+from unittest.mock import ANY
 
 import pytest
 from langgraph.checkpoint.memory import InMemorySaver
@@ -23,6 +24,10 @@ BACKLOG = [
 GOAL = "Users can log in and out."
 CANDIDATES = ["SCRUM-1", "SCRUM-2"]
 APPROVE_ALL = ["yes", "yes", "yes", "yes", "yes"]  # goal, candidates, selection and two stories
+LANGUAGE = {"header": "Language", "question": "Which language?", "multi_select": False,
+            "options": [{"label": "Python", "description": "A script."}, {"label": "Go", "description": "A binary."}]}
+PYTHON = {"selected": ["Python"], "other": "", "unknown": False}
+ASKS = AgentResult(True, "", session="s", pending_questions=[LANGUAGE])
 
 
 def selection(points, selected, notes=""):
@@ -42,9 +47,11 @@ def product_owner(goals=(GOAL,), candidates=(CANDIDATES,)):
     return FakeProductOwner(goals=goals, candidates=candidates)
 
 
-def run(product_owner, developer, replies, max_iterations=3, capacity=5, product_goal=""):
+def run(product_owner, developer, replies, max_iterations=3, capacity=5, product_goal="", max_questions=0):
     classifier = FakeChatModel(default="CHANGES")
-    graph = build_planning_graph(product_owner, developer, classifier, max_iterations, checkpointer=InMemorySaver())
+    graph = build_planning_graph(
+        product_owner, developer, classifier, max_iterations, checkpointer=InMemorySaver(), max_questions=max_questions
+    )
     state = initial_planning_state(BACKLOG, capacity, "Sprint 1", "2026-11-24", "2026-12-08", product_goal)
     return run_with_replies(graph, state, replies)
 
@@ -274,3 +281,40 @@ def test_a_failed_developer_run_stops_the_step():
 
     with pytest.raises(AgentFailed, match="did not finish"):
         run(product_owner(), FakeDeveloper(estimates=[failed]), ["yes", "yes"])
+
+
+def test_the_developer_asks_while_estimating_and_goes_on_with_the_answers_in_the_same_attempt():
+    developer = FakeDeveloper(estimates=[ASKS, SELECTION], breakdowns=[tasks("Form"), tasks("Button")])
+
+    result, shown = run(product_owner(), developer, ["yes", "yes", [PYTHON], "yes", "yes", "yes"], max_questions=4)
+
+    assert shown[2] == {"questions": [LANGUAGE]}
+    assert developer.continued[1] == (
+        "estimate", "s", [{"question": "Which language?", "answer": "Python", "unknown": False, "at": ANY}], 3
+    )
+    assert result["selection_iterations"] == 1 and result["outcome"] == COMPLETED
+    recorded = steps(result["records"])
+    start = recorded.index(("agent_run", "estimate"))
+    assert recorded[start:start + 4] == [
+        ("agent_run", "estimate"), ("human_answer", None), ("agent_run", "estimate"), ("agent_proposal", "selection")
+    ]
+
+
+def test_the_developer_asks_while_breaking_a_story_down():
+    developer = FakeDeveloper(estimates=[SELECTION], breakdowns=[tasks("Form"), ASKS, tasks("Button")])
+
+    result, shown = run(product_owner(), developer, ["yes", "yes", "yes", "yes", [PYTHON], "yes"], max_questions=4)
+
+    assert shown[4] == {"questions": [LANGUAGE]}
+    assert [(step, session, left) for step, session, _, left in developer.continued if step == "break_down"] == [
+        ("break_down", "developer-session", 4), ("break_down", "developer-session", 4), ("break_down", "s", 3)
+    ]
+    assert result["outcome"] == COMPLETED
+
+
+def test_without_questions_allowed_the_developer_gets_none_while_planning():
+    developer = FakeDeveloper(estimates=[SELECTION], breakdowns=[tasks("Form"), tasks("Button")])
+
+    run(product_owner(), developer, APPROVE_ALL)
+
+    assert {left for *_, left in developer.continued} == {0}
