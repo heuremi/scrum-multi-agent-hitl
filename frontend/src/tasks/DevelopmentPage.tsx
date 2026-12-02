@@ -287,6 +287,7 @@ function Output({
           )}
           {development.questions.length > 0 ? (
             <DeveloperQuestions
+              key={JSON.stringify(development.questions)}
               development={development}
               abandonQuestion={abandonQuestion(development.task_key)}
               onHint={onHint}

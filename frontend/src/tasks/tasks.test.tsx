@@ -1,4 +1,4 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { focusManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
@@ -62,6 +62,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.unstubAllGlobals()
   vi.useRealTimers()
+  focusManager.setFocused(undefined)
 })
 
 function nextReply(route: string): Reply {
@@ -563,6 +564,21 @@ test('answered questions show each question with its answer', async () => {
   expect(screen.getByText('Which language?').tagName).toBe('DT')
   expect(screen.getByText('Python').tagName).toBe('DD')
   expect(screen.getByText('No sé').tagName).toBe('DD')
+})
+
+test('new questions that arrive while the page waits start a fresh form', async () => {
+  replies['GET /api/tasks/SCRUM-25/development'] = [
+    { body: asking([NAMES]) },
+    { body: asking([LANGUAGE, NAMES, TESTS]) },
+  ]
+
+  renderAt('/tasks/SCRUM-25')
+  fireEvent.change(await screen.findByLabelText('Tu respuesta: Which names?'), { target: { value: 'snake_case' } })
+  act(() => focusManager.setFocused(false))
+  act(() => focusManager.setFocused(true))
+
+  expect(await screen.findByRole('radio', { name: /^Python/ })).toBeTruthy()
+  expect((screen.getByLabelText('Tu respuesta: Which names?') as HTMLTextAreaElement).value).toBe('')
 })
 
 test('the questions of another machine are listed without a form', async () => {
