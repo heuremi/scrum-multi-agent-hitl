@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { Backlog, Question, Story, StoryRun } from './model/backlog'
 import { QUESTIONS } from './model/questions.fixture'
@@ -169,7 +169,7 @@ test('pointing at Aprobar lights the rail only while its question stands', async
 
   renderPage()
   const approve = await screen.findByRole('button', { name: 'Aprobar' })
-  act(() => approve.focus())
+  fireEvent.pointerEnter(approve, { pointerType: 'mouse' })
   expect(line().className).toContain('agenda--preview')
   fireEvent.click(approve)
 
