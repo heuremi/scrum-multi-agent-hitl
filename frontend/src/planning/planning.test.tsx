@@ -44,6 +44,7 @@ function planning(changes: Partial<Planning> = {}): Planning {
     weeks: 2,
     status: 'waiting',
     question: null,
+    questions: [],
     outcome: null,
     summary: null,
     mine: true,

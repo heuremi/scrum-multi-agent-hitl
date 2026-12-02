@@ -82,6 +82,7 @@ function development(changes: Partial<Development> = {}): Development {
     status: 'waiting',
     stage: 'plan',
     question: 'Proposed plan:\n1. Add sumar(a, b).\n\nReply "yes" to approve, or describe the changes you want.',
+    questions: [],
     outcome: null,
     summary: null,
     mine: true,

@@ -257,6 +257,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/backlog/metrics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Metrics
+         * @description Metrics of each flow of the stories, from every finished run.
+         */
+        get: operations["metrics_api_backlog_metrics_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/backlog/run": {
         parameters: {
             query?: never;
@@ -449,6 +469,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/sprint/planning/metrics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Metrics
+         * @description Metrics of the last finished planning of a sprint (the current one by default).
+         */
+        get: operations["metrics_api_sprint_planning_metrics_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/project": {
         parameters: {
             query?: never;
@@ -515,6 +555,17 @@ export interface components {
             /** Request */
             request: string;
         };
+        /** AgentCostResponse */
+        AgentCostResponse: {
+            /** Tokens */
+            tokens: {
+                [key: string]: number;
+            };
+            /** Total Tokens */
+            total_tokens: number;
+            /** Duration S */
+            duration_s: number;
+        };
         /**
          * Answer
          * @description selected holds the labels of the chosen options, other the answer the human wrote, and unknown that they do not know.
@@ -526,6 +577,24 @@ export interface components {
             other: string;
             /** Unknown */
             unknown: boolean;
+        };
+        /**
+         * AnswerRequest
+         * @description A text in answer, or, when the run asked with options, one answer per question in answers, in order.
+         */
+        AnswerRequest: {
+            /** Answer */
+            answer?: string | null;
+            /** Answers */
+            answers?: components["schemas"]["Answer"][] | null;
+        };
+        /** BacklogMetricsResponse */
+        BacklogMetricsResponse: {
+            generate: components["schemas"]["GenerateMetricsResponse"];
+            add: components["schemas"]["StoriesMetricsResponse"];
+            refine: components["schemas"]["RefineMetricsResponse"];
+            /** Stories */
+            stories: components["schemas"]["StoryRefinementsResponse"][];
         };
         /**
          * BacklogResponse
@@ -583,6 +652,8 @@ export interface components {
             stage: components["schemas"]["Stage"] | null;
             /** Question */
             question: string | null;
+            /** Questions */
+            questions: components["schemas"]["Question"][];
             /** Outcome */
             outcome: string | null;
             /** Summary */
@@ -608,6 +679,33 @@ export interface components {
          * @enum {string}
          */
         Flow: "generate" | "add" | "refine";
+        /** GenerateMetricsResponse */
+        GenerateMetricsResponse: {
+            /** Runs */
+            runs: number;
+            /** Tokens */
+            tokens: {
+                [key: string]: number;
+            };
+            /** Total Tokens */
+            total_tokens: number;
+            /** Duration S */
+            duration_s: number;
+            /** Human Clarifications */
+            human_clarifications: number;
+            /** Stories Reviewed */
+            stories_reviewed: number;
+            /** Story Acceptance Rate */
+            story_acceptance_rate: number | null;
+            /** Story Rejection Rate */
+            story_rejection_rate: number | null;
+            /** Story Limit Rate */
+            story_limit_rate: number | null;
+            /** Product Goal Iterations */
+            product_goal_iterations: number | null;
+            /** Product Goal Approved */
+            product_goal_approved: boolean | null;
+        };
         /** GenerateRequest */
         GenerateRequest: {
             /** Instruction */
@@ -627,6 +725,39 @@ export interface components {
             /** Description */
             description: string;
         };
+        /** PlanningMetricsResponse */
+        PlanningMetricsResponse: {
+            product_owner: components["schemas"]["AgentCostResponse"];
+            developer: components["schemas"]["AgentCostResponse"];
+            /** Human Clarifications */
+            human_clarifications: number;
+            /** Sprint Goal Iterations */
+            sprint_goal_iterations: number | null;
+            /** Sprint Goal Approved */
+            sprint_goal_approved: boolean | null;
+            /** Candidates Iterations */
+            candidates_iterations: number | null;
+            /** Candidates Approved */
+            candidates_approved: boolean | null;
+            /** Selection Iterations */
+            selection_iterations: number | null;
+            /** Selection Approved */
+            selection_approved: boolean | null;
+            /** Task Proposals Reviewed */
+            task_proposals_reviewed: number;
+            /** Task Acceptance Rate */
+            task_acceptance_rate: number | null;
+            /** Tasks Per Story */
+            tasks_per_story: components["schemas"]["StoryTaskReviewsResponse"][];
+            /** Estimates */
+            estimates: components["schemas"]["StoryEstimateResponse"][];
+            /** Estimation Deviation */
+            estimation_deviation: number | null;
+            /** Task Hours */
+            task_hours: components["schemas"]["StoryEstimateResponse"][];
+            /** Task Hours Deviation */
+            task_hours_deviation: number | null;
+        };
         /** PlanningResponse */
         PlanningResponse: {
             /** Id */
@@ -640,6 +771,8 @@ export interface components {
             status: components["schemas"]["Status"];
             /** Question */
             question: string | null;
+            /** Questions */
+            questions: components["schemas"]["Question"][];
             /** Outcome */
             outcome: string | null;
             /** Summary */
@@ -680,6 +813,27 @@ export interface components {
             options: components["schemas"]["Option"][];
             /** Multi Select */
             multi_select: boolean;
+        };
+        /** RefineMetricsResponse */
+        RefineMetricsResponse: {
+            /** Runs */
+            runs: number;
+            /** Tokens */
+            tokens: {
+                [key: string]: number;
+            };
+            /** Total Tokens */
+            total_tokens: number;
+            /** Duration S */
+            duration_s: number;
+            /** Human Clarifications */
+            human_clarifications: number;
+            /** Refined Versions */
+            refined_versions: number;
+            /** Refinement Acceptance Rate */
+            refinement_acceptance_rate: number | null;
+            /** Average Refinements To Approve */
+            average_refinements_to_approve: number | null;
         };
         /** RefineStoryRequest */
         RefineStoryRequest: {
@@ -727,6 +881,47 @@ export interface components {
          * @enum {string}
          */
         Status: "running" | "waiting" | "stopped" | "finished" | "abandoned";
+        /** StoriesMetricsResponse */
+        StoriesMetricsResponse: {
+            /** Runs */
+            runs: number;
+            /** Tokens */
+            tokens: {
+                [key: string]: number;
+            };
+            /** Total Tokens */
+            total_tokens: number;
+            /** Duration S */
+            duration_s: number;
+            /** Human Clarifications */
+            human_clarifications: number;
+            /** Stories Reviewed */
+            stories_reviewed: number;
+            /** Story Acceptance Rate */
+            story_acceptance_rate: number | null;
+            /** Story Rejection Rate */
+            story_rejection_rate: number | null;
+            /** Story Limit Rate */
+            story_limit_rate: number | null;
+        };
+        /** StoryEstimateResponse */
+        StoryEstimateResponse: {
+            /** Story */
+            story: string;
+            /** Proposed */
+            proposed: number;
+            /** Approved */
+            approved: number;
+            /** Deviation */
+            deviation: number;
+        };
+        /** StoryRefinementsResponse */
+        StoryRefinementsResponse: {
+            /** Story */
+            story: string;
+            /** Refinements */
+            refinements: number;
+        };
         /**
          * StoryResponse
          * @description What the human sees of a story; the review history stays in the backlog.
@@ -769,6 +964,17 @@ export interface components {
             /** Mine */
             mine: boolean;
         };
+        /** StoryTaskReviewsResponse */
+        StoryTaskReviewsResponse: {
+            /** Story */
+            story: string;
+            /** Reviewed */
+            reviewed: number;
+            /** Approved */
+            approved: number;
+            /** Acceptance Rate */
+            acceptance_rate: number | null;
+        };
         /** TaskResponse */
         TaskResponse: {
             /** Key */
@@ -789,26 +995,6 @@ export interface components {
             input?: unknown;
             /** Context */
             ctx?: Record<string, never>;
-        };
-        /**
-         * AnswerRequest
-         * @description A text in answer, or, when the run asked with options, one answer per question in answers, in order.
-         */
-        agent_flow__interfaces__api__schemas__backlog__AnswerRequest: {
-            /** Answer */
-            answer?: string | null;
-            /** Answers */
-            answers?: components["schemas"]["Answer"][] | null;
-        };
-        /** AnswerRequest */
-        agent_flow__interfaces__api__schemas__planning__AnswerRequest: {
-            /** Answer */
-            answer: string;
-        };
-        /** AnswerRequest */
-        agent_flow__interfaces__api__schemas__tasks__AnswerRequest: {
-            /** Answer */
-            answer: string;
         };
     };
     responses: never;
@@ -932,7 +1118,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["agent_flow__interfaces__api__schemas__tasks__AnswerRequest"];
+                "application/json": components["schemas"]["AnswerRequest"];
             };
         };
         responses: {
@@ -1258,6 +1444,26 @@ export interface operations {
             };
         };
     };
+    metrics_api_backlog_metrics_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BacklogMetricsResponse"];
+                };
+            };
+        };
+    };
     current_run_api_backlog_run_get: {
         parameters: {
             query?: never;
@@ -1287,7 +1493,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["agent_flow__interfaces__api__schemas__backlog__AnswerRequest"];
+                "application/json": components["schemas"]["AnswerRequest"];
             };
         };
         responses: {
@@ -1433,7 +1639,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["agent_flow__interfaces__api__schemas__planning__AnswerRequest"];
+                "application/json": components["schemas"]["AnswerRequest"];
             };
         };
         responses: {
@@ -1517,6 +1723,37 @@ export interface operations {
                     "application/json": {
                         [key: string]: unknown;
                     }[];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    metrics_api_sprint_planning_metrics_get: {
+        parameters: {
+            query?: {
+                sprint?: number | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlanningMetricsResponse"];
                 };
             };
             /** @description Validation Error */
