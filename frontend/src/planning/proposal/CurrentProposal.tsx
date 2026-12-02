@@ -3,7 +3,7 @@ import { proposalOf } from '../model/question'
 import CandidateList from './CandidateList'
 import EstimateTable from './EstimateTable'
 import TaskTable from './TaskTable'
-import Verbatim from './Verbatim'
+import Verbatim from '../../ui/Verbatim'
 
 /** The proposal waiting for an answer, laid out by kind; shown as written when its text is unknown. */
 export default function CurrentProposal({ question }: { question: string }) {

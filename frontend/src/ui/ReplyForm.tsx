@@ -6,7 +6,9 @@ import ErrorAlert from './ErrorAlert'
 import { hintProps, type Hint } from './hint'
 import { useConfirm } from './useConfirm'
 
-export type ReplyAction = 'answer' | 'abandon' | 'approve'
+export type ReplyAction = 'answer' | 'abandon' | 'approve' | 'reject'
+
+type Quick = { label: string; pending: boolean; onClick: () => void }
 
 type Props = {
   placeholder: string
@@ -20,6 +22,8 @@ type Props = {
   onHint?: Hint<ReplyAction>
   /** Approving needs no text: it leads while the box is empty, and sending the text leads once there is some. */
   approve?: { label: string; approving: boolean; onApprove: () => void }
+  /** Rejecting needs no text either; it sits before approving, and asks first when there is text to discard. */
+  reject?: Quick
   shortcutHint?: string
   avatar?: boolean
   className?: string
@@ -37,16 +41,17 @@ export default function ReplyForm({
   onAbandon,
   onHint,
   approve,
+  reject,
   shortcutHint = 'Ctrl + Enter para enviar',
   avatar = true,
   className = '',
 }: Props) {
   const [answer, setAnswer] = useState('')
   const [missing, setMissing] = useState(false)
-  const confirm = useConfirm<'abandon' | 'approve'>()
+  const confirm = useConfirm<'abandon' | 'approve' | 'reject'>()
   const input = useRef<HTMLTextAreaElement>(null)
   const id = useId()
-  const busy = sending || abandoning || Boolean(approve?.approving)
+  const busy = sending || abandoning || Boolean(approve?.approving) || Boolean(reject?.pending)
   const written = answer.trim() !== ''
 
   function submit(event?: SubmitEvent<HTMLFormElement>) {
@@ -127,6 +132,20 @@ export default function ReplyForm({
             onConfirm={approve.onApprove}
             hint={hintProps(onHint, 'approve')}
           />
+        ) : confirm.confirming === 'reject' && reject ? (
+          <Confirm
+            tone="neutral"
+            question={`¿${reject.label} sin enviar lo que escribiste? Tu texto se descarta.`}
+            confirmLabel={`Sí, ${reject.label.toLowerCase()}`}
+            pendingLabel="Enviando…"
+            pending={reject.pending}
+            onCancel={() => {
+              confirm.cancel()
+              onHint?.(null)
+            }}
+            onConfirm={reject.onClick}
+            hint={hintProps(onHint, 'reject')}
+          />
         ) : (
           <div className="foot">
             <button
@@ -139,26 +158,40 @@ export default function ReplyForm({
             >
               Abandonar
             </button>
-            <span className="foot__hint">{shortcutHint}</span>
-            {approve && (
+            <span className="foot__hint foot__hint--keys">{shortcutHint}</span>
+            <div className="foot__choices">
+              {reject && (
+                <button
+                  ref={confirm.trigger('reject')}
+                  type="button"
+                  className="button button--secondary foot__reject"
+                  disabled={busy}
+                  onClick={() => (written ? confirm.ask('reject') : reject.onClick())}
+                  {...hintProps(onHint, 'reject')}
+                >
+                  {reject.pending ? 'Enviando…' : reject.label}
+                </button>
+              )}
+              {approve && (
+                <button
+                  ref={confirm.trigger('approve')}
+                  type="button"
+                  className={`button ${written ? 'button--secondary' : ''} foot__approve`}
+                  disabled={busy}
+                  onClick={() => (written ? confirm.ask('approve') : approve.onApprove())}
+                  {...hintProps(onHint, 'approve')}
+                >
+                  {approve.approving ? 'Aprobando…' : approve.label}
+                </button>
+              )}
               <button
-                ref={confirm.trigger('approve')}
-                type="button"
-                className={`button ${written ? 'button--secondary' : ''} foot__approve`}
-                disabled={busy}
-                onClick={() => (written ? confirm.ask('approve') : approve.onApprove())}
-                {...hintProps(onHint, 'approve')}
+                className={`button ${approve && !written ? 'button--secondary' : ''} foot__primary`}
+                disabled={busy || (Boolean(approve) && !written)}
+                {...hintProps(onHint, 'answer')}
               >
-                {approve.approving ? 'Aprobando…' : approve.label}
+                {sending ? 'Enviando…' : submitLabel}
               </button>
-            )}
-            <button
-              className={`button ${approve && !written ? 'button--secondary' : ''} foot__primary`}
-              disabled={busy || (Boolean(approve) && !written)}
-              {...hintProps(onHint, 'answer')}
-            >
-              {sending ? 'Enviando…' : submitLabel}
-            </button>
+            </div>
           </div>
         )}
       </div>

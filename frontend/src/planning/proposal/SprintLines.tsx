@@ -5,7 +5,7 @@ import StatusBadge from '../../ui/StatusBadge'
 import type { Sprint } from '../model/planning'
 import type { PointedStory } from '../model/question'
 import { storiesOf } from '../model/sprint'
-import Verbatim from './Verbatim'
+import Verbatim from '../../ui/Verbatim'
 
 /** The published sprint: each story is a line and each of its tasks a station that opens its development. */
 export default function SprintLines({ sprint, titles }: { sprint: Sprint; titles: PointedStory[] }) {

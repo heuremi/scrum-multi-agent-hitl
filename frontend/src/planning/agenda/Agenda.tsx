@@ -1,10 +1,11 @@
-import { useState, type ReactNode } from 'react'
+import { useState } from 'react'
 import type { ReplyAction } from '../../ui/ReplyForm'
+import Stop from '../../ui/Stop'
 import { nextPosition, type TopicState } from '../model/agenda'
 import type { Planning } from '../model/planning'
 import type { Position } from '../model/question'
 import { TOPICS, topicOf, type Topic } from '../model/topics'
-import Verbatim from '../proposal/Verbatim'
+import Verbatim from '../../ui/Verbatim'
 import { Decision } from './Decision'
 import type { Live } from './live'
 import StopAside, { StateText } from './StopAside'
@@ -36,7 +37,7 @@ export default function Agenda(props: Partial<Live>) {
           return (
             <Stop
               key={item.topic}
-              topic={item.topic}
+              id={`stop-${item.topic}`}
               label={item.label}
               title={live && state !== 'ahead' ? <StopTitle topic={item.topic} title={item.title} live={live} /> : item.title}
               state={state}
@@ -63,42 +64,6 @@ export default function Agenda(props: Partial<Live>) {
         })}
       </ol>
     </>
-  )
-}
-
-type StopProps = {
-  topic: Topic
-  label: string
-  title: ReactNode
-  state: TopicState
-  tone: string
-  leadsOn: boolean
-  yours?: boolean
-  aside: ReactNode
-  children: ReactNode
-}
-
-function Stop({ topic, label, title, state, tone, leadsOn, yours = false, aside, children }: StopProps) {
-  return (
-    <li
-      className={`stop stop--${state} stop--tone-${tone} ${leadsOn ? 'stop--leads' : ''} ${yours ? 'stop--yours' : ''}`}
-      aria-current={state === 'current' ? 'step' : undefined}
-      aria-labelledby={`stop-${topic}`}
-    >
-      <span className="stop__rail" aria-hidden="true">
-        <span className="stop__dot" />
-      </span>
-      <section className="stop__card">
-        <header className="stop__head">
-          <span className="stop__topic">{label}</span>
-          <h2 className="stop__title" id={`stop-${topic}`}>
-            {title}
-          </h2>
-          <div className="stop__aside">{aside}</div>
-        </header>
-        {children}
-      </section>
-    </li>
   )
 }
 

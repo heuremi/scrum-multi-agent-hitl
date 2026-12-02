@@ -225,6 +225,7 @@
 }
 
 .reply__box {
+  container-type: inline-size;
   min-width: 0;
   overflow: hidden;
   border: 1px solid var(--border-strong);
@@ -387,12 +388,49 @@
   grid-template-columns: minmax(0, 1fr);
 }
 
-.foot__hint + .foot__approve {
-  margin-left: 0;
+/* A reply's choices stay together: when the foot runs out of row, they move below abandon as one group, still at its end. */
+.foot__choices {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.625rem 0.75rem;
+  margin-left: auto;
+}
+
+/* The shortcut before them takes the free room, so it stays beside the choices on one row and at the end of its own row when they move below. */
+.foot__hint:has(+ .foot__choices) {
+  flex-grow: 1;
+  text-align: end;
 }
 
 .foot__approve + .foot__primary {
   margin-left: 0;
+}
+
+/* The agent's own text: in place when it could not be read, or behind a toggle. */
+
+.verbatim-toggle summary {
+  width: fit-content;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.stop--yours .verbatim-toggle summary {
+  color: var(--tint-waiting-text);
+}
+
+.verbatim-toggle summary:hover {
+  color: var(--ink);
+}
+
+.verbatim-toggle[open] summary {
+  margin-bottom: 0.5rem;
+}
+
+.verbatim {
+  background: var(--surface);
 }
 
 @media (max-width: 45rem) {
@@ -421,7 +459,13 @@
     margin-left: auto;
   }
 
+  /* On a phone the choices take their places one by one, as below. */
+  .foot__choices {
+    display: contents;
+  }
+
   /* With approve and send, both share the first row within thumb reach; abandon drops below. */
+  .foot:has(.foot__approve) .foot__reject,
   .foot:has(.foot__approve) .foot__approve,
   .foot:has(.foot__approve) .foot__primary {
     flex: 1 1 0;
@@ -429,5 +473,38 @@
 
   .foot:has(.foot__approve) .button--quiet-danger {
     order: 1;
+  }
+}
+
+/* A box under 16rem (a small phone, or larger text, since rem grows with it) tightens the buttons of its foot and wraps their words instead of cutting them. */
+@container (max-width: 16rem) {
+  .foot .button {
+    max-width: 100%;
+    padding-inline: 0.625rem;
+    white-space: normal;
+    overflow-wrap: break-word;
+    text-align: center;
+  }
+}
+
+/* On touch, the reply keeps 16px text so the phone does not zoom in on it, and the agent's text opens from a fingertip-tall row. */
+@media (pointer: coarse) {
+  .reply__input {
+    font-size: 1rem;
+  }
+
+  /* Without a keyboard its shortcut is noise, and its room lets the buttons share one row. */
+  .foot__hint--keys {
+    display: none;
+  }
+
+  .verbatim-toggle summary {
+    position: relative;
+  }
+
+  .verbatim-toggle summary::after {
+    content: '';
+    position: absolute;
+    inset: -0.75rem 0;
   }
 }

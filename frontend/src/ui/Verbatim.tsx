@@ -1,4 +1,4 @@
-import Markdown from '../../ui/Markdown'
+import Markdown from './Markdown'
 
 type Props = { text: string; open?: boolean; label?: string }
 

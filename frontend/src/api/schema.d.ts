@@ -24,6 +24,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/tasks/metrics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Metrics Summary
+         * @description Metrics of every finished development.
+         */
+        get: operations["metrics_summary_api_tasks_metrics_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/tasks/{key}/development": {
         parameters: {
             query?: never;
@@ -119,6 +139,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/tasks/{key}/development/metrics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Metrics
+         * @description Metrics of a finished development, calculated from its records.
+         */
+        get: operations["metrics_api_tasks__key__development_metrics_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/tasks/{key}/development/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Events
+         * @description The history of the development: the events so far, then the new ones until the step ends with an "end" event.
+         */
+        get: operations["events_api_tasks__key__development_events_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/backlog": {
         parameters: {
             query?: never;
@@ -171,6 +231,26 @@ export interface paths {
         put?: never;
         /** Refine Story */
         post: operations["refine_story_api_backlog_stories__story_id__refine_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/backlog/records": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Records
+         * @description Records of every finished run of the backlog, each with its run and its flow, for metrics.
+         */
+        get: operations["records_api_backlog_records_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -406,6 +486,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/definition-of-done": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Definition Of Done
+         * @description What the whole team, agents and humans, must meet for a task to be done.
+         */
+        get: operations["get_definition_of_done_api_definition_of_done_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -415,10 +515,17 @@ export interface components {
             /** Request */
             request: string;
         };
-        /** AnswerRequest */
-        AnswerRequest: {
-            /** Answer */
-            answer: string;
+        /**
+         * Answer
+         * @description selected holds the labels of the chosen options, other the answer the human wrote, and unknown that they do not know.
+         */
+        Answer: {
+            /** Selected */
+            selected: string[];
+            /** Other */
+            other: string;
+            /** Unknown */
+            unknown: boolean;
         };
         /**
          * BacklogResponse
@@ -429,9 +536,42 @@ export interface components {
             instruction: string;
             /** Context */
             context: string;
+            /** Product Goal */
+            product_goal: string;
             /** Stories */
             stories: components["schemas"]["StoryResponse"][];
             run: components["schemas"]["StoryRunResponse"] | null;
+        };
+        /**
+         * DefinitionOfDoneResponse
+         * @description The Definition of Done as written in its file, in Markdown, for the frontend to render.
+         */
+        DefinitionOfDoneResponse: {
+            /** Markdown */
+            markdown: string;
+        };
+        /** DevelopmentMetricsResponse */
+        DevelopmentMetricsResponse: {
+            /** Tokens */
+            tokens: {
+                [key: string]: number;
+            };
+            /** Total Tokens */
+            total_tokens: number;
+            /** Duration S */
+            duration_s: number;
+            /** Human Clarifications */
+            human_clarifications: number;
+            /** Human Revision Cost */
+            human_revision_cost: number;
+            /** Plan Approved */
+            plan_approved: boolean | null;
+            /** Code Approved */
+            code_approved: boolean | null;
+            /** Rework Ratio */
+            rework_ratio: number | null;
+            /** Files Changed By Commands */
+            files_changed_by_commands: number;
         };
         /** DevelopmentResponse */
         DevelopmentResponse: {
@@ -440,6 +580,7 @@ export interface components {
             /** Task Key */
             task_key: string;
             status: components["schemas"]["Status"];
+            stage: components["schemas"]["Stage"] | null;
             /** Question */
             question: string | null;
             /** Outcome */
@@ -448,6 +589,19 @@ export interface components {
             summary: string | null;
             /** Mine */
             mine: boolean;
+        };
+        /** DevelopmentSummaryResponse */
+        DevelopmentSummaryResponse: {
+            /** Developments */
+            developments: number;
+            /** Plans Reviewed */
+            plans_reviewed: number;
+            /** Unapproved Plan Rate */
+            unapproved_plan_rate: number | null;
+            /** Code Reviewed */
+            code_reviewed: number;
+            /** Code Acceptance Rate */
+            code_acceptance_rate: number | null;
         };
         /**
          * Flow
@@ -465,6 +619,13 @@ export interface components {
         HTTPValidationError: {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
+        };
+        /** Option */
+        Option: {
+            /** Label */
+            label: string;
+            /** Description */
+            description: string;
         };
         /** PlanningResponse */
         PlanningResponse: {
@@ -506,6 +667,20 @@ export interface components {
             /** Current Sprint */
             current_sprint: string | null;
         };
+        /**
+         * Question
+         * @description header is a short tag for the question, for example "Users".
+         */
+        Question: {
+            /** Header */
+            header: string;
+            /** Question */
+            question: string;
+            /** Options */
+            options: components["schemas"]["Option"][];
+            /** Multi Select */
+            multi_select: boolean;
+        };
         /** RefineStoryRequest */
         RefineStoryRequest: {
             /** Feedback */
@@ -531,6 +706,12 @@ export interface components {
             };
             planning: components["schemas"]["PlanningResponse"];
         };
+        /**
+         * Stage
+         * @description The part of the flow a development is in, in order.
+         * @enum {string}
+         */
+        Stage: "prepare_repo" | "plan" | "code";
         /**
          * StartPlanningRequest
          * @description Plain ints: the domain checks they are positive (NotPositive), so the rule lives in one place.
@@ -570,7 +751,10 @@ export interface components {
             /** Tracker Key */
             tracker_key: string;
         };
-        /** StoryRunResponse */
+        /**
+         * StoryRunResponse
+         * @description questions holds what the agent asked with options; when it is empty, the question is answered with a text.
+         */
         StoryRunResponse: {
             /** Id */
             id: string;
@@ -578,6 +762,8 @@ export interface components {
             status: components["schemas"]["RunStatus"];
             /** Question */
             question: string | null;
+            /** Questions */
+            questions: components["schemas"]["Question"][];
             /** Summary */
             summary: string | null;
             /** Mine */
@@ -604,6 +790,26 @@ export interface components {
             /** Context */
             ctx?: Record<string, never>;
         };
+        /**
+         * AnswerRequest
+         * @description A text in answer, or, when the run asked with options, one answer per question in answers, in order.
+         */
+        agent_flow__interfaces__api__schemas__backlog__AnswerRequest: {
+            /** Answer */
+            answer?: string | null;
+            /** Answers */
+            answers?: components["schemas"]["Answer"][] | null;
+        };
+        /** AnswerRequest */
+        agent_flow__interfaces__api__schemas__planning__AnswerRequest: {
+            /** Answer */
+            answer: string;
+        };
+        /** AnswerRequest */
+        agent_flow__interfaces__api__schemas__tasks__AnswerRequest: {
+            /** Answer */
+            answer: string;
+        };
     };
     responses: never;
     parameters: never;
@@ -629,6 +835,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TaskResponse"][];
+                };
+            };
+        };
+    };
+    metrics_summary_api_tasks_metrics_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DevelopmentSummaryResponse"];
                 };
             };
         };
@@ -706,7 +932,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["AnswerRequest"];
+                "application/json": components["schemas"]["agent_flow__interfaces__api__schemas__tasks__AnswerRequest"];
             };
         };
         responses: {
@@ -812,6 +1038,70 @@ export interface operations {
                     "application/json": {
                         [key: string]: unknown;
                     }[];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    metrics_api_tasks__key__development_metrics_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DevelopmentMetricsResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    events_api_tasks__key__development_events_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "last-event-id"?: number | null;
+            };
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": unknown;
                 };
             };
             /** @description Validation Error */
@@ -946,6 +1236,28 @@ export interface operations {
             };
         };
     };
+    records_api_backlog_records_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    }[];
+                };
+            };
+        };
+    };
     current_run_api_backlog_run_get: {
         parameters: {
             query?: never;
@@ -975,7 +1287,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["AnswerRequest"];
+                "application/json": components["schemas"]["agent_flow__interfaces__api__schemas__backlog__AnswerRequest"];
             };
         };
         responses: {
@@ -1121,7 +1433,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["AnswerRequest"];
+                "application/json": components["schemas"]["agent_flow__interfaces__api__schemas__planning__AnswerRequest"];
             };
         };
         responses: {
@@ -1254,6 +1566,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ProjectResponse"];
+                };
+            };
+        };
+    };
+    get_definition_of_done_api_definition_of_done_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DefinitionOfDoneResponse"];
                 };
             };
         };
