@@ -339,6 +339,43 @@ def test_a_retry_after_the_human_answered_goes_on_without_asking_again(failure, 
     assert [m.content for m in asked] == ["Q: Who books the rooms?\nA: Teachers"]
 
 
+def test_a_retry_after_the_model_failed_before_asking_asks_the_question():
+    model = ScriptedChatModel(
+        messages=Steps(
+            RuntimeError("503 provider down"),
+            call("ask_human", "1", questions=[QUESTION]),
+            call("Analysis", "2"),
+            call("ProductGoalAnswer", "3", goal="Teachers book rooms."),
+        )
+    )
+    stories = LangGraphStoryWorkflow(build_user_stories_graph(product_owner(model, ask=ask_human), 3, checkpointer=InMemorySaver()))
+    with pytest.raises(RuntimeError, match="503"):
+        stories.generate("run-1", Backlog("b1", "Write the stories", DOCUMENT))
+
+    assert stories.retry("run-1").questions == [QUESTION]
+    assert stories.answer("run-1", [TEACHERS]).question.startswith("The Product Owner proposes this product goal:")
+
+
+def test_a_retry_after_the_human_answered_can_ask_a_new_question():
+    rooms = {**QUESTION, "question": "Which rooms can be booked?"}
+    model = ScriptedChatModel(
+        messages=Steps(
+            call("ask_human", "1", questions=[QUESTION]),
+            RuntimeError("503 provider down"),
+            call("ask_human", "2", questions=[rooms]),
+            call("Analysis", "3"),
+            call("ProductGoalAnswer", "4", goal="Teachers book rooms."),
+        )
+    )
+    stories = LangGraphStoryWorkflow(build_user_stories_graph(product_owner(model, ask=ask_human), 3, checkpointer=InMemorySaver()))
+    stories.generate("run-1", Backlog("b1", "Write the stories", DOCUMENT))
+    with pytest.raises(RuntimeError, match="503"):
+        stories.answer("run-1", [TEACHERS])
+
+    assert stories.retry("run-1").questions == [rooms]
+    assert stories.answer("run-1", [TEACHERS]).question.startswith("The Product Owner proposes this product goal:")
+
+
 def test_only_the_first_ask_human_of_a_turn_asks():
     asked = []
 

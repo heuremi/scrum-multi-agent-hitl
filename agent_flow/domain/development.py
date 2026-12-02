@@ -1,7 +1,8 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import StrEnum
 
 from agent_flow.domain.outcomes import COMPLETED
+from agent_flow.domain.question import Question, Reply, check_reply
 
 
 class Status(StrEnum):
@@ -66,6 +67,7 @@ class Development:
     status: Status = Status.RUNNING
     stage: Stage | None = None
     question: str | None = None
+    questions: list[Question] = field(default_factory=list)
     outcome: str | None = None
     summary: str | None = None
 
@@ -78,9 +80,10 @@ class Development:
     def enter(self, stage: Stage) -> None:
         self.stage = stage
 
-    def wait_for_answer(self, question: str) -> None:
+    def wait_for_answer(self, question: str, questions: list[Question] | None = None) -> None:
         self.status = Status.WAITING
         self.question = question
+        self.questions = list(questions or [])
 
     def finish(self, outcome: str, summary: str) -> None:
         self.status = Status.FINISHED
@@ -90,10 +93,12 @@ class Development:
     def stop(self) -> None:
         self.status = Status.STOPPED
 
-    def answer(self, machine: str) -> None:
+    def answer(self, machine: str, reply: Reply) -> None:
+        """Raise InvalidReply if the reply does not fit what the development is waiting for."""
         self._check(machine, Status.WAITING)
+        check_reply(self.questions, reply)
         self.status = Status.RUNNING
-        self.question = None
+        self._clear_question()
 
     def retry(self, machine: str) -> None:
         self._check(machine, Status.STOPPED)
@@ -102,7 +107,11 @@ class Development:
     def abandon(self, machine: str) -> None:
         self._check(machine, Status.WAITING, Status.STOPPED)
         self.status = Status.ABANDONED
+        self._clear_question()
+
+    def _clear_question(self) -> None:
         self.question = None
+        self.questions = []
 
     def _check(self, machine: str, *allowed: Status) -> None:
         if machine != self.machine:

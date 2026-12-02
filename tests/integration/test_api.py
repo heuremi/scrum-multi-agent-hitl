@@ -22,6 +22,9 @@ from tests.fakes import (
 
 MACHINE = "this-machine"
 DEVELOPMENT = "/api/tasks/SCRUM-1/development"
+LANGUAGE = {"header": "Language", "question": "Which language?", "multi_select": False,
+            "options": [{"label": "Python", "description": "A script."}, {"label": "Go", "description": "A binary."}]}
+PYTHON = {"selected": ["Python"], "other": "", "unknown": False}
 
 
 def run_now(job):
@@ -159,3 +162,18 @@ def test_openapi_describes_the_contract():
 
     assert "/api/tasks/{key}/development/answer" in paths
     assert "/api/sessions" not in paths
+
+
+def test_questions_with_options_are_answered_with_one_answer_each():
+    client = build_client(waiting("The Developer needs your answers to go on.", [LANGUAGE]), finished())
+    client.post(DEVELOPMENT)
+    assert client.get(DEVELOPMENT).json()["questions"] == [LANGUAGE]
+    response = client.post(f"{DEVELOPMENT}/answer", json={"answers": [PYTHON]})
+    assert response.status_code == 202
+
+
+def test_a_text_answer_to_questions_with_options_is_422_and_the_development_keeps_waiting():
+    client = build_client(waiting("The Developer needs your answers to go on.", [LANGUAGE]))
+    client.post(DEVELOPMENT)
+    assert client.post(f"{DEVELOPMENT}/answer", json={"answer": "Python"}).status_code == 422
+    assert client.get(DEVELOPMENT).json()["status"] == "waiting"

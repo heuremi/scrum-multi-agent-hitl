@@ -7,6 +7,7 @@ import threading
 import pytest
 
 from agent_flow.infrastructure.agents.developer.opencode import runner
+from agent_flow.infrastructure.agents.developer.opencode.ask_human import ASK_HUMAN_TOOL, QUESTIONS_SENT, too_many
 from agent_flow.infrastructure.agents.developer.opencode.runner import OpenCodeRunner, read_questions
 from agent_flow.infrastructure.platform.git import snapshot
 
@@ -17,6 +18,16 @@ def line(event):
 
 TEXT = {"type": "text", "sessionID": "ses-1", "part": {"text": "Done."}}
 STEP_FINISH = {"type": "step_finish", "part": {"tokens": {"input": 10, "output": 5}}}
+LANGUAGE = {"header": "Language", "question": "Which language?", "multi_select": False,
+            "options": [{"label": "Python", "description": "A script."}, {"label": "Go", "description": "A binary."}]}
+ASK = {
+    "type": "tool_use",
+    "sessionID": "ses-1",
+    "part": {
+        "tool": ASK_HUMAN_TOOL,
+        "state": {"status": "completed", "input": {"questions": [LANGUAGE]}, "output": QUESTIONS_SENT},
+    },
+}
 
 
 class BlockedOutput:
@@ -101,6 +112,43 @@ def test_opencode_is_killed_after_the_timeout_and_keeps_the_events_until_then(mo
     assert result.output == "OpenCode did not finish within 0.1 seconds."
     assert result.session == "ses-1"
     assert published == [TEXT]
+
+
+def test_opencode_is_cut_after_the_step_that_asked_and_the_questions_wait(monkeypatch, tmp_path):
+    fake_opencode(monkeypatch, [line(ASK), line(STEP_FINISH)], blocked=True)
+    monkeypatch.setattr(FakeProcess, "returncode", 1)  # what taskkill leaves
+    result = OpenCodeRunner("model", str(tmp_path)).run("plan", "Hello", timeout=5, questions_left=4)
+    assert result.success and result.pending_questions == [LANGUAGE]
+    assert result.usage["input_tokens"] == 10
+    assert FakeProcess.last.stdout.killed.is_set()
+
+
+def test_a_refused_or_failed_ask_is_not_a_question_and_opencode_goes_on(monkeypatch, tmp_path):
+    refused = {**ASK, "part": {**ASK["part"], "state": {**ASK["part"]["state"], "output": too_many(1)}}}
+    failed = {**ASK, "part": {**ASK["part"], "state": {"status": "error", "error": "header too long"}}}
+    fake_opencode(monkeypatch, [line(refused), line(failed), line(STEP_FINISH), line(TEXT)])
+    result = OpenCodeRunner("model", str(tmp_path)).run("plan", "Hello", timeout=5, questions_left=1)
+    assert result.success and result.pending_questions == [] and result.output == "Done."
+
+
+def test_a_timeout_after_asking_is_a_failure_without_questions(monkeypatch, tmp_path):
+    fake_opencode(monkeypatch, [line(ASK)], blocked=True)
+    result = OpenCodeRunner("model", str(tmp_path)).run("plan", "Hello", timeout=0.1, questions_left=4)
+    assert not result.success and result.pending_questions == []
+
+
+def test_an_error_exit_after_asking_is_a_failure_without_questions(monkeypatch, tmp_path):
+    error = {"type": "error", "sessionID": "ses-1", "error": {"name": "APIError", "message": "Rate limit"}}
+    fake_opencode(monkeypatch, [line(ASK), line(error)])
+    monkeypatch.setattr(FakeProcess, "returncode", 1)
+    result = OpenCodeRunner("model", str(tmp_path)).run("plan", "Hello", timeout=5, questions_left=4)
+    assert not result.success and result.pending_questions == [] and result.output == "Rate limit"
+
+
+def test_opencode_gets_the_questions_left(monkeypatch, tmp_path):
+    fake_opencode(monkeypatch, [line(TEXT)])
+    OpenCodeRunner("model", str(tmp_path)).run("plan", "Hello", timeout=5, questions_left=3)
+    assert FakeProcess.last.options["env"]["AGENT_FLOW_QUESTIONS_LEFT"] == "3"
 
 
 def test_the_tokens_of_every_step_are_added_up():

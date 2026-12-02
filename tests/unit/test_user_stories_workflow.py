@@ -226,6 +226,18 @@ def test_retry_continues_a_run_cut_by_an_error_without_losing_the_reviews():
     ]
 
 
+def test_retry_asks_the_question_of_a_step_that_failed_before_asking():
+    product_owner = ProductOwnerFailingOnce(asks={"refine_story": [QUESTION]}, refined=[{**DRAFT, "i_want": "to log in with SSO"}])
+    stories = workflow(product_owner)
+    old = {**new_story(1, DRAFT), "status": APPROVED}
+
+    with pytest.raises(RuntimeError, match="API down"):
+        stories.refine("run-1", backlog(old), reopen(old, "Add SSO"))
+
+    assert stories.retry("run-1") == WaitingForAnswer("The Product Owner needs your answers to go on.", [QUESTION])
+    assert "to log in with SSO" in stories.answer("run-1", [TEACHERS]).question
+
+
 def test_retry_of_a_waiting_run_shows_the_same_question():
     stories = workflow(FakeProductOwner(stories=[DRAFT]))
     first = stories.generate("run-1", backlog())

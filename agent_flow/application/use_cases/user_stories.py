@@ -10,6 +10,7 @@ from agent_flow.application.ports import (
     WaitingForAnswer,
 )
 from agent_flow.domain.backlog import Backlog, NoBacklog
+from agent_flow.domain.metrics import BacklogMetrics, backlog_metrics
 from agent_flow.domain.question import Reply
 from agent_flow.domain.records import Record
 from agent_flow.domain.story import APPROVED, reopen
@@ -102,6 +103,9 @@ class UserStories:
             for run in self.backlog().finished_runs()
             for record in self.workflow.records(run.id)
         ]
+
+    def metrics(self) -> BacklogMetrics:
+        return backlog_metrics(self.records())
 
     def recover(self) -> None:
         """Stop the step that was running on this machine when the previous process died."""

@@ -9,6 +9,7 @@ import threading
 from pathlib import Path
 
 from agent_flow.domain.agent_run import AgentResult
+from agent_flow.infrastructure.agents.developer.opencode.ask_human import QUESTIONS_LEFT_ENV, sent_questions
 from agent_flow.infrastructure.agents.developer.opencode.events import error_message
 from agent_flow.infrastructure.platform.git import added_lines, file_at, ignored, snapshot
 from agent_flow.infrastructure.platform.process import kill_process_tree
@@ -31,7 +32,7 @@ class OpenCodeRunner:
         self.extra_env = extra_env or {}
         self.on_event = on_event  # receives each OpenCode event (a dict) while OpenCode works
 
-    def run(self, agent, message, timeout, session_id=None, measure_changes=False):
+    def run(self, agent, message, timeout, session_id=None, measure_changes=False, questions_left=0):
         """measure_changes compares the files before and after the run, so it is only for the runs that write code."""
         os.makedirs(self.workdir, exist_ok=True)
         opencode = shutil.which("opencode")
@@ -40,6 +41,7 @@ class OpenCodeRunner:
 
         env = {**os.environ, **self.extra_env}
         env.pop("PWD", None)
+        env[QUESTIONS_LEFT_ENV] = str(questions_left)
         if self.config is not None:
             env["OPENCODE_CONFIG"] = str(self.config)
             env["AGENT_FLOW_CONFIG_DIR"] = Path(self.config).parent.as_posix()
@@ -65,6 +67,7 @@ class OpenCodeRunner:
         stderr_reader = threading.Thread(target=lambda: stderr.append(process.stderr.read()), daemon=True)
         stderr_reader.start()
         timed_out = threading.Event()
+        cut = threading.Event()
 
         def stop():
             timed_out.set()
@@ -73,7 +76,7 @@ class OpenCodeRunner:
         timer = threading.Timer(timeout, stop)
         timer.start()
         try:
-            stdout = self._read_output(process, message)
+            stdout, asked = self._read_output(process, message, cut)
         finally:
             timer.cancel()
         stderr_reader.join()
@@ -83,37 +86,46 @@ class OpenCodeRunner:
         changes = code_changes(self.workdir, before, stdout) if before else None
         if timed_out.is_set():
             return self._result(False, f"OpenCode did not finish within {timeout} seconds.", session, usage, changes)
+        if cut.is_set():
+            return self._result(True, text, session, usage, changes, pending_questions=asked)
         if process.returncode == 0:
-            return self._result(True, text, session, usage, changes)
+            return self._result(True, text, session, usage, changes, pending_questions=asked or [])
         return self._result(False, error or "".join(stderr), session, usage, changes)
 
-    def _read_output(self, process, message):
-        """Send the message and read the events as OpenCode writes them, until it ends."""
+    def _read_output(self, process, message, cut):
+        """Send the message and read the events until OpenCode ends, cutting it after the step that asked the human."""
         try:
             process.stdin.write(message)
             process.stdin.close()
         except OSError:  # OpenCode ended before reading the message; its output says why
             pass
-        lines = []
+        lines, asked = [], None
         for line in process.stdout:
             lines.append(line)
-            self._publish(line)
+            try:
+                event = json.loads(line)
+            except ValueError:
+                continue
+            self._publish(event)
+            if not isinstance(event, dict):
+                continue
+            if not asked:
+                asked = sent_questions(event)
+            elif event.get("type") == "step_finish" and not cut.is_set():
+                kill_process_tree(process)
+                cut.set()
         process.wait()
-        return "".join(lines)
+        return "".join(lines), asked
 
-    def _publish(self, line):
+    def _publish(self, event):
         if self.on_event is None:
-            return
-        try:
-            event = json.loads(line)
-        except ValueError:
             return
         try:
             self.on_event(event)
         except Exception:  # showing the events must never stop the run
             logger.exception("Could not publish an OpenCode event")
 
-    def _result(self, success, output, session, usage=None, changes=None):
+    def _result(self, success, output, session, usage=None, changes=None, pending_questions=None):
         return AgentResult(
             success=success,
             output=output,
@@ -122,6 +134,7 @@ class OpenCodeRunner:
             usage=usage,
             questions=read_questions(output),
             changes=changes,
+            pending_questions=pending_questions or [],
         )
 
 

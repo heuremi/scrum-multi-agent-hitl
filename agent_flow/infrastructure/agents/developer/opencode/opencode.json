@@ -21,6 +21,13 @@
           "X-MCP-Toolsets": "repos,issues,pull_requests",
           "X-MCP-Readonly": "true"
         }
+      },
+      "human": {
+        "type": "local",
+        "command": ["{env:AGENT_FLOW_PYTHON}", "-X", "utf8", "-m", "agent_flow.infrastructure.agents.developer.opencode.ask_human_server"],
+        "cwd": "{env:AGENT_FLOW_ROOT}",
+        "environment": { "AGENT_FLOW_QUESTIONS_LEFT": "{env:AGENT_FLOW_QUESTIONS_LEFT}" },
+        "codemode": false
       }
     }
   },

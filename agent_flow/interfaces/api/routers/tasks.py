@@ -8,8 +8,8 @@ from fastapi.sse import EventSourceResponse, ServerSentEvent
 
 from agent_flow.domain.development import Development, Status
 from agent_flow.interfaces.api.dependencies import TaskDevelopmentDep
+from agent_flow.interfaces.api.schemas.answers import AnswerRequest
 from agent_flow.interfaces.api.schemas.tasks import (
-    AnswerRequest,
     DevelopmentEventResponse,
     DevelopmentMetricsResponse,
     DevelopmentResponse,
@@ -52,7 +52,7 @@ def start_development(key: str, service: TaskDevelopmentDep):
 
 @router.post("/{key}/development/answer", status_code=202, response_model=DevelopmentResponse)
 def answer(key: str, body: AnswerRequest, service: TaskDevelopmentDep):
-    return DevelopmentResponse.from_development(service.answer(key, body.answer), service.machine)
+    return DevelopmentResponse.from_development(service.answer(key, body.reply()), service.machine)
 
 
 @router.post("/{key}/development/retry", status_code=202, response_model=DevelopmentResponse)

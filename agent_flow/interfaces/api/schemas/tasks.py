@@ -1,6 +1,7 @@
 from pydantic import BaseModel, ConfigDict
 
 from agent_flow.domain.development import Development, DevelopmentEvent, EventKind, Stage, Status
+from agent_flow.domain.question import Question
 from agent_flow.domain.task import Task
 
 
@@ -10,6 +11,7 @@ class DevelopmentResponse(BaseModel):
     status: Status
     stage: Stage | None  # where the flow is, also while the developer agent runs
     question: str | None
+    questions: list[Question]
     outcome: str | None
     summary: str | None
     mine: bool  # started on this machine, so it can be answered, retried or abandoned here
@@ -22,6 +24,7 @@ class DevelopmentResponse(BaseModel):
             status=development.status,
             stage=development.stage,
             question=development.question,
+            questions=development.questions,
             outcome=development.outcome,
             summary=development.summary,
             mine=development.machine == machine,
@@ -61,10 +64,6 @@ class DevelopmentSummaryResponse(BaseModel):
     unapproved_plan_rate: float | None
     code_reviewed: int
     code_acceptance_rate: float | None
-
-
-class AnswerRequest(BaseModel):
-    answer: str
 
 
 class DevelopmentEventResponse(BaseModel):

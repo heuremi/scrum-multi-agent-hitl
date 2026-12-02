@@ -658,8 +658,23 @@ p {
   }
 }
 
-/* Reduced motion is gentler, not none: the pulses (all movement) stop and nothing moves,
-   but the short colour and opacity changes stay, because they help follow the state. */
+/* On touch, a control takes a fingertip (44px) and a field keeps 16px text, so the phone does not zoom in when it takes focus. */
+@media (pointer: coarse) {
+  .button,
+  .input {
+    min-height: 2.75rem;
+  }
+
+  .nav__link {
+    box-sizing: border-box;
+    min-height: 2.75rem;
+  }
+
+  .input {
+    font-size: 1rem;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

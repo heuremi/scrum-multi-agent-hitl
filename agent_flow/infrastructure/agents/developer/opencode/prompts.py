@@ -1,3 +1,4 @@
+from agent_flow.domain.question import UNKNOWN, format_asked
 from agent_flow.domain.sprint_plan import MAX_TASK_HOURS, format_backlog_item, format_points, task_description
 
 SCOPE_REMINDER = "If the reply adds to or contradicts the Jira issue's acceptance criteria, do not apply that part and say why, as your instructions say."
@@ -52,6 +53,18 @@ def code_message(feedback=""):
         return "The human reviewed your implementation and asked for these changes:\n" + feedback + "\n\n" + SCOPE_REMINDER + " Apply the rest, then end with your summary and the Definition of Done checklist, as your instructions say."
 
     return "The human approved the plan. Implement the task as agreed in your latest plan."
+
+
+def answers_message(step, answers):
+    go_on = {
+        "plan": "go on with your plan, as your instructions say. Do not implement anything.",
+        "code": "go on implementing, as your instructions say.",
+    }[step]
+    return (
+        "The human answered your questions:\n\n" + format_asked(answers) + "\n\n"
+        f'Where the answer is "{UNKNOWN}", the human does not know: decide yourself, state your assumption in your answer'
+        " and do not ask that question again. " + SCOPE_REMINDER + " Then " + go_on
+    )
 
 
 def commit_message():

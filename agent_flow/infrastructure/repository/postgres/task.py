@@ -1,4 +1,5 @@
 from psycopg.errors import UniqueViolation
+from psycopg.types.json import Jsonb
 
 from agent_flow.application.ports import TaskRepository
 from agent_flow.domain.development import Development, MachineBusy, Stage, Status
@@ -25,6 +26,7 @@ SCHEMA = (
     )
     """,
     "ALTER TABLE developments ADD COLUMN IF NOT EXISTS stage text",
+    "ALTER TABLE developments ADD COLUMN IF NOT EXISTS questions jsonb NOT NULL DEFAULT '[]'",
     f"""
     CREATE UNIQUE INDEX IF NOT EXISTS {ONE_DEVELOPMENT_PER_TASK} ON developments (task_key)
         WHERE status IN ('running', 'waiting', 'stopped') OR outcome = 'completed'
@@ -35,20 +37,21 @@ SCHEMA = (
     """,
 )
 
-COLUMNS = "id, task_key, machine, status, stage, question, outcome, summary"
+COLUMNS = "id, task_key, machine, status, stage, question, questions, outcome, summary"
 
 UPSERT = f"""
     INSERT INTO developments ({COLUMNS})
-    VALUES (%(id)s, %(task_key)s, %(machine)s, %(status)s, %(stage)s, %(question)s, %(outcome)s, %(summary)s)
+    VALUES (%(id)s, %(task_key)s, %(machine)s, %(status)s, %(stage)s, %(question)s, %(questions)s, %(outcome)s, %(summary)s)
     ON CONFLICT (id) DO UPDATE
         SET status = EXCLUDED.status,
             stage = EXCLUDED.stage,
             question = EXCLUDED.question,
+            questions = EXCLUDED.questions,
             outcome = EXCLUDED.outcome,
             summary = EXCLUDED.summary,
             updated_at = now()
-        WHERE (developments.status, developments.stage, developments.question, developments.outcome, developments.summary)
-            IS DISTINCT FROM (EXCLUDED.status, EXCLUDED.stage, EXCLUDED.question, EXCLUDED.outcome, EXCLUDED.summary)
+        WHERE (developments.status, developments.stage, developments.question, developments.questions, developments.outcome, developments.summary)
+            IS DISTINCT FROM (EXCLUDED.status, EXCLUDED.stage, EXCLUDED.question, EXCLUDED.questions, EXCLUDED.outcome, EXCLUDED.summary)
 """
 
 
@@ -107,6 +110,7 @@ def as_row(development: Development) -> dict:
         "status": development.status.value,
         "stage": development.stage.value if development.stage else None,
         "question": development.question,
+        "questions": Jsonb(development.questions),
         "outcome": development.outcome,
         "summary": development.summary,
     }
@@ -120,6 +124,7 @@ def to_development(row: dict) -> Development:
         status=Status(row["status"]),
         stage=Stage(row["stage"]) if row["stage"] else None,
         question=row["question"],
+        questions=row["questions"],
         outcome=row["outcome"],
         summary=row["summary"],
     )

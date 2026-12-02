@@ -163,6 +163,7 @@ def test_before_generating_there_is_no_backlog():
     assert client.get("/api/backlog").status_code == 404
     assert client.post("/api/backlog/stories", json={"request": "log out"}).status_code == 404
     assert client.get("/api/backlog/records").status_code == 404
+    assert client.get("/api/backlog/metrics").status_code == 404
 
 
 @pytest.mark.parametrize(
@@ -192,6 +193,7 @@ def test_openapi_describes_the_backlog_routes():
     assert "/api/backlog/stories/{story_id}/refine" in paths
     assert "/api/backlog/run/answer" in paths
     assert "/api/backlog/records" in paths
+    assert "/api/backlog/metrics" in paths
 
 
 def test_records_of_the_finished_runs_with_their_flow():
@@ -202,3 +204,27 @@ def test_records_of_the_finished_runs_with_their_flow():
     records = client.get("/api/backlog/records").json()
 
     assert [(r["kind"], r["workflow"]) for r in records] == [("agent_run", "generate")]
+
+
+def test_metrics_of_each_flow_of_the_finished_runs():
+    review = {
+        "kind": "human_review",
+        "at": "now",
+        "stage": "story",
+        "approved": True,
+        "feedback": "",
+        "story": "US-1",
+        "status": "approved",
+    }
+    client = build_client(reviewed(), waiting(), records=[review])
+    client.post("/api/backlog", json=GENERATE)
+    client.post("/api/backlog/stories", json={"request": "log out"})  # still waiting: left out
+
+    metrics = client.get("/api/backlog/metrics").json()
+
+    assert (metrics["generate"]["runs"], metrics["generate"]["story_acceptance_rate"]) == (1, 1.0)
+    assert (metrics["generate"]["story_rejection_rate"], metrics["generate"]["story_limit_rate"]) == (0.0, 0.0)
+    assert metrics["stories"] == [{"story": "US-1", "refinements": 0}]
+    assert (metrics["generate"]["product_goal_iterations"], metrics["generate"]["total_tokens"]) == (None, 0)
+    assert (metrics["add"]["runs"], metrics["add"]["story_acceptance_rate"]) == (0, None)
+    assert (metrics["refine"]["refined_versions"], metrics["refine"]["average_refinements_to_approve"]) == (0, None)

@@ -1,7 +1,7 @@
-from pydantic import BaseModel, model_validator
+from pydantic import BaseModel, ConfigDict
 
 from agent_flow.domain.backlog import Backlog
-from agent_flow.domain.question import Answer, Question, Reply
+from agent_flow.domain.question import Question
 from agent_flow.domain.story import UserStory
 from agent_flow.domain.story_run import Flow, RunStatus, StoryRun
 
@@ -81,17 +81,45 @@ class RefineStoryRequest(BaseModel):
     feedback: str
 
 
-class AnswerRequest(BaseModel):
-    """A text in answer, or, when the run asked with options, one answer per question in answers, in order."""
+class FlowMetricsResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
 
-    answer: str | None = None
-    answers: list[Answer] | None = None
+    runs: int
+    tokens: dict[str, int]
+    total_tokens: int
+    duration_s: float
+    human_clarifications: int
 
-    @model_validator(mode="after")
-    def one_reply(self) -> "AnswerRequest":
-        if (self.answer is None) == (self.answers is None):
-            raise ValueError("send either answer or answers")
-        return self
 
-    def reply(self) -> Reply:
-        return self.answer if self.answers is None else self.answers
+class StoriesMetricsResponse(FlowMetricsResponse):
+    stories_reviewed: int
+    story_acceptance_rate: float | None
+    story_rejection_rate: float | None
+    story_limit_rate: float | None
+
+
+class GenerateMetricsResponse(StoriesMetricsResponse):
+    product_goal_iterations: int | None
+    product_goal_approved: bool | None
+
+
+class RefineMetricsResponse(FlowMetricsResponse):
+    refined_versions: int
+    refinement_acceptance_rate: float | None
+    average_refinements_to_approve: float | None
+
+
+class StoryRefinementsResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    story: str
+    refinements: int
+
+
+class BacklogMetricsResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    generate: GenerateMetricsResponse
+    add: StoriesMetricsResponse
+    refine: RefineMetricsResponse
+    stories: list[StoryRefinementsResponse]

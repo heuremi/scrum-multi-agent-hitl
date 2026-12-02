@@ -46,11 +46,9 @@ class StoryReview(HumanReview):
 
 
 class HumanAnswer(Record):
-    """The human's answer to one question of the Product Owner (records from older runs may hold several).
+    """The human's answer to one question an agent asked (records from older runs may hold several).
 
-    story is the story the Product Owner was refining or adding, or None when it asked about the context
-    or while generating the stories. unknown is True when the human answered "No sé", so the question is
-    left for the client.
+    story is the story the Product Owner was refining or adding, or None; unknown is True for the answer "No sé".
     """
 
     story: str | None

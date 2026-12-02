@@ -1,0 +1,11 @@
+// Stories questions rendered by the backend's own prompts.py
+// (agent_flow/infrastructure/orchestration/langgraph/workflows/user_stories/prompts.py) on 2026-12-01.
+// If those formats change, render them again so the tests read what the backend writes.
+
+export const QUESTIONS = {
+  "goal": "The Product Owner proposes this product goal:\nQue los profesores de la Facultad de Ingeniería reserven por sí mismos una sala disponible, sin dobles reservas ni esperar a la secretaría.\n\nReply \"aprobar\" to approve it, or write your feedback so the Product Owner proposes it again.",
+  "goalLast": "The Product Owner proposes this product goal:\nQue los profesores de la Facultad de Ingeniería reserven por sí mismos una sala disponible, sin dobles reservas ni esperar a la secretaría.\n\nThis was the last proposal. Reply \"aprobar\" to keep it, or write the product goal you want: your reply will be the product goal.",
+  "review": "Story 3 of 6\n\n[US-3]\nAs a: profesor\nI want: cancelar mis propias reservas\nSo that: liberar la sala cuando ya no la necesito\n\nAcceptance criteria:\n1. Dado que tengo una reserva futura, cuando la cancelo, entonces la sala queda disponible en ese horario.\n2. Dado que cancelé una reserva, cuando reviso mis reservas, entonces ya no aparece.\n3. Dado que una reserva es de otro profesor, cuando intento cancelarla, entonces no se me permite.\n\nSource: El profesor puede ver y cancelar sus propias reservas.\n\nPending, to resolve with the client:\n1. ¿Hasta cuántas horas antes del inicio se puede cancelar una reserva?\n\nReply \"aprobar\" to approve it, \"rechazar\" to reject it, or write your feedback to refine it.",
+  "reviewWithoutPending": "Story 1 of 6\n\n[US-1]\nAs a: profesor\nI want: consultar la disponibilidad de las salas por fecha y horario\nSo that: saber en el momento si una sala está libre\n\nAcceptance criteria:\n1. Dado que elijo una fecha y un horario, cuando consulto, entonces veo las salas libres en ese horario.\n\nSource: El profesor consulta la disponibilidad de las salas por fecha y horario.\nQue un profesor pueda saber en el momento si una sala está disponible.\n\nReply \"aprobar\" to approve it, \"rechazar\" to reject it, or write your feedback to refine it.",
+  "asks": "The Product Owner needs your answers to go on."
+}

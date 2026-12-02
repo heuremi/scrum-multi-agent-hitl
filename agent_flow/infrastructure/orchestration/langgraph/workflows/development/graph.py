@@ -14,14 +14,16 @@ from agent_flow.infrastructure.orchestration.langgraph.workflows.development.rou
 from agent_flow.infrastructure.orchestration.langgraph.workflows.development.state import DevelopmentState
 
 
-def build_development_graph(developer: Developer, classifier: ChatModel, max_iterations: int, checkpointer=None):
+def build_development_graph(
+    developer: Developer, classifier: ChatModel, max_iterations: int, checkpointer=None, max_questions: int = 0
+):
     """Leave checkpointer as None when the graph is used as a subgraph, so it uses the parent's checkpointer."""
     builder = StateGraph(DevelopmentState)
 
-    builder.add_node("planner", make_planner(developer))
+    builder.add_node("planner", make_planner(developer, max_questions))
     builder.add_node("human_plan_review", make_plan_review(classifier))
     builder.add_node("badly_specified", make_badly_specified(max_iterations))
-    builder.add_node("coder", make_coder(developer))
+    builder.add_node("coder", make_coder(developer, max_questions))
     builder.add_node("human_code_review", make_code_review(classifier))
     builder.add_node("review_limit_reached", make_review_limit_reached(max_iterations))
     builder.add_node("completed", make_completed(developer))

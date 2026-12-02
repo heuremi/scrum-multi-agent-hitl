@@ -3,9 +3,10 @@ from typing import Any
 from fastapi import APIRouter
 
 from agent_flow.interfaces.api.dependencies import UserStoriesDep
+from agent_flow.interfaces.api.schemas.answers import AnswerRequest
 from agent_flow.interfaces.api.schemas.backlog import (
     AddStoryRequest,
-    AnswerRequest,
+    BacklogMetricsResponse,
     BacklogResponse,
     GenerateRequest,
     RefineStoryRequest,
@@ -41,6 +42,12 @@ def refine_story(story_id: str, body: RefineStoryRequest, service: UserStoriesDe
 def records(service: UserStoriesDep):
     """Records of every finished run of the backlog, each with its run and its flow, for metrics."""
     return service.records()
+
+
+@router.get("/metrics", response_model=BacklogMetricsResponse)
+def metrics(service: UserStoriesDep):
+    """Metrics of each flow of the stories, from every finished run."""
+    return BacklogMetricsResponse.model_validate(service.metrics())
 
 
 @router.get("/run", response_model=StoryRunResponse)

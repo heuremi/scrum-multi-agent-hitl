@@ -364,7 +364,7 @@ function AnswerForm({ development, onHint }: { development: Development; onHint:
       abandonQuestion={abandonQuestion(development.task_key)}
       onSend={(text) => send.mutate(text)}
       onAbandon={() => abandon.mutate()}
-      onHint={(action) => onHint(action === 'approve' ? 'answer' : action)}
+      onHint={(action) => onHint(action === 'approve' || action === 'reject' ? 'answer' : action)}
     />
   )
 }
