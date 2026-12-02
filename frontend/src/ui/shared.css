@@ -388,8 +388,19 @@
   grid-template-columns: minmax(0, 1fr);
 }
 
-.foot__hint + .foot__approve {
-  margin-left: 0;
+/* A reply's choices stay together: when the foot runs out of row, they move below abandon as one group, still at its end. */
+.foot__choices {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.625rem 0.75rem;
+  margin-left: auto;
+}
+
+/* The shortcut before them takes the free room, so it stays beside the choices on one row and at the end of its own row when they move below. */
+.foot__hint:has(+ .foot__choices) {
+  flex-grow: 1;
+  text-align: end;
 }
 
 .foot__approve + .foot__primary {
@@ -448,6 +459,11 @@
     margin-left: auto;
   }
 
+  /* On a phone the choices take their places one by one, as below. */
+  .foot__choices {
+    display: contents;
+  }
+
   /* With approve and send, both share the first row within thumb reach; abandon drops below. */
   .foot:has(.foot__approve) .foot__reject,
   .foot:has(.foot__approve) .foot__approve,
@@ -480,10 +496,6 @@
   /* Without a keyboard its shortcut is noise, and its room lets the buttons share one row. */
   .foot__hint--keys {
     display: none;
-  }
-
-  .foot__hint--keys + .button {
-    margin-left: auto;
   }
 
   .verbatim-toggle summary {

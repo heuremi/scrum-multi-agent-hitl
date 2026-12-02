@@ -172,8 +172,11 @@
   color: var(--tint-waiting-text);
 }
 
+/* A long title wraps beside its topic instead of dropping below it, and its box keeps to its text. */
 .stop__title {
+  flex: 1 1 12rem;
   min-width: 0;
+  max-width: max-content;
   font: 700 1.1875rem/1.25 var(--font-cond);
   letter-spacing: 0.02em;
   text-wrap: balance;
@@ -206,6 +209,10 @@
   padding: 0.625rem 0 1rem;
   border-radius: 0 0 var(--radius) var(--radius);
   background: var(--tint-waiting);
+  /* Its sides reach two pixels past the box, so what scrolls under it does not show at an edge that falls between pixels. */
+  box-shadow:
+    -2px 0 var(--tint-waiting),
+    2px 0 var(--tint-waiting);
 }
 
 /* What takes focus in the station scrolls clear of the pinned decision (WCAG 2.4.11), tall as it gets with a written reply and an error. */

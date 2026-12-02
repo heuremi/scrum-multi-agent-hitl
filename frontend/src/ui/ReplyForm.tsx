@@ -159,37 +159,39 @@ export default function ReplyForm({
               Abandonar
             </button>
             <span className="foot__hint foot__hint--keys">{shortcutHint}</span>
-            {reject && (
+            <div className="foot__choices">
+              {reject && (
+                <button
+                  ref={confirm.trigger('reject')}
+                  type="button"
+                  className="button button--secondary foot__reject"
+                  disabled={busy}
+                  onClick={() => (written ? confirm.ask('reject') : reject.onClick())}
+                  {...hintProps(onHint, 'reject')}
+                >
+                  {reject.pending ? 'Enviando…' : reject.label}
+                </button>
+              )}
+              {approve && (
+                <button
+                  ref={confirm.trigger('approve')}
+                  type="button"
+                  className={`button ${written ? 'button--secondary' : ''} foot__approve`}
+                  disabled={busy}
+                  onClick={() => (written ? confirm.ask('approve') : approve.onApprove())}
+                  {...hintProps(onHint, 'approve')}
+                >
+                  {approve.approving ? 'Aprobando…' : approve.label}
+                </button>
+              )}
               <button
-                ref={confirm.trigger('reject')}
-                type="button"
-                className="button button--secondary foot__reject"
-                disabled={busy}
-                onClick={() => (written ? confirm.ask('reject') : reject.onClick())}
-                {...hintProps(onHint, 'reject')}
+                className={`button ${approve && !written ? 'button--secondary' : ''} foot__primary`}
+                disabled={busy || (Boolean(approve) && !written)}
+                {...hintProps(onHint, 'answer')}
               >
-                {reject.pending ? 'Enviando…' : reject.label}
+                {sending ? 'Enviando…' : submitLabel}
               </button>
-            )}
-            {approve && (
-              <button
-                ref={confirm.trigger('approve')}
-                type="button"
-                className={`button ${written ? 'button--secondary' : ''} foot__approve`}
-                disabled={busy}
-                onClick={() => (written ? confirm.ask('approve') : approve.onApprove())}
-                {...hintProps(onHint, 'approve')}
-              >
-                {approve.approving ? 'Aprobando…' : approve.label}
-              </button>
-            )}
-            <button
-              className={`button ${approve && !written ? 'button--secondary' : ''} foot__primary`}
-              disabled={busy || (Boolean(approve) && !written)}
-              {...hintProps(onHint, 'answer')}
-            >
-              {sending ? 'Enviando…' : submitLabel}
-            </button>
+            </div>
           </div>
         )}
       </div>
