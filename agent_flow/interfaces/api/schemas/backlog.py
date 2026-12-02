@@ -1,7 +1,7 @@
-from pydantic import BaseModel, ConfigDict, model_validator
+from pydantic import BaseModel, ConfigDict
 
 from agent_flow.domain.backlog import Backlog
-from agent_flow.domain.question import Answer, Question, Reply
+from agent_flow.domain.question import Question
 from agent_flow.domain.story import UserStory
 from agent_flow.domain.story_run import Flow, RunStatus, StoryRun
 
@@ -79,22 +79,6 @@ class AddStoryRequest(BaseModel):
 
 class RefineStoryRequest(BaseModel):
     feedback: str
-
-
-class AnswerRequest(BaseModel):
-    """A text in answer, or, when the run asked with options, one answer per question in answers, in order."""
-
-    answer: str | None = None
-    answers: list[Answer] | None = None
-
-    @model_validator(mode="after")
-    def one_reply(self) -> "AnswerRequest":
-        if (self.answer is None) == (self.answers is None):
-            raise ValueError("send either answer or answers")
-        return self
-
-    def reply(self) -> Reply:
-        return self.answer if self.answers is None else self.answers
 
 
 class FlowMetricsResponse(BaseModel):

@@ -1,3 +1,4 @@
+DEVELOPER_ASKS = "The Developer needs your answers to go on."
 REVIEW_QUESTION = 'Reply "yes" to approve, or describe the changes you want.'
 
 

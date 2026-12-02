@@ -8,6 +8,7 @@ import uvicorn
 from agent_flow.config import (
     CHECKPOINT_BACKEND,
     CLASSIFIER_MODEL,
+    DEVELOPER_MAX_QUESTIONS,
     DEVELOPMENT_MAX_ITERATIONS,
     JIRA_API_TOKEN,
     JIRA_EMAIL,
@@ -95,7 +96,9 @@ def build_graph(checkpointer, workdir, history):
         repo_preparation_graph=build_repo_preparation_graph(
             developer, classifier, workdir, REPO_PREPARATION_MAX_ITERATIONS
         ),
-        development_graph=build_development_graph(developer, classifier, DEVELOPMENT_MAX_ITERATIONS),
+        development_graph=build_development_graph(
+            developer, classifier, DEVELOPMENT_MAX_ITERATIONS, max_questions=DEVELOPER_MAX_QUESTIONS
+        ),
         checkpointer=checkpointer,
     )
 

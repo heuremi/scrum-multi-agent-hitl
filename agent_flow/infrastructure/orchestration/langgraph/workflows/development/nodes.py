@@ -1,5 +1,6 @@
 from agent_flow.application.ports import ChatModel, Developer
 from agent_flow.domain.outcomes import CODE_LIMIT_REACHED, COMPLETED, PLAN_LIMIT_REACHED
+from agent_flow.infrastructure.orchestration.langgraph.developer_step import developer_step
 from agent_flow.infrastructure.orchestration.langgraph.human_review import make_human_review
 from agent_flow.infrastructure.orchestration.langgraph.records import run_agent
 from agent_flow.infrastructure.orchestration.langgraph.workflows.development import prompts
@@ -8,33 +9,41 @@ from agent_flow.infrastructure.orchestration.langgraph.workflows.development.sta
 AGENT = "developer"
 
 
-def make_planner(developer: Developer):
+def make_planner(developer: Developer, max_questions: int):
     def planner(state: DevelopmentState):
-        result, record = run_agent(
-            AGENT, "plan", lambda: developer.plan(state["task"], state["plan_feedback"], state["developer_session"])
+        result, records = developer_step(
+            AGENT,
+            "plan",
+            lambda session, answers, left: developer.plan(state["task"], state["plan_feedback"], session, answers, left),
+            state["developer_session"],
+            max_questions,
         )
         return {
             "plan": result.output,
             "plan_success": result.success,
             "plan_iterations": state["plan_iterations"] + 1,
             "developer_session": result.session,
-            "records": [record],
+            "records": records,
         }
 
     return planner
 
 
-def make_coder(developer: Developer):
+def make_coder(developer: Developer, max_questions: int):
     def coder(state: DevelopmentState):
-        result, record = run_agent(
-            AGENT, "code", lambda: developer.code(state["task"], state["code_feedback"], state["developer_session"])
+        result, records = developer_step(
+            AGENT,
+            "code",
+            lambda session, answers, left: developer.code(state["task"], state["code_feedback"], session, answers, left),
+            state["developer_session"],
+            max_questions,
         )
         return {
             "coder_output": result.output,
             "code_success": result.success,
             "code_iterations": state["code_iterations"] + 1,
             "developer_session": result.session,
-            "records": [record],
+            "records": records,
         }
 
     return coder

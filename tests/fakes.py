@@ -30,14 +30,17 @@ def published(plan, sprint_id="42"):
 class FakeDeveloper(Developer):
     """estimates, breakdowns and publications are the scripted outputs of their methods, used in order.
 
+    plan and code are one output or a list used in order, repeating the last; continued keeps the session,
+    the answers and the questions left of each plan and code call.
     Without scripted publications, publish_sprint answers as if it published the whole plan.
     """
 
     def __init__(self, fail_once=None, estimates=(), breakdowns=(), publications=(), plan="The plan.", code="The code."):
         self.calls = []
+        self.continued = []
         self.fail_once = fail_once  # name of a method that raises the first time it is called
-        self.plan_output = plan
-        self.code_output = code
+        self.plan_outputs = list(plan) if isinstance(plan, list) else [plan]
+        self.code_outputs = list(code) if isinstance(code, list) else [code]
         self.estimates = list(estimates)
         self.breakdowns = list(breakdowns)
         self.publications = list(publications)
@@ -54,14 +57,16 @@ class FakeDeveloper(Developer):
         self.calls.append(("prepare_repo", task, feedback))
         return self._result("Repository prepared.")
 
-    def plan(self, task, feedback="", session=None):
+    def plan(self, task, feedback="", session=None, answers=None, questions_left=0):
         self.calls.append(("plan", task, feedback))
+        self.continued.append(("plan", session, answers or [], questions_left))
         self._maybe_fail("plan")
-        return self._scripted(self.plan_output)
+        return self._scripted(self._next(self.plan_outputs))
 
-    def code(self, task, feedback="", session=None):
+    def code(self, task, feedback="", session=None, answers=None, questions_left=0):
         self.calls.append(("code", task, feedback))
-        return self._scripted(self.code_output)
+        self.continued.append(("code", session, answers or [], questions_left))
+        return self._scripted(self._next(self.code_outputs))
 
     def commit(self, session=None):
         self.calls.append(("commit",))
@@ -83,6 +88,11 @@ class FakeDeveloper(Developer):
     def _scripted(self, output):
         """An AgentResult is returned as it is; a string is a successful output."""
         return output if isinstance(output, AgentResult) else self._result(output)
+
+    @staticmethod
+    def _next(outputs):
+        """The next scripted output; the last one repeats."""
+        return outputs.pop(0) if len(outputs) > 1 else outputs[0]
 
 
 class FakeChatModel(ChatModel):
@@ -251,8 +261,8 @@ class FakeDevelopmentWorkflow(DevelopmentWorkflow):
         self.calls.append(("start", development_id, task_key))
         return self._next(on_stage)
 
-    def answer(self, development_id, answer, on_stage):
-        self.calls.append(("answer", development_id, answer))
+    def answer(self, development_id, reply, on_stage):
+        self.calls.append(("answer", development_id, reply))
         return self._next(on_stage)
 
     def retry(self, development_id, on_stage):

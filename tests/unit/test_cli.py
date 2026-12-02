@@ -10,6 +10,9 @@ from agent_flow.interfaces.cli import development as cli
 from tests.fakes import FakeDevelopmentWorkflow, finished, waiting
 
 MACHINE = "this-machine"
+LANGUAGE = {"header": "Language", "question": "Which language?", "multi_select": False,
+            "options": [{"label": "Python", "description": "A script."}, {"label": "Go", "description": "A binary."}]}
+PYTHON = {"selected": ["Python"], "other": "", "unknown": False}
 
 
 def run_now(job):
@@ -146,3 +149,11 @@ def test_metrics_of_an_unfinished_development_shows_its_status(capsys):
     cli.run(service, ["--metrics", "SCRUM-1"])
 
     assert "The development of SCRUM-1 is waiting" in capsys.readouterr().out
+
+
+def test_questions_with_options_are_answered_by_number(replies, capsys):
+    service, workflow = build(waiting("The Developer needs your answers to go on.", [LANGUAGE]), finished(COMPLETED, "Committed."))
+    replies.extend(["1"])
+    cli.run(service, ["scrum-1"])
+    assert "[Language] Which language?" in capsys.readouterr().out
+    assert workflow.calls[-1][2] == [PYTHON]

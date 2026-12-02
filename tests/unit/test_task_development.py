@@ -3,12 +3,16 @@ import pytest
 from agent_flow.application.use_cases.task_development import TaskDevelopment
 from agent_flow.domain.development import Development, DevelopmentEvent, EventKind, MachineBusy, NotOwner, Stage, Status, WrongStatus
 from agent_flow.domain.outcomes import PLAN_LIMIT_REACHED
+from agent_flow.domain.question import InvalidReply
 from agent_flow.domain.task import InvalidIssueKeyError, NoDevelopment, TaskAlreadyDone, TaskInProgress
 from agent_flow.infrastructure.repository.memory.development_history import MemoryDevelopmentHistory
 from agent_flow.infrastructure.repository.memory.task import MemoryTaskRepository
 from tests.fakes import FakeDevelopmentWorkflow, finished, waiting
 
 MACHINE = "this-machine"
+LANGUAGE = {"header": "Language", "question": "Which language?", "multi_select": False,
+            "options": [{"label": "Python", "description": "A script."}, {"label": "Go", "description": "A binary."}]}
+PYTHON = {"selected": ["Python"], "other": "", "unknown": False}
 
 
 def run_now(job):
@@ -272,3 +276,31 @@ def test_the_summary_counts_every_finished_development_of_a_task():
     assert summary.code_reviewed == 2
     assert summary.code_acceptance_rate == 0.0
 
+
+
+def test_questions_with_options_are_kept_and_answered_with_one_answer_each():
+    service, workflow = build(waiting("The Developer needs your answers to go on.", [LANGUAGE]), finished())
+    development = service.start("SCRUM-1")
+    assert service.current("SCRUM-1").questions == [LANGUAGE]
+
+    service.answer("SCRUM-1", [PYTHON])
+
+    assert workflow.calls[-1] == ("answer", development.id, [PYTHON])
+
+
+def test_the_history_keeps_each_question_with_its_answer_but_not_the_options():
+    service, _ = build(waiting("The Developer needs your answers to go on.", [LANGUAGE]), finished("completed", "Committed."))
+    service.start("SCRUM-1")
+    service.answer("SCRUM-1", [PYTHON])
+    events = service.events("SCRUM-1")
+    assert events[0] == DevelopmentEvent(EventKind.QUESTION, "", "The Developer needs your answers to go on.")
+    assert events[1] == DevelopmentEvent(EventKind.ANSWER, "", "Q: Which language?\nA: Python")
+
+
+def test_a_text_reply_to_questions_with_options_is_rejected_and_nothing_runs():
+    service, workflow = build(waiting("The Developer needs your answers to go on.", [LANGUAGE]))
+    service.start("SCRUM-1")
+    with pytest.raises(InvalidReply):
+        service.answer("SCRUM-1", "Python")
+    assert [call[0] for call in workflow.calls] == ["start"]
+    assert service.current("SCRUM-1").status == Status.WAITING

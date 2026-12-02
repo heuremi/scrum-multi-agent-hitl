@@ -1,7 +1,9 @@
 import base64
 import logging
+import sys
 from pathlib import Path
 
+import agent_flow
 from agent_flow.application.ports import Developer
 from agent_flow.domain.agent_run import AgentResult
 from agent_flow.domain.definition_of_done import DEFINITION_OF_DONE_FILE
@@ -40,7 +42,12 @@ class OpenCodeDeveloper(Developer):
         jira_project_key=None,
         on_event=None,
     ):
-        env = {**jira_mcp_env(jira_email, jira_api_token), "AGENT_FLOW_DEFINITION_OF_DONE": DEFINITION_OF_DONE_FILE.as_posix()}
+        env = {
+            **jira_mcp_env(jira_email, jira_api_token),
+            "AGENT_FLOW_DEFINITION_OF_DONE": DEFINITION_OF_DONE_FILE.as_posix(),
+            "AGENT_FLOW_PYTHON": Path(sys.executable).as_posix(),
+            "AGENT_FLOW_ROOT": Path(agent_flow.__file__).resolve().parents[1].as_posix(),
+        }
         self.on_event = on_event  # receives a DevelopmentEvent when a step starts and for each thing OpenCode does
         publish = self._publish if on_event else None
         self.runner = OpenCodeRunner(model=model, workdir=workdir, config=CONFIG, extra_env=env, on_event=publish)
@@ -53,15 +60,15 @@ class OpenCodeDeveloper(Developer):
         message = prompts.prepare_repo_message(task, feedback, first_turn=session is None)
         return self.runner.run("repo", message, PREPARE_REPO_TIMEOUT, session)
 
-    def plan(self, task, feedback="", session=None):
+    def plan(self, task, feedback="", session=None, answers=None, questions_left=0):
         self._started("plan")
-        message = prompts.plan_message(task, feedback)
-        return self.runner.run("plan", message, PLAN_TIMEOUT, session)
+        message = prompts.answers_message("plan", answers) if answers else prompts.plan_message(task, feedback)
+        return self.runner.run("plan", message, PLAN_TIMEOUT, session, questions_left=questions_left)
 
-    def code(self, task, feedback="", session=None):
+    def code(self, task, feedback="", session=None, answers=None, questions_left=0):
         self._started("code")
-        message = prompts.code_message(feedback)
-        return self.runner.run("build", message, CODE_TIMEOUT, session, measure_changes=True)
+        message = prompts.answers_message("code", answers) if answers else prompts.code_message(feedback)
+        return self.runner.run("build", message, CODE_TIMEOUT, session, measure_changes=True, questions_left=questions_left)
 
     def commit(self, session=None):
         self._started("commit")

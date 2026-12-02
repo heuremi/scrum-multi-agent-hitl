@@ -1,5 +1,6 @@
 import base64
 import json
+import sys
 from datetime import date
 from pathlib import Path
 
@@ -9,6 +10,7 @@ from agent_flow.domain.development import EventKind
 from agent_flow.domain.sprint_plan import MAX_TASK_HOURS
 from agent_flow.infrastructure.agents.developer.opencode import prompts
 from agent_flow.infrastructure.agents.developer.opencode.developer import CONFIG, OpenCodeDeveloper, jira_mcp_env
+from agent_flow.infrastructure.agents.developer.opencode.prompts import SCOPE_REMINDER, answers_message
 
 
 def test_jira_mcp_env_encodes_the_credentials():
@@ -27,6 +29,31 @@ def test_opencode_gets_the_definition_of_done_as_an_instruction(tmp_path):
 
     assert "{env:AGENT_FLOW_DEFINITION_OF_DONE}" in instructions
     assert Path(developer.runner.extra_env["AGENT_FLOW_DEFINITION_OF_DONE"]) == DEFINITION_OF_DONE_FILE
+
+
+def test_opencode_starts_the_ask_human_server_with_this_python_and_this_repo(tmp_path):
+    developer = OpenCodeDeveloper(tmp_path, model="model")
+    server = json.loads(CONFIG.read_text(encoding="utf-8"))["mcp"]["servers"]["human"]
+    assert server["command"][0] == "{env:AGENT_FLOW_PYTHON}" and server["cwd"] == "{env:AGENT_FLOW_ROOT}"
+    assert Path(developer.runner.extra_env["AGENT_FLOW_PYTHON"]) == Path(sys.executable)
+    assert (Path(developer.runner.extra_env["AGENT_FLOW_ROOT"]) / "agent_flow").is_dir()
+
+
+def test_with_answers_the_plan_goes_on_in_the_same_session(monkeypatch, tmp_path):
+    calls = []
+    developer = OpenCodeDeveloper(tmp_path, model="model")
+    monkeypatch.setattr(developer.runner, "run", lambda *args, **options: calls.append((args, options)) or AgentResult(True, "Plan."))
+    answers = [{"question": "Which language?", "answer": "No sé", "unknown": True, "at": "t"}]
+    developer.plan("SCRUM-1", "ignored feedback", "ses-1", answers=answers, questions_left=2)
+    (agent, message, _timeout, session), options = calls[0]
+    assert (agent, session, options["questions_left"]) == ("plan", "ses-1", 2)
+    assert "Q: Which language?\nA: No sé" in message and "ignored feedback" not in message
+
+
+def test_the_answers_message_says_what_no_se_means_and_keeps_the_scope():
+    message = answers_message("code", [{"question": "Q?", "answer": "No sé", "unknown": True, "at": "t"}])
+    assert 'Where the answer is "No sé"' in message and SCOPE_REMINDER in message
+    assert message.endswith("Then go on implementing, as your instructions say.")
 
 
 STORY = {"key": "SCRUM-1", "summary": "Log in", "description": "As a user I want to log in.", "story_points": None}
