@@ -4,7 +4,7 @@ import { MemoryRouter, Route, Routes } from 'react-router'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import DevelopmentPage from './DevelopmentPage'
 import type { DevelopmentEvent } from './events'
-import type { Development } from './status'
+import { DEVELOPER_ASKS, type Development } from './status'
 import TasksPage from './TasksPage'
 
 type Reply = { status?: number; body: unknown }
@@ -417,4 +417,141 @@ test('the page stops asking once the step ends', async () => {
   await vi.advanceTimersByTimeAsync(6000)
 
   expect(sent('GET /api/tasks/SCRUM-25/development')).toHaveLength(2)
+})
+
+const LANGUAGE = {
+  header: 'Language',
+  question: 'Which language?',
+  multi_select: false,
+  options: [
+    { label: 'Python', description: 'A script.' },
+    { label: 'Go', description: 'A binary.' },
+  ],
+}
+const NAMES = { header: 'Names', question: 'Which names?', multi_select: false, options: [] }
+const TESTS = {
+  header: 'Tests',
+  question: 'Which checks?',
+  multi_select: true,
+  options: [
+    { label: 'Unit', description: 'Fast.' },
+    { label: 'End to end', description: 'Slow.' },
+  ],
+}
+
+function asking(questions: Development['questions'], changes: Partial<Development> = {}) {
+  return development({ question: DEVELOPER_ASKS, questions, ...changes })
+}
+
+test('the questions of the Developer are answered with options and «No sé»', async () => {
+  replies['GET /api/tasks/SCRUM-25/development'] = { body: asking([LANGUAGE, NAMES]) }
+  replies['POST /api/tasks/SCRUM-25/development/answer'] = {
+    status: 202,
+    body: development({ status: 'running', question: null }),
+  }
+
+  renderAt('/tasks/SCRUM-25')
+  expect(await screen.findByText('El Developer necesita tus respuestas para seguir.')).toBeTruthy()
+  expect(screen.queryByText(DEVELOPER_ASKS)).toBeNull()
+  expect(screen.getAllByText('El Developer decide y deja escrito el supuesto.')).toHaveLength(2)
+  fireEvent.click(screen.getByRole('radio', { name: /^Python/ }))
+  fireEvent.click(screen.getByRole('checkbox', { name: /^No sé/ }))
+  fireEvent.click(screen.getByRole('button', { name: 'Enviar respuestas' }))
+
+  expect(await screen.findByText(/El Developer está trabajando/)).toBeTruthy()
+  expect(sent('POST /api/tasks/SCRUM-25/development/answer')[0].body).toEqual({
+    answers: [
+      { selected: ['Python'], other: '', unknown: false },
+      { selected: [], other: '', unknown: true },
+    ],
+  })
+})
+
+test('a question without options is answered by writing', async () => {
+  replies['GET /api/tasks/SCRUM-25/development'] = { body: asking([NAMES]) }
+  replies['POST /api/tasks/SCRUM-25/development/answer'] = {
+    status: 202,
+    body: development({ status: 'running', question: null }),
+  }
+
+  renderAt('/tasks/SCRUM-25')
+  fireEvent.change(await screen.findByLabelText('Tu respuesta: Which names?'), { target: { value: 'snake_case' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Enviar respuesta' }))
+
+  expect(await screen.findByText(/El Developer está trabajando/)).toBeTruthy()
+  expect(sent('POST /api/tasks/SCRUM-25/development/answer')[0].body).toEqual({
+    answers: [{ selected: [], other: 'snake_case', unknown: false }],
+  })
+})
+
+test('a multiple-choice question keeps the options in their order', async () => {
+  replies['GET /api/tasks/SCRUM-25/development'] = { body: asking([TESTS]) }
+  replies['POST /api/tasks/SCRUM-25/development/answer'] = {
+    status: 202,
+    body: development({ status: 'running', question: null }),
+  }
+
+  renderAt('/tasks/SCRUM-25')
+  expect(await screen.findByText('Puedes elegir varias.')).toBeTruthy()
+  fireEvent.click(screen.getByRole('checkbox', { name: /^End to end/ }))
+  fireEvent.click(screen.getByRole('checkbox', { name: /^Unit/ }))
+  fireEvent.click(screen.getByRole('button', { name: 'Enviar respuesta' }))
+
+  expect(await screen.findByText(/El Developer está trabajando/)).toBeTruthy()
+  expect(sent('POST /api/tasks/SCRUM-25/development/answer')[0].body).toEqual({
+    answers: [{ selected: ['Unit', 'End to end'], other: '', unknown: false }],
+  })
+})
+
+test('a question left unanswered is pointed out and nothing is sent', async () => {
+  replies['GET /api/tasks/SCRUM-25/development'] = { body: asking([LANGUAGE]) }
+
+  renderAt('/tasks/SCRUM-25')
+  fireEvent.click(await screen.findByRole('button', { name: 'Enviar respuesta' }))
+
+  expect(screen.getByText('Elige una opción, escribe otra respuesta o marca «No sé».')).toBeTruthy()
+  expect(sent('POST /api/tasks/SCRUM-25/development/answer')).toHaveLength(0)
+})
+
+test('an answer the API rejects shows its message and keeps the choices', async () => {
+  replies['GET /api/tasks/SCRUM-25/development'] = { body: asking([LANGUAGE]) }
+  replies['POST /api/tasks/SCRUM-25/development/answer'] = {
+    status: 422,
+    body: { detail: 'Send one answer per question (1), in order' },
+  }
+
+  renderAt('/tasks/SCRUM-25')
+  fireEvent.click(await screen.findByRole('radio', { name: /^Python/ }))
+  fireEvent.click(screen.getByRole('button', { name: 'Enviar respuesta' }))
+
+  expect(await screen.findByText(/Send one answer per question/)).toBeTruthy()
+  expect((screen.getByRole('radio', { name: /^Python/ }) as HTMLInputElement).checked).toBe(true)
+})
+
+test('abandoning from the questions asks for confirmation first', async () => {
+  replies['GET /api/tasks/SCRUM-25/development'] = { body: asking([LANGUAGE]) }
+  replies['POST /api/tasks/SCRUM-25/development/abandon'] = {
+    body: development({ status: 'abandoned', question: null }),
+  }
+
+  renderAt('/tasks/SCRUM-25')
+  expect(await screen.findByRole('radio', { name: /^Python/ })).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Abandonar' }))
+  expect(screen.getByText(/¿Abandonar el desarrollo de SCRUM-25\?/)).toBeTruthy()
+  expect(sent('POST /api/tasks/SCRUM-25/development/abandon')).toHaveLength(0)
+  fireEvent.click(screen.getByRole('button', { name: 'Sí, abandonar' }))
+
+  expect(await screen.findByText(/Se abandonó este desarrollo/)).toBeTruthy()
+  expect(sent('POST /api/tasks/SCRUM-25/development/abandon')).toHaveLength(1)
+})
+
+test('the questions of another machine are listed without a form', async () => {
+  replies['GET /api/tasks/SCRUM-25/development'] = { body: asking([LANGUAGE], { mine: false }) }
+
+  renderAt('/tasks/SCRUM-25')
+
+  expect(await screen.findByText(/Which language\?/)).toBeTruthy()
+  expect(screen.getByText('Language')).toBeTruthy()
+  expect(screen.queryByRole('button', { name: /Enviar respuesta/ })).toBeNull()
+  expect(screen.getByText('La respuesta se da desde la máquina donde corre este desarrollo.')).toBeTruthy()
 })

@@ -11,10 +11,20 @@ import SystemNote from '../ui/SystemNote'
 import YourAnswer from '../ui/YourAnswer'
 import { POLL_MS, useAbandon, useAnswer, useDevelopment, useRetry, useStartDevelopment } from './queries'
 import { ActivityGroup, ActivityList, ActivityToggle } from './Activity'
+import DeveloperQuestions from './DeveloperQuestions'
 import { stepsOf, useDevelopmentEvents, type AgentEvent, type Step } from './events'
 import StageRail from './StageRail'
 import StatusMap from './StatusMap'
-import { actionsOf, badgeOf, isOpen, outcomeLabel, statusLabel, type Action, type Development } from './status'
+import {
+  actionsOf,
+  badgeOf,
+  isOpen,
+  outcomeLabel,
+  questionText,
+  statusLabel,
+  type Action,
+  type Development,
+} from './status'
 import './tasks.css'
 
 type Hint = (action: Action | null) => void
@@ -271,8 +281,16 @@ function Output({
     case 'waiting':
       return (
         <>
-          {!asked && <DeveloperMessage label="Pregunta" text={development.question ?? ''} events={activity} />}
-          {development.mine ? (
+          {!asked && (
+            <DeveloperMessage label="Pregunta" text={questionText(development.question ?? '')} events={activity} />
+          )}
+          {development.questions.length > 0 ? (
+            <DeveloperQuestions
+              development={development}
+              abandonQuestion={abandonQuestion(development.task_key)}
+              onHint={onHint}
+            />
+          ) : development.mine ? (
             <AnswerForm development={development} onHint={onHint} />
           ) : (
             <SystemNote>La respuesta se da desde la máquina donde corre este desarrollo.</SystemNote>
