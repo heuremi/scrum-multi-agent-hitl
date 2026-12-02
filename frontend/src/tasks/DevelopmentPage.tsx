@@ -344,7 +344,7 @@ function Answer({ text }: { text: string }) {
         {pairs.map((pair, index) => (
           <div key={index}>
             <dt>{pair.question}</dt>
-            <dd>{pair.answer}</dd>
+            <dd className="message__answer">{pair.answer}</dd>
           </div>
         ))}
       </dl>
