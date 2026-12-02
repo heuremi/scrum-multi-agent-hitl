@@ -3,9 +3,9 @@ from typing import Any
 from fastapi import APIRouter
 
 from agent_flow.interfaces.api.dependencies import UserStoriesDep
+from agent_flow.interfaces.api.schemas.answers import AnswerRequest
 from agent_flow.interfaces.api.schemas.backlog import (
     AddStoryRequest,
-    AnswerRequest,
     BacklogMetricsResponse,
     BacklogResponse,
     GenerateRequest,

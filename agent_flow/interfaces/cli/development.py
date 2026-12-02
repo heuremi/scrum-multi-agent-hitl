@@ -2,6 +2,7 @@ import argparse
 
 from agent_flow.application.use_cases.task_development import TaskDevelopment
 from agent_flow.domain.development import Development, MachineBusy, NotOwner, Status, WrongStatus
+from agent_flow.domain.question import InvalidReply
 from agent_flow.domain.task import (
     InvalidIssueKeyError,
     NoDevelopment,
@@ -9,9 +10,9 @@ from agent_flow.domain.task import (
     TaskInProgress,
     normalize_issue_key,
 )
-from agent_flow.interfaces.cli.common import confirm, print_record
+from agent_flow.interfaces.cli.common import answer_question, confirm, print_record
 
-RULE_ERRORS = (InvalidIssueKeyError, TaskAlreadyDone, TaskInProgress, NoDevelopment, MachineBusy, NotOwner, WrongStatus)
+RULE_ERRORS = (InvalidIssueKeyError, TaskAlreadyDone, TaskInProgress, NoDevelopment, MachineBusy, NotOwner, WrongStatus, InvalidReply)
 
 
 def parse_args(argv=None):
@@ -52,7 +53,10 @@ def develop(task_development: TaskDevelopment, key):
     while development.is_open():
         if development.status == Status.WAITING:
             print(development.question)
-            task_development.answer(key, input("Your reply: "))
+            if development.questions:
+                task_development.answer(key, [answer_question(question, input) for question in development.questions])
+            else:
+                task_development.answer(key, input("Your reply: "))
         elif development.status == Status.STOPPED and confirm("The step stopped before ending. Retry? [y/n] "):
             task_development.retry(key)
         else:

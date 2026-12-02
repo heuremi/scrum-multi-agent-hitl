@@ -5,9 +5,11 @@ from langgraph.types import Command
 
 from agent_flow.application.ports import DevelopmentWorkflow, Finished, StepResult, WaitingForAnswer
 from agent_flow.domain.development import Stage
+from agent_flow.domain.question import Reply
 from agent_flow.domain.records import Record
 from agent_flow.infrastructure.orchestration.langgraph.ceremonies.implementation import initial_implementation_state
-from agent_flow.infrastructure.orchestration.langgraph.interrupts import pending_interrupt
+from agent_flow.infrastructure.orchestration.langgraph.interrupts import asked_questions, pending_interrupt
+from agent_flow.infrastructure.orchestration.langgraph.workflows.development.prompts import DEVELOPER_ASKS
 
 # The nodes that begin a stage; the other nodes stay in the current one.
 STAGE_NODES = {"prepare_repo": Stage.PREPARE_REPO, "planner": Stage.PLAN, "coder": Stage.CODE}
@@ -35,11 +37,11 @@ class LangGraphDevelopmentWorkflow(DevelopmentWorkflow):
         self._invoke(development_id, initial_implementation_state(task_key), on_stage)
         return self._result(development_id)
 
-    def answer(self, development_id: str, answer: str, on_stage: Callable[[Stage], None]) -> StepResult:
+    def answer(self, development_id: str, reply: Reply, on_stage: Callable[[Stage], None]) -> StepResult:
         interrupt = pending_interrupt(self._snapshot(development_id))
         if interrupt is None:
             raise RuntimeError(f"Development {development_id!r} is not waiting for an answer")
-        self._invoke(development_id, Command(resume={interrupt.id: answer}), on_stage) 
+        self._invoke(development_id, Command(resume={interrupt.id: reply}), on_stage)
         return self._result(development_id)
 
     def retry(self, development_id: str, on_stage: Callable[[Stage], None]) -> StepResult:
@@ -59,6 +61,9 @@ class LangGraphDevelopmentWorkflow(DevelopmentWorkflow):
         interrupt = pending_interrupt(snapshot)
         if interrupt is None:
             raise RuntimeError(f"Development {development_id!r} stopped without a question")
+        questions = asked_questions(interrupt.value)
+        if questions:
+            return WaitingForAnswer(DEVELOPER_ASKS, questions)
         return WaitingForAnswer(question=interrupt.value)
 
     def _snapshot(self, development_id):

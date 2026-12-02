@@ -8,7 +8,7 @@ from agent_flow.domain.agent_run import AgentResult
 from agent_flow.domain.backlog import Backlog
 from agent_flow.domain.development import Development, DevelopmentEvent, Stage
 from agent_flow.domain.planning import Planning
-from agent_flow.domain.question import Answer, Question, Reply
+from agent_flow.domain.question import Answer, AskedQuestion, Question, Reply
 from agent_flow.domain.records import Record
 from agent_flow.domain.sprint import Sprint
 from agent_flow.domain.sprint_plan import BacklogItem, SprintPlan
@@ -51,10 +51,28 @@ class Developer(Protocol):
     def prepare_repo(self, task: str, feedback: str = "", session: str | None = None) -> AgentResult[str]: ...
 
     @abstractmethod
-    def plan(self, task: str, feedback: str = "", session: str | None = None) -> AgentResult[str]: ...
+    def plan(
+        self,
+        task: str,
+        feedback: str = "",
+        session: str | None = None,
+        answers: list[AskedQuestion] | None = None,
+        questions_left: int = 0,
+    ) -> AgentResult[str]:
+        """With answers, the step goes on in the same session with the human's answers to the questions it asked; pending_questions in the result are questions it waits on."""
+        ...
 
     @abstractmethod
-    def code(self, task: str, feedback: str = "", session: str | None = None) -> AgentResult[str]: ...
+    def code(
+        self,
+        task: str,
+        feedback: str = "",
+        session: str | None = None,
+        answers: list[AskedQuestion] | None = None,
+        questions_left: int = 0,
+    ) -> AgentResult[str]:
+        """With answers, the step goes on in the same session with the human's answers to the questions it asked; pending_questions in the result are questions it waits on."""
+        ...
 
     @abstractmethod
     def commit(self, session: str | None = None) -> AgentResult[str]: ...
@@ -240,7 +258,7 @@ class DevelopmentWorkflow(Protocol):
     def start(self, development_id: str, task_key: str, on_stage: Callable[[Stage], None]) -> StepResult: ...
 
     @abstractmethod
-    def answer(self, development_id: str, answer: str, on_stage: Callable[[Stage], None]) -> StepResult: ...
+    def answer(self, development_id: str, reply: Reply, on_stage: Callable[[Stage], None]) -> StepResult: ...
 
     @abstractmethod
     def retry(self, development_id: str, on_stage: Callable[[Stage], None]) -> StepResult:

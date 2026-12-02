@@ -2,22 +2,30 @@ import pytest
 from langgraph.checkpoint.memory import InMemorySaver
 
 from agent_flow.application.ports import Finished, WaitingForAnswer
+from agent_flow.domain.agent_run import AgentResult
 from agent_flow.domain.development import Stage
 from agent_flow.domain.outcomes import COMPLETED
 from agent_flow.infrastructure.orchestration.langgraph.ceremonies.implementation import build_implementation_graph
 from agent_flow.infrastructure.orchestration.langgraph.development_workflow import LangGraphDevelopmentWorkflow
 from agent_flow.infrastructure.orchestration.langgraph.workflows.development import build_development_graph
+from agent_flow.infrastructure.orchestration.langgraph.workflows.development.prompts import DEVELOPER_ASKS
 from agent_flow.infrastructure.orchestration.langgraph.workflows.repo_preparation import build_repo_preparation_graph
 from tests.fakes import FakeChatModel, FakeDeveloper, FakeWorkdir
 
+LANGUAGE = {"header": "Language", "question": "Which language?", "multi_select": False,
+            "options": [{"label": "Python", "description": "A script."}, {"label": "Go", "description": "A binary."}]}
+PYTHON = {"selected": ["Python"], "other": "", "unknown": False}
+GO = {"selected": ["Go"], "other": "", "unknown": False}
+ASKS = AgentResult(True, "", session="s", pending_questions=[LANGUAGE])
 
-def build_workflow(developer=None):
+
+def build_workflow(developer=None, max_questions=0):
     developer = developer or FakeDeveloper()
     classifier = FakeChatModel(default="CHANGES")
     workdir = FakeWorkdir(branch="feature/SCRUM-1")
     graph = build_implementation_graph(
         repo_preparation_graph=build_repo_preparation_graph(developer, classifier, workdir, 3),
-        development_graph=build_development_graph(developer, classifier, 3),
+        development_graph=build_development_graph(developer, classifier, 3, max_questions=max_questions),
         checkpointer=InMemorySaver(),
     )
     return LangGraphDevelopmentWorkflow(graph)
@@ -101,3 +109,29 @@ def test_two_developments_do_not_mix():
 
     assert workflow.graph.get_state({"configurable": {"thread_id": "d2"}}).values["task"] == "SCRUM-2"
     assert workflow.graph.get_state({"configurable": {"thread_id": "d1"}}).values["task"] == "SCRUM-1"
+
+
+def test_the_developer_questions_wait_for_one_answer_each_through_the_subgraph():
+    workflow = build_workflow(FakeDeveloper(plan=[ASKS, "The plan."]), max_questions=4)
+    workflow.start("d1", "SCRUM-1", ignore)  # waits on the branch review
+
+    result = workflow.answer("d1", "yes", ignore)  # the branch is OK, so the plan runs and asks
+
+    assert result == WaitingForAnswer(DEVELOPER_ASKS, [LANGUAGE])
+    result = workflow.answer("d1", [PYTHON], ignore)
+    assert result.questions == [] and "The plan." in result.question
+
+
+def test_two_developer_pauses_are_answered_by_id_through_the_subgraph():
+    developer = FakeDeveloper(plan=[ASKS, ASKS, "The plan."])
+    workflow = build_workflow(developer, max_questions=4)
+    workflow.start("d1", "SCRUM-1", ignore)
+    first = workflow.answer("d1", "yes", ignore)  # the branch is OK, so the plan runs and asks
+
+    second = workflow.answer("d1", [PYTHON], ignore)
+    result = workflow.answer("d1", [GO], ignore)
+
+    assert first == second == WaitingForAnswer(DEVELOPER_ASKS, [LANGUAGE])
+    assert result.questions == [] and "The plan." in result.question
+    plans = [(session, [item["answer"] for item in answers], left) for _, session, answers, left in developer.continued]
+    assert plans == [(None, [], 4), ("s", ["Python"], 3), ("s", ["Go"], 2)]

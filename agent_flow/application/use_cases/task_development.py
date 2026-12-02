@@ -12,6 +12,7 @@ from agent_flow.application.ports import (
 )
 from agent_flow.domain.development import Development, DevelopmentEvent, EventKind, MachineBusy, Stage, Status, WrongStatus
 from agent_flow.domain.metrics import DevelopmentMetrics, DevelopmentSummary, development_metrics, development_summary
+from agent_flow.domain.question import Reply, answered, format_asked
 from agent_flow.domain.records import Record
 from agent_flow.domain.task import Task, normalize_issue_key
 
@@ -47,13 +48,15 @@ class TaskDevelopment:
         self._run_step(development, lambda on_stage: self.workflow.start(development.id, task.key, on_stage))
         return development
 
-    def answer(self, key: str, answer: str) -> Development:
+    def answer(self, key: str, reply: Reply) -> Development:
         task = self._task(key)
         development = task.current_development()
-        development.answer(self.machine)
+        asked = development.questions
+        development.answer(self.machine, reply)
         self.tasks.save(task)
-        self._record(development.id, DevelopmentEvent(EventKind.ANSWER, "", answer))
-        self._run_step(development, lambda on_stage: self.workflow.answer(development.id, answer, on_stage))
+        text = reply if isinstance(reply, str) else format_asked(answered(asked, reply, ""))
+        self._record(development.id, DevelopmentEvent(EventKind.ANSWER, "", text))
+        self._run_step(development, lambda on_stage: self.workflow.answer(development.id, reply, on_stage))
         return development
 
     def retry(self, key: str) -> Development:
@@ -126,9 +129,9 @@ class TaskDevelopment:
         task = self.tasks.get(key)
         development = task.current_development()
         match result:
-            case WaitingForAnswer(question):
+            case WaitingForAnswer(question, questions):
                 self._record(development.id, DevelopmentEvent(EventKind.QUESTION, "", question))
-                development.wait_for_answer(question)
+                development.wait_for_answer(question, questions)
             case Finished(outcome, summary):
                 self._record(development.id, DevelopmentEvent(EventKind.RESULT, outcome, summary))
                 development.finish(outcome, summary)

@@ -25,3 +25,4 @@ POSTGRES_URI = os.getenv("POSTGRES_URI")
 
 PO_MAX_REFINEMENTS = 3
 PO_MAX_QUESTIONS = 10
+DEVELOPER_MAX_QUESTIONS = 0  # per attempt of the plan or the code; 0 until the tasks screen can answer them

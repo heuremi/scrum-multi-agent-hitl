@@ -2,8 +2,12 @@ import pytest
 
 from agent_flow.domain.development import Development, NotOwner, Status, WrongStatus
 from agent_flow.domain.outcomes import COMPLETED, PLAN_LIMIT_REACHED
+from agent_flow.domain.question import InvalidReply
 
 MACHINE = "this-machine"
+LANGUAGE = {"header": "Language", "question": "Which language?", "multi_select": False,
+            "options": [{"label": "Python", "description": "A script."}, {"label": "Go", "description": "A binary."}]}
+PYTHON = {"selected": ["Python"], "other": "", "unknown": False}
 
 
 def development(status=Status.RUNNING, outcome=None):
@@ -19,7 +23,7 @@ def test_waiting_development_takes_an_answer():
     waiting = development()
     waiting.wait_for_answer("Is the plan OK?")
 
-    waiting.answer(MACHINE)
+    waiting.answer(MACHINE, "yes")
 
     assert waiting.status == Status.RUNNING
     assert waiting.question is None
@@ -29,13 +33,13 @@ def test_only_the_machine_that_started_it_can_answer():
     waiting = development(Status.WAITING)
 
     with pytest.raises(NotOwner):
-        waiting.answer("other-machine")
+        waiting.answer("other-machine", "yes")
 
 
 @pytest.mark.parametrize("status", [Status.RUNNING, Status.STOPPED, Status.FINISHED, Status.ABANDONED])
 def test_only_a_waiting_development_takes_an_answer(status):
     with pytest.raises(WrongStatus):
-        development(status).answer(MACHINE)
+        development(status).answer(MACHINE, "yes")
 
 
 def test_stopped_development_can_be_retried():
@@ -87,3 +91,26 @@ def test_finished_with_completed_is_completed():
 
 def test_finished_with_another_outcome_is_not_completed():
     assert not development(Status.FINISHED, PLAN_LIMIT_REACHED).is_completed()
+
+
+def test_questions_with_options_wait_until_answered():
+    development = Development("d1", "SCRUM-1", "m")
+    development.wait_for_answer("The Developer needs your answers to go on.", [LANGUAGE])
+    assert development.questions == [LANGUAGE]
+    development.answer("m", [PYTHON])
+    assert (development.status, development.question, development.questions) == (Status.RUNNING, None, [])
+
+
+def test_questions_with_options_are_not_answered_with_a_text():
+    development = Development("d1", "SCRUM-1", "m")
+    development.wait_for_answer("The Developer needs your answers to go on.", [LANGUAGE])
+    with pytest.raises(InvalidReply):
+        development.answer("m", "Python")
+    assert development.status == Status.WAITING and development.questions == [LANGUAGE]
+
+
+def test_abandoning_clears_the_questions():
+    development = Development("d1", "SCRUM-1", "m")
+    development.wait_for_answer("Q", [LANGUAGE])
+    development.abandon("m")
+    assert development.questions == []

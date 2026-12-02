@@ -1,3 +1,5 @@
+from unittest.mock import ANY
+
 from langgraph.checkpoint.memory import InMemorySaver
 
 from agent_flow.domain.agent_run import AgentResult
@@ -9,10 +11,17 @@ from agent_flow.infrastructure.orchestration.langgraph.workflows.development imp
 from tests.fakes import FakeChatModel, FakeDeveloper
 from tests.helpers import run_with_replies
 
+LANGUAGE = {"header": "Language", "question": "Which language?", "multi_select": False,
+            "options": [{"label": "Python", "description": "A script."}, {"label": "Go", "description": "A binary."}]}
+PYTHON = {"selected": ["Python"], "other": "", "unknown": False}
+ASKS = AgentResult(True, "", session="s", pending_questions=[LANGUAGE])
 
-def build(developer, max_iterations=3):
+
+def build(developer, max_iterations=3, max_questions=4):
     classifier = FakeChatModel(default="CHANGES")
-    return build_development_graph(developer, classifier, max_iterations, checkpointer=InMemorySaver())
+    return build_development_graph(
+        developer, classifier, max_iterations, checkpointer=InMemorySaver(), max_questions=max_questions
+    )
 
 
 def test_approved_plan_and_code_are_committed_and_recorded():
@@ -61,3 +70,53 @@ def test_the_developer_questions_are_recorded_with_its_run():
         ("code", []),
         ("commit", []),
     ]
+
+
+def test_the_developer_asks_waits_and_goes_on_with_the_answers_in_the_same_attempt():
+    developer = FakeDeveloper(plan=[ASKS, "The plan."])
+
+    result, shown = run_with_replies(build(developer), initial_development_state("SCRUM-1"), [[PYTHON], "yes", "yes"])
+
+    assert shown[0] == {"questions": [LANGUAGE]}
+    assert developer.continued[1] == (
+        "plan", "s", [{"question": "Which language?", "answer": "Python", "unknown": False, "at": ANY}], 3
+    )
+    assert result["plan_iterations"] == 1 and result["outcome"] == COMPLETED
+    kinds = [(r["kind"], r.get("action") or r.get("stage")) for r in result["records"]][:4]
+    assert kinds == [("agent_run", "plan"), ("human_answer", None), ("agent_run", "plan"), ("human_review", "plan")]
+
+
+def test_the_coder_can_ask_too():
+    developer = FakeDeveloper(code=[ASKS, "The code."])
+
+    result, _ = run_with_replies(build(developer), initial_development_state("SCRUM-1"), ["yes", [PYTHON], "yes"])
+
+    assert result["code_iterations"] == 1 and result["outcome"] == COMPLETED
+
+
+def test_after_the_last_question_the_step_goes_on_without_questions_left():
+    developer = FakeDeveloper(plan=[ASKS, "The plan."])
+
+    run_with_replies(build(developer, max_questions=1), initial_development_state("SCRUM-1"), [[PYTHON], "yes", "yes"])
+
+    assert [left for *_, left in developer.continued[:2]] == [1, 0]
+
+
+def test_a_failed_continuation_goes_to_the_review_and_the_next_attempt_starts_clean():
+    failed = AgentResult(False, "OpenCode failed.", session="s")
+    developer = FakeDeveloper(plan=[ASKS, failed, "The plan."])
+
+    result, shown = run_with_replies(
+        build(developer), initial_development_state("SCRUM-1"), [[PYTHON], "try again", "yes", "yes"]
+    )
+
+    assert "OpenCode failed." in shown[1]
+    assert developer.continued[2] == ("plan", "s", [], 4)  # a new attempt: no answers, all the questions again
+
+
+def test_without_questions_allowed_the_developer_gets_none():
+    developer = FakeDeveloper()
+
+    run_with_replies(build(developer, max_questions=0), initial_development_state("SCRUM-1"), ["yes", "yes"])
+
+    assert {left for *_, left in developer.continued} == {0}
