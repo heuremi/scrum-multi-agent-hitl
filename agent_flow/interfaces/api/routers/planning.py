@@ -3,12 +3,8 @@ from typing import Any
 from fastapi import APIRouter
 
 from agent_flow.interfaces.api.dependencies import SprintPlanningDep
-from agent_flow.interfaces.api.schemas.planning import (
-    AnswerRequest,
-    PlanningResponse,
-    SprintResponse,
-    StartPlanningRequest,
-)
+from agent_flow.interfaces.api.schemas.answers import AnswerRequest
+from agent_flow.interfaces.api.schemas.planning import PlanningResponse, SprintResponse, StartPlanningRequest
 
 router = APIRouter(prefix="/sprint", tags=["sprint planning"])
 
@@ -32,7 +28,7 @@ def current_planning(service: SprintPlanningDep):
 
 @router.post("/planning/answer", status_code=202, response_model=PlanningResponse)
 def answer(body: AnswerRequest, service: SprintPlanningDep):
-    return PlanningResponse.from_planning(service.answer(body.answer), service.machine)
+    return PlanningResponse.from_planning(service.answer(body.reply()), service.machine)
 
 
 @router.post("/planning/retry", status_code=202, response_model=PlanningResponse)

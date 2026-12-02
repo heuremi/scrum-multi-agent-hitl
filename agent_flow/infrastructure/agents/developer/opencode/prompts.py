@@ -55,15 +55,20 @@ def code_message(feedback=""):
     return "The human approved the plan. Implement the task as agreed in your latest plan."
 
 
-def answers_message(step, answers):
-    go_on = {
-        "plan": "go on with your plan, as your instructions say. Do not implement anything.",
-        "code": "go on implementing, as your instructions say.",
-    }[step]
+# How each step goes on after the human's answers; the sprint planning steps end with the JSON block they must give.
+GO_ON = {
+    "plan": SCOPE_REMINDER + " Then go on with your plan, as your instructions say. Do not implement anything.",
+    "code": SCOPE_REMINDER + " Then go on implementing, as your instructions say.",
+    "estimate": "Then give the story points and the selection, as your instructions say. End with the full JSON block:\n",
+    "break_down": "Then break the story into tasks, as your instructions say. " + TASK_HOURS_RULE + " End with the full JSON block:\n",
+}
+
+
+def answers_message(step, answers, answer_format=""):
     return (
         "The human answered your questions:\n\n" + format_asked(answers) + "\n\n"
         f'Where the answer is "{UNKNOWN}", the human does not know: decide yourself, state your assumption in your answer'
-        " and do not ask that question again. " + SCOPE_REMINDER + " Then " + go_on
+        " and do not ask that question again. " + GO_ON[step] + answer_format
     )
 
 

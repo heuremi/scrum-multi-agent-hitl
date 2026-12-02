@@ -89,6 +89,45 @@ def test_feedback_messages_start_with_the_feedback_and_repeat_the_format():
     assert prompts.estimate_message("Goal.", [STORY], 20, feedback).endswith(prompts.selection_format(["SCRUM-1"]))
 
 
+ANSWERS = [{"question": "Is the login by email?", "answer": "Yes", "unknown": False, "at": "t"}]
+
+
+def recording_runner(monkeypatch, developer, output):
+    calls = []
+    monkeypatch.setattr(developer.runner, "run", lambda *args, **options: calls.append((args, options)) or AgentResult(True, output))
+    return calls
+
+
+def test_the_estimate_gets_the_questions_left(monkeypatch, tmp_path):
+    developer = OpenCodeDeveloper(tmp_path, model="model")
+    calls = recording_runner(monkeypatch, developer, "Selection.")
+    developer.estimate("Users can log in.", [STORY], 20, questions_left=3)
+    (agent, message, _timeout, _session), options = calls[0]
+    assert (agent, options["questions_left"]) == ("planning", 3)
+    assert message == prompts.estimate_message("Users can log in.", [STORY], 20)
+
+
+def test_with_answers_the_estimate_goes_on_in_the_same_session_and_repeats_the_format(monkeypatch, tmp_path):
+    developer = OpenCodeDeveloper(tmp_path, model="model")
+    calls = recording_runner(monkeypatch, developer, "Selection.")
+    developer.estimate("Users can log in.", [STORY], 20, "ignored feedback", "ses-1", answers=ANSWERS, questions_left=2)
+    (agent, message, _timeout, session), options = calls[0]
+    assert (agent, session, options["questions_left"]) == ("planning", "ses-1", 2)
+    assert "Q: Is the login by email?\nA: Yes" in message and "ignored feedback" not in message
+    assert 'Where the answer is "No sé"' in message and SCOPE_REMINDER not in message
+    assert message.endswith(prompts.selection_format(["SCRUM-1"]))
+
+
+def test_with_answers_the_break_down_goes_on_in_the_same_session_and_repeats_the_format(monkeypatch, tmp_path):
+    developer = OpenCodeDeveloper(tmp_path, model="model")
+    calls = recording_runner(monkeypatch, developer, "Tasks.")
+    developer.break_down(STORY, 3.0, "", "ses-1", answers=ANSWERS, questions_left=1)
+    (agent, message, _timeout, session), options = calls[0]
+    assert (agent, session, options["questions_left"]) == ("planning", "ses-1", 1)
+    assert f"Each task takes at most {MAX_TASK_HOURS} hours" in message
+    assert message.endswith(prompts.TASKS_FORMAT)
+
+
 PLAN = {
     "goal": "Users can log in.",
     "stories": [

@@ -4,3 +4,6 @@ sandbox/
 __pycache__/
 .pytest_cache/
 .import_linter_cache/
+# Superpowers: specs and plans (docs/superpowers) and execution ledgers (.superpowers) stay local
+/docs/superpowers/
+/.superpowers/

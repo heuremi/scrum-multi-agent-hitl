@@ -25,7 +25,12 @@ from agent_flow.infrastructure.orchestration.langgraph.workflows.planning.state 
 
 
 def build_planning_graph(
-    product_owner: ProductOwner, developer: Developer, classifier: ChatModel, max_iterations: int, checkpointer=None
+    product_owner: ProductOwner,
+    developer: Developer,
+    classifier: ChatModel,
+    max_iterations: int,
+    checkpointer=None,
+    max_questions: int = 0,
 ):
     """In each step an agent proposes, the rules check it and the human reviews it; then the Developer publishes the plan."""
     builder = StateGraph(PlanningState)
@@ -34,9 +39,9 @@ def build_planning_graph(
     builder.add_node("human_goal_review", make_goal_review(classifier))
     builder.add_node("propose_candidates", make_candidates_proposer(product_owner))
     builder.add_node("human_candidates_review", make_candidates_review(classifier))
-    builder.add_node("estimate", make_estimator(developer))
+    builder.add_node("estimate", make_estimator(developer, max_questions))
     builder.add_node("human_selection_review", make_selection_review(classifier))
-    builder.add_node("break_down", make_task_writer(developer))
+    builder.add_node("break_down", make_task_writer(developer, max_questions))
     builder.add_node("human_tasks_review", make_tasks_review(classifier))
     builder.add_node("next_story", next_story)
     builder.add_node("publish", make_publisher(developer))

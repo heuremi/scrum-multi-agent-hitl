@@ -17,6 +17,7 @@ from agent_flow.config import (
     JIRA_STORY_POINTS_FIELD,
     OPENCODE_MODEL,
     OPENROUTER_API_KEY,
+    PLANNING_DEVELOPER_MAX_QUESTIONS,
     PLANNING_MAX_ITERATIONS,
     PO_MAX_QUESTIONS,
     PO_MAX_REFINEMENTS,
@@ -160,7 +161,12 @@ def build_user_stories(checkpointer, run_in_background, backlogs):
 
 def build_sprint_planning(checkpointer, run_in_background, backlogs):
     graph = build_planning_graph(
-        build_product_owner(), build_developer(), build_classifier(), PLANNING_MAX_ITERATIONS, checkpointer=checkpointer
+        build_product_owner(),
+        build_developer(),
+        build_classifier(),
+        PLANNING_MAX_ITERATIONS,
+        checkpointer=checkpointer,
+        max_questions=PLANNING_DEVELOPER_MAX_QUESTIONS,
     )
     workflow = LangGraphPlanningWorkflow(graph)
     product_backlog = JiraMcpProductBacklog(build_jira(), JIRA_PROJECT_KEY, JIRA_STORY_POINTS_FIELD)

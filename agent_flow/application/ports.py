@@ -79,16 +79,29 @@ class Developer(Protocol):
 
     @abstractmethod
     def estimate(
-        self, goal: str, candidates: list[BacklogItem], capacity: int, feedback: str = "", session: str | None = None
+        self,
+        goal: str,
+        candidates: list[BacklogItem],
+        capacity: int,
+        feedback: str = "",
+        session: str | None = None,
+        answers: list[AskedQuestion] | None = None,
+        questions_left: int = 0,
     ) -> AgentResult[str]:
-        """Give story points to the candidates and select the ones that fit; the output ends with a Selection as JSON."""
+        """Give story points to the candidates and select the ones that fit, ending with a Selection as JSON; answers and pending_questions work as in plan."""
         ...
 
     @abstractmethod
     def break_down(
-        self, story: BacklogItem, story_points: float, feedback: str = "", session: str | None = None
+        self,
+        story: BacklogItem,
+        story_points: float,
+        feedback: str = "",
+        session: str | None = None,
+        answers: list[AskedQuestion] | None = None,
+        questions_left: int = 0,
     ) -> AgentResult[str]:
-        """Break the story into tasks; the output ends with {"tasks": [TaskDraft, ...]} as JSON."""
+        """Break the story into tasks, ending with {"tasks": [TaskDraft, ...]} as JSON; answers and pending_questions work as in plan."""
         ...
 
     @abstractmethod
@@ -311,7 +324,7 @@ class PlanningWorkflow(Protocol):
     ) -> StepResult: ...
 
     @abstractmethod
-    def answer(self, planning_id: str, answer: str) -> StepResult: ...
+    def answer(self, planning_id: str, reply: Reply) -> StepResult: ...
 
     @abstractmethod
     def retry(self, planning_id: str) -> StepResult:

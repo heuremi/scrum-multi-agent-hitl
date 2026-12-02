@@ -78,13 +78,20 @@ class OpenCodeDeveloper(Developer):
         message = prompts.commit_message()
         return self.runner.run("build", message, COMMIT_TIMEOUT, session)
 
-    def estimate(self, goal, candidates, capacity, feedback="", session=None):
-        message = prompts.estimate_message(goal, candidates, capacity, feedback)
-        return self.runner.run("planning", message, PLANNING_TIMEOUT, session)
+    def estimate(self, goal, candidates, capacity, feedback="", session=None, answers=None, questions_left=0):
+        if answers:
+            answer_format = prompts.selection_format([item["key"] for item in candidates])
+            message = prompts.answers_message("estimate", answers, answer_format)
+        else:
+            message = prompts.estimate_message(goal, candidates, capacity, feedback)
+        return self.runner.run("planning", message, PLANNING_TIMEOUT, session, questions_left=questions_left)
 
-    def break_down(self, story, story_points, feedback="", session=None):
-        message = prompts.break_down_message(story, story_points, feedback)
-        return self.runner.run("planning", message, PLANNING_TIMEOUT, session)
+    def break_down(self, story, story_points, feedback="", session=None, answers=None, questions_left=0):
+        if answers:
+            message = prompts.answers_message("break_down", answers, prompts.TASKS_FORMAT)
+        else:
+            message = prompts.break_down_message(story, story_points, feedback)
+        return self.runner.run("planning", message, PLANNING_TIMEOUT, session, questions_left=questions_left)
 
     def publish_sprint(self, plan, sprint_name, sprint_start, sprint_end, feedback="", session=None):
         message = prompts.publish_message(

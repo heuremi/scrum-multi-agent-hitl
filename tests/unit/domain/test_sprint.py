@@ -5,6 +5,7 @@ import pytest
 from agent_flow.domain.development import Status
 from agent_flow.domain.outcomes import COMPLETED, PLANNING_LIMIT_REACHED
 from agent_flow.domain.planning import NotOwner, WrongStatus
+from agent_flow.domain.question import InvalidReply
 from agent_flow.domain.sprint import (
     NoPlanning,
     NotPositive,
@@ -17,6 +18,10 @@ from agent_flow.domain.sprint import (
 )
 
 MACHINE = "this-machine"
+LANGUAGE = {"header": "Language", "question": "Which language?", "multi_select": False,
+            "options": [{"label": "Python", "description": "A script."}, {"label": "Go", "description": "A binary."}]}
+PYTHON = {"selected": ["Python"], "other": "", "unknown": False}
+ASKS = "The Developer needs your answers to estimate the candidate stories."
 
 
 def start(sprint, planning_id="p1"):
@@ -116,7 +121,7 @@ def test_only_the_machine_that_started_the_planning_can_answer():
     planning.wait_for_answer("Is the goal OK?")
 
     with pytest.raises(NotOwner, match="The planning of sprint 3 runs on another machine"):
-        planning.answer("other-machine")
+        planning.answer("other-machine", "yes")
 
 
 def test_the_first_planning_is_for_sprint_1():
@@ -145,3 +150,26 @@ def test_tasks_are_added_per_story_in_order():
 
 def test_a_sprint_lasts_the_given_weeks():
     assert sprint_dates(date(2026, 11, 24), 2) == (date(2026, 11, 24), date(2026, 12, 8))
+
+
+def test_planning_questions_with_options_wait_until_answered():
+    planning = start(Sprint(4))
+    planning.wait_for_answer(ASKS, [LANGUAGE])
+    assert planning.questions == [LANGUAGE]
+    planning.answer(MACHINE, [PYTHON])
+    assert (planning.status, planning.question, planning.questions) == (Status.RUNNING, None, [])
+
+
+def test_planning_questions_with_options_are_not_answered_with_a_text():
+    planning = start(Sprint(4))
+    planning.wait_for_answer(ASKS, [LANGUAGE])
+    with pytest.raises(InvalidReply):
+        planning.answer(MACHINE, "Python")
+    assert planning.status == Status.WAITING and planning.questions == [LANGUAGE]
+
+
+def test_abandoning_a_planning_clears_its_questions():
+    planning = start(Sprint(4))
+    planning.wait_for_answer(ASKS, [LANGUAGE])
+    planning.abandon(MACHINE)
+    assert planning.questions == []

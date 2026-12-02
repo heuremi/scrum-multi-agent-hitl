@@ -12,6 +12,10 @@ from tests.fakes import FakePlanningWorkflow, FakeProductBacklog, finished, wait
 MACHINE = "this-machine"
 BACKLOG = [{"key": "SCRUM-1", "summary": "Log in", "description": "", "story_points": None}]
 PUBLISHED = PublishedSprint("sprint-1", {"SCRUM-1": ["TASK-1"]})
+LANGUAGE = {"header": "Language", "question": "Which language?", "multi_select": False,
+            "options": [{"label": "Python", "description": "A script."}, {"label": "Go", "description": "A binary."}]}
+PYTHON = {"selected": ["Python"], "other": "", "unknown": False}
+ASKS = "The Developer needs your answers to estimate the candidate stories."
 
 
 def run_now(job):
@@ -127,3 +131,11 @@ def test_shows_the_records_of_a_finished_planning(capsys):
     out = capsys.readouterr().out
     assert "Sprint: 1" in out
     assert "1. agent_proposal · now" in out
+
+
+def test_questions_with_options_are_answered_by_number(replies, capsys):
+    service, workflow = build(waiting(ASKS, [LANGUAGE]), finished(COMPLETED, "Published as sprint sprint-1."))
+    replies.extend(["1"])
+    planning_cli.run(service, ["--capacity", "20", "--weeks", "2"])
+    assert "[Language] Which language?" in capsys.readouterr().out
+    assert [call[2] for call in workflow.calls if call[0] == "answer"] == [[PYTHON]]  # a completed planning also asks for the publication

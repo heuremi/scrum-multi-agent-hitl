@@ -69,5 +69,14 @@ def tasks_question(state: PlanningState) -> str:
     return "\n".join(lines) + notes(state["task_notes"]) + "\n\n" + REVIEW_QUESTION
 
 
+def developer_asks(state: PlanningState) -> str:
+    """The pause while the Developer waits for answers; it names the step, which the planning screen reads."""
+    if not state["selection_approved"]:
+        return "The Developer needs your answers to estimate the candidate stories."
+    story = current_story(state)
+    position = f"story {state['story_index'] + 1} of {len(state['selection']['selected'])}"
+    return f"The Developer needs your answers to break {story['key']} {story['summary']} ({position}) into tasks."
+
+
 def notes(text: str) -> str:
     return "\n\nNotes from the Developer:\n" + text if text else ""
