@@ -280,9 +280,8 @@
   }
 }
 
-/* On touch, an answer row, a decided station's state and the file button take a fingertip (44px); the state still reads as one line. */
+/* On touch, a decided station's state and the file button take a fingertip (44px); the state still reads as one line. */
 @media (pointer: coarse) {
-
   .station-toggle {
     position: relative;
   }

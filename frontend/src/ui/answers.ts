@@ -6,7 +6,7 @@ export type Answer = components['schemas']['Answer']
 /** How the human answers one question: the options chosen, another answer written, or "No sé". */
 export type Choice = { selected: string[]; writing: boolean; other: string; unknown: boolean }
 
-/** The backend's word for an answer the human does not know; the client answers it later. */
+/** The backend's word for an answer the human does not know. */
 export const UNKNOWN = 'No sé'
 
 /** Nothing chosen yet; a question without options can only be answered by writing (or "No sé"). */
@@ -59,7 +59,7 @@ export function answerOf(choice: Choice): Answer {
   return { selected: choice.selected, other: choice.writing ? choice.other.trim() : '', unknown: false }
 }
 
-/** The answer in one line, as the backend writes it for the Product Owner. */
+/** The answer in one line, as the backend writes it. */
 export function answerText(answer: Answer): string {
   if (answer.unknown) {
     return UNKNOWN
