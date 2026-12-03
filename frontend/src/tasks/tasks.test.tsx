@@ -476,7 +476,11 @@ test('a question without options is answered by writing', async () => {
   }
 
   renderAt('/tasks/SCRUM-25')
-  fireEvent.change(await screen.findByLabelText('Tu respuesta: Which names?'), { target: { value: 'snake_case' } })
+  const field = await screen.findByLabelText('Tu respuesta: Which names?')
+  expect(screen.queryByRole('radio')).toBeNull()
+  expect(screen.queryByText('Otra respuesta')).toBeNull()
+  expect(screen.getByRole('checkbox', { name: /^No sé/ })).toBeTruthy()
+  fireEvent.change(field, { target: { value: 'snake_case' } })
   fireEvent.click(screen.getByRole('button', { name: 'Enviar respuesta' }))
 
   expect(await screen.findByText(/El Developer está trabajando/)).toBeTruthy()
