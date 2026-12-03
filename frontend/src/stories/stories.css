@@ -220,22 +220,6 @@
   white-space: nowrap;
 }
 
-/* While the questions are longer than the screen, sending them stays in sight at its bottom edge. */
-.stop--yours .ask > .foot {
-  position: sticky;
-  bottom: 0;
-  z-index: 2;
-}
-
-/* An answer that takes focus scrolls clear of the pinned send row (WCAG 2.4.11). */
-.stop--yours:has(.ask > .foot) {
-  --pinned-room: 6rem;
-}
-
-.stop--yours .ask > .foot :is(a[href], button, input, select, textarea, summary, [tabindex]) {
-  scroll-margin-bottom: 0;
-}
-
 @media (max-width: 45rem) {
   .stories-meta {
     gap: 0.25rem 1rem;
@@ -266,17 +250,6 @@
 
   .stories-head .status__note::before {
     content: none;
-  }
-}
-
-/* Like the decision: on a phone or in a short window, sending the answers comes after the questions. */
-@media (max-width: 45rem), (max-height: 35rem) {
-  .stop--yours .ask > .foot {
-    position: static;
-  }
-
-  .stop--yours:has(.ask > .foot) {
-    --pinned-room: 0;
   }
 }
 

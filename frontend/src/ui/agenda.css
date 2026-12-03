@@ -228,6 +228,22 @@
   scroll-margin-bottom: 0;
 }
 
+/* While an agent's questions are longer than the screen, sending them stays in sight at its bottom edge. */
+.stop--yours .ask > .foot {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+}
+
+/* An answer that takes focus scrolls clear of the pinned send row (WCAG 2.4.11). */
+.stop--yours:has(.ask > .foot) {
+  --pinned-room: 6rem;
+}
+
+.stop--yours .ask > .foot :is(a[href], button, input, select, textarea, summary, [tabindex]) {
+  scroll-margin-bottom: 0;
+}
+
 /* The proposal fades into the decision, so a cut table reads as "more below". */
 .stop--yours .decision::before {
   content: '';
@@ -415,6 +431,14 @@
 
   .stop--yours .decision::before {
     content: none;
+  }
+
+  .stop--yours .ask > .foot {
+    position: static;
+  }
+
+  .stop--yours:has(.ask > .foot) {
+    --pinned-room: 0;
   }
 
   .decision .reply__input:placeholder-shown:not(:focus) {
