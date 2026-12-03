@@ -39,6 +39,11 @@ class MemorySprintRepository(SprintRepository):
                 None,
             )
 
+    def planning(self, planning_id):
+        with self._lock:
+            planning = self._plannings.get(planning_id)
+            return copy(planning) if planning else None
+
     def _sprint(self, number):
         stored = self._sprints[number]
         plannings = [copy(planning) for planning in self._plannings.values() if planning.sprint_number == number]

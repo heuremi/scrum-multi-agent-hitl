@@ -18,6 +18,7 @@ from agent_flow.domain.sprint import (
 )
 from agent_flow.domain.question import InvalidReply
 from agent_flow.domain.story_run import NotRunOwner, StoriesAlreadySaved, WrongRunStatus
+from agent_flow.domain.survey import InvalidSurveyAnswer, NoSession, SurveyAlreadyAnswered
 from agent_flow.domain.task import InvalidIssueKeyError, NoDevelopment, TaskAlreadyDone, TaskInProgress
 
 STATUS_CODES = {
@@ -48,6 +49,9 @@ STATUS_CODES = {
     EmptyBacklog: 409,
     WrongPlanningStatus: 409,
     StoryTrackerError: 502,
+    InvalidSurveyAnswer: 422,
+    NoSession: 404,
+    SurveyAlreadyAnswered: 409,
 }
 
 

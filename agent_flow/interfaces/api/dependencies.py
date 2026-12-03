@@ -4,6 +4,7 @@ from fastapi import Depends, Request
 
 from agent_flow.application.use_cases.sprint_burndown import SprintBurndown
 from agent_flow.application.use_cases.sprint_planning import SprintPlanning
+from agent_flow.application.use_cases.survey import Surveys
 from agent_flow.application.use_cases.task_development import TaskDevelopment
 from agent_flow.application.use_cases.user_stories import UserStories
 
@@ -34,3 +35,10 @@ def get_sprint_burndown(request: Request) -> SprintBurndown:
 
 
 SprintBurndownDep = Annotated[SprintBurndown, Depends(get_sprint_burndown)]
+
+
+def get_surveys(request: Request) -> Surveys:
+    return request.app.state.surveys
+
+
+SurveysDep = Annotated[Surveys, Depends(get_surveys)]

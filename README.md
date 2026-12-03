@@ -20,10 +20,10 @@ Clean Architecture: las dependencias apuntan hacia adentro (`interfaces` e `infr
 main.py                            # punto de entrada: python main.py cli|api|planning
 agent_flow/
 ├── config.py                      # lee .env; solo lo importan los puntos de entrada
-├── domain/                        # entidades y reglas puras (Task y Development, Backlog y StoryRun, historias, Sprint y Planning), tipos de registros, el Product Goal y su revisión (product_goal.py), la Definition of Done del equipo (definition_of_done.md); sin frameworks
+├── domain/                        # entidades y reglas puras (Task y Development, Backlog y StoryRun, historias, Sprint y Planning, la encuesta y su cuestionario), tipos de registros, el Product Goal y su revisión (product_goal.py), la Definition of Done del equipo (definition_of_done.md); sin frameworks
 ├── application/
-│   ├── ports.py                   # interfaces (Protocol): TaskRepository, DevelopmentWorkflow, BacklogRepository, StoryWorkflow, SprintRepository, PlanningWorkflow, Developer, DevelopmentHistory, ProductOwner, ChatModel, ProductBacklog, Workdir
-│   └── use_cases/                 # desarrollo de tareas (TaskDevelopment), historias de usuario (UserStories), sprint planning (SprintPlanning), burndown del sprint (SprintBurndown), clasificar la respuesta del humano
+│   ├── ports.py                   # interfaces (Protocol): TaskRepository, DevelopmentWorkflow, BacklogRepository, StoryWorkflow, SprintRepository, PlanningWorkflow, Developer, DevelopmentHistory, ProductOwner, ChatModel, ProductBacklog, Workdir, Questionnaires, SurveyRepository
+│   └── use_cases/                 # desarrollo de tareas (TaskDevelopment), historias de usuario (UserStories), sprint planning (SprintPlanning), burndown del sprint (SprintBurndown), encuesta Likert (Surveys), clasificar la respuesta del humano
 ├── infrastructure/                # implementaciones: <rol>/<tecnología>
 │   ├── orchestration/langgraph/   # ceremonias, workflows (subgrafos), adaptadores de desarrollo, historias y planning, checkpointer: único lugar con LangGraph
 │   ├── agents/                    # roles del equipo Scrum que cumple la IA
@@ -31,14 +31,15 @@ agent_flow/
 │   │   └── product_owner/langchain/ # LangChainProductOwner: agente con tools de lectura y de Jira (jira_tools.py), schemas y prompts (INVEST/ISO)
 │   ├── chat_model/openrouter.py   # build_openrouter_model (ChatOpenAI) y OpenRouterChatModel
 │   ├── story_tracker/jira_mcp.py  # JiraMcpClient (llama al MCP de Atlassian) y JiraMcpProductBacklog
-│   ├── repository/                # dónde se guardan los datos; un archivo por puerto: backlog.py, sprint.py, task.py y development_history.py
+│   ├── repository/                # dónde se guardan los datos; un archivo por puerto: backlog.py, sprint.py, task.py, development_history.py y survey.py
 │   │   ├── memory/                # en diccionarios; se pierden al cerrar el programa
 │   │   └── postgres/              # en la base del equipo; database.py abre la conexión y crea las tablas
+│   ├── survey/                    # questionnaires.json: el cuestionario de cada flujo, y JsonQuestionnaires, que lo lee
 │   ├── workdir/git.py             # GitWorkdir: la carpeta de trabajo
 │   └── platform/                  # código técnico compartido (git, procesos, id de la máquina)
 └── interfaces/
     ├── cli/                       # terminal: development.py (main.py cli), planning.py (main.py planning) y common.py
-    └── api/                       # FastAPI: desarrollo de tareas (/api/tasks), historias del backlog (/api/backlog), sprint planning (/api/sprint), Definition of Done (/api/definition-of-done); /api/project responde 501
+    └── api/                       # FastAPI: desarrollo de tareas (/api/tasks), historias del backlog (/api/backlog), sprint planning (/api/sprint), Definition of Done (/api/definition-of-done), encuesta Likert (/api/survey); /api/project responde 501
 tests/                             # unit/ (dominio y workflows con fakes) e integration/ (API)
 ```
 
@@ -234,7 +235,7 @@ Cada vez que se desarrolla una tarea de Jira se crea un *desarrollo*: corre el g
 
 `question` es la pregunta pendiente en texto. Cuando el Developer preguntó con opciones, además viene `questions`, con el mismo formato que en las historias (`header`, `question`, `options`, `multi_select`): se responde con `answers`, una por pregunta y en el mismo orden (`selected`, `other` y `unknown`, como en las historias de usuario). Si no hay `questions`, se responde con `answer`, en texto; un texto cuando hay opciones da 422.
 
-Para planear y para programar, el Developer le pregunta al humano lo que la tarea deja abierto con la tool `human_ask_human`, en vez de adivinarlo: todas sus preguntas en una sola llamada, cada una con 2 a 4 respuestas probables como opciones. La tool la expone el servidor MCP local `human` (`ask_human_server.py`, declarado en `opencode.json`; las constantes y ayudas están en `ask_human.py`), que solo valida y acepta la pregunta: el runner (`runner.py`) corta OpenCode en el `step_finish` siguiente a una pregunta aceptada, así el agente no sigue sin respuesta. La pausa va dentro del paso (`developer_step.py`): cada ejecución de OpenCode es una task de LangGraph, así que al retomar tras la respuesta no se repite, y el paso sigue en la misma sesión de OpenCode con las respuestas en el mensaje, sin contarse como un intento. Cada pregunta contestada queda como un `human_answer`. `DEVELOPER_MAX_QUESTIONS` (en `config.py`) limita las preguntas por intento del plan o del código; vale 0 hasta que la pantalla de tareas pueda responderlas (el frontend llega en otro PR), y con 0 el Developer no ve la tool y todo funciona como antes: pregunta en su sección "## Questions", que el humano responde en la revisión.
+Para planear y para programar, el Developer le pregunta al humano lo que la tarea deja abierto con la tool `human_ask_human`, en vez de adivinarlo: todas sus preguntas en una sola llamada, cada una con 2 a 4 respuestas probables como opciones. La tool la expone el servidor MCP local `human` (`ask_human_server.py`, declarado en `opencode.json`; las constantes y ayudas están en `ask_human.py`), que solo valida y acepta la pregunta: el runner (`runner.py`) corta OpenCode en el `step_finish` siguiente a una pregunta aceptada, así el agente no sigue sin respuesta. La pausa va dentro del paso (`developer_step.py`): cada ejecución de OpenCode es una task de LangGraph, así que al retomar tras la respuesta no se repite, y el paso sigue en la misma sesión de OpenCode con las respuestas en el mensaje, sin contarse como un intento. Cada pregunta contestada queda como un `human_answer`. La pantalla de tareas muestra esas preguntas con sus opciones para responderlas, y el historial guarda cada pregunta con su respuesta. `DEVELOPER_MAX_QUESTIONS` (en `config.py`) limita las preguntas por intento del plan o del código; vale 4, y con 0 el Developer no ve la tool y todo funciona como antes: pregunta en su sección "## Questions", que el humano responde en la revisión.
 
 `stage` dice en qué parte del flujo va el desarrollo: `prepare_repo` (preparar el repositorio y la rama, con sus preguntas), `plan` (el plan y su revisión) o `code` (el código, su revisión y el commit). Cambia apenas empieza cada parte, también mientras el Developer trabaja; si el desarrollo se corta, termina o se abandona, queda la etapa donde pasó. Vale `null` solo antes de que empiece el primer paso.
 
@@ -314,6 +315,27 @@ Al final de cada ejecución, el PO publica en Jira las historias aprobadas, sin 
 | `GET /api/sprint/burndown?sprint=N` | Burndown de las horas de las subtareas y tareas completadas del sprint publicado (sin `sprint`, el actual) |
 
 Siguen las reglas de las sesiones de [Sprint planning](#sprint-planning): un planning abierto a la vez, y solo la máquina que lo empezó puede responderlo, repetirlo o cerrarlo (`mine`). Cada paso corre en segundo plano: se consulta con `GET /api/sprint/planning` hasta que deje de estar `running`. Después de aprobar las subtareas, el planning sigue `running` mientras el Developer publica el sprint en Jira; recién cuando termina como `completed`, `GET /api/sprint` muestra el id del sprint y las subtareas de cada historia. Si Jira falla al empezar, cuando se lee el backlog, la respuesta es 502. Pasa lo mismo si faltan las variables de Jira en `.env`: la API arranca igual, para que las demás rutas funcionen. Antes de actualizar a la versión con Product Goal, hay que cerrar con `abandon` el planning abierto, como las ejecuciones de historias.
+
+### API: encuesta Likert
+
+| Método y ruta | Qué hace |
+| --- | --- |
+| `GET /api/survey/{flow}` | El cuestionario de un flujo (`development`, `sprint_planning` o `user_stories`): la escala y las preguntas |
+| `GET /api/survey/{flow}/sessions/{session_id}` | Las respuestas que ya tiene una sesión (`[]` si ninguna) |
+| `POST /api/survey/{flow}/sessions/{session_id}` | Guarda la respuesta de una sesión: `{"moment": "end", "answers": {"useful": 4, "change": "..."}}` (201) |
+
+La sesión es cada intento, por su `id`: un desarrollo (`GET /api/tasks/{key}/development`), un planning (`GET /api/sprint/planning`) o una ejecución de historias (`GET /api/backlog/run`). Se responde una vez por momento (hoy solo `end`); la segunda vez da 409, y una sesión que no existe en ese flujo, 404. No hace falta que la sesión haya terminado. Las respuestas son anónimas: se guarda la máquina, no la persona, y la API no la muestra.
+
+El cuestionario de cada flujo está en `agent_flow/infrastructure/survey/questionnaires.json`. Cada flujo tiene una escala (`scale`, las etiquetas de 1 al último punto) y sus preguntas (`questions`), de dos tipos:
+
+- `likert`: se responde con un punto de la escala; siempre es obligatoria.
+- `open`: se responde con un texto de hasta 2000 caracteres; es obligatoria solo con `"required": true`.
+
+```json
+{"id": "change", "type": "open", "text": "¿Qué cambiarías de la sesión?", "required": false}
+```
+
+El archivo se lee al arrancar la API, así que un cambio se ve después de reiniciar. Si tiene un error (falta un flujo, un tipo no existe, un campo mal escrito o repetido, ids repetidos), la API no arranca y dice qué está mal. Cada respuesta guarda el texto de las preguntas y la escala con que se respondió: cambiar el archivo entre experiencias no altera las respuestas ya guardadas.
 
 ### API: Definition of Done
 

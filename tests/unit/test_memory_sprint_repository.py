@@ -72,3 +72,11 @@ def test_finds_the_open_planning_of_a_machine():
 
     assert sprints.open_planning_on("m1").id == "p1"
     assert sprints.open_planning_on("m2") is None
+
+
+def test_finds_a_planning_by_id():
+    sprints = MemorySprintRepository()
+    sprints.save(sprint_with_planning(2, "p1"))
+
+    assert sprints.planning("p1").sprint_number == 2
+    assert sprints.planning("nope") is None

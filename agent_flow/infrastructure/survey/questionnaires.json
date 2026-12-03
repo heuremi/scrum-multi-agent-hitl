@@ -1,0 +1,26 @@
+{
+  "development": {
+    "scale": ["Muy en desacuerdo", "En desacuerdo", "Ni de acuerdo ni en desacuerdo", "De acuerdo", "Muy de acuerdo"],
+    "questions": [
+      {"id": "session", "type": "likert", "text": "La sesión fue buena"},
+      {"id": "useful", "type": "likert", "text": "El agente me fue útil"},
+      {"id": "trust", "type": "likert", "text": "Confío en el trabajo del agente"}
+    ]
+  },
+  "sprint_planning": {
+    "scale": ["Muy en desacuerdo", "En desacuerdo", "Ni de acuerdo ni en desacuerdo", "De acuerdo", "Muy de acuerdo"],
+    "questions": [
+      {"id": "session", "type": "likert", "text": "La sesión fue buena"},
+      {"id": "useful", "type": "likert", "text": "El agente me fue útil"},
+      {"id": "trust", "type": "likert", "text": "Confío en el trabajo del agente"}
+    ]
+  },
+  "user_stories": {
+    "scale": ["Muy en desacuerdo", "En desacuerdo", "Ni de acuerdo ni en desacuerdo", "De acuerdo", "Muy de acuerdo"],
+    "questions": [
+      {"id": "session", "type": "likert", "text": "La sesión fue buena"},
+      {"id": "useful", "type": "likert", "text": "El agente me fue útil"},
+      {"id": "trust", "type": "likert", "text": "Confío en el trabajo del agente"}
+    ]
+  }
+}

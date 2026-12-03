@@ -1,6 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { answerOf, answerText, dontKnow, emptyChoice, pick, problemOf, write } from './answers'
-import type { Question } from './backlog'
+import { answerOf, answerText, dontKnow, emptyChoice, pick, problemOf, write, type Question } from './answers'
 
 const single: Question = {
   header: 'Anticipación',

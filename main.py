@@ -28,8 +28,10 @@ from agent_flow.config import (
 )
 from agent_flow.application.use_cases.sprint_burndown import SprintBurndown
 from agent_flow.application.use_cases.sprint_planning import SprintPlanning
+from agent_flow.application.use_cases.survey import Surveys
 from agent_flow.application.use_cases.task_development import TaskDevelopment
 from agent_flow.application.use_cases.user_stories import UserStories
+from agent_flow.domain.survey import InvalidQuestionnaire
 from agent_flow.infrastructure.agents.developer.opencode.developer import OpenCodeDeveloper
 from agent_flow.infrastructure.agents.product_owner.langchain.product_owner import LangChainProductOwner
 from agent_flow.infrastructure.chat_model.openrouter import OpenRouterChatModel, build_openrouter_model
@@ -47,12 +49,15 @@ from agent_flow.infrastructure.platform.machine_id import machine_id
 from agent_flow.infrastructure.repository.memory.backlog import MemoryBacklogRepository
 from agent_flow.infrastructure.repository.memory.development_history import MemoryDevelopmentHistory
 from agent_flow.infrastructure.repository.memory.sprint import MemorySprintRepository
+from agent_flow.infrastructure.repository.memory.survey import MemorySurveyRepository
 from agent_flow.infrastructure.repository.memory.task import MemoryTaskRepository
 from agent_flow.infrastructure.repository.postgres.backlog import PostgresBacklogRepository
 from agent_flow.infrastructure.repository.postgres.development_history import PostgresDevelopmentHistory
 from agent_flow.infrastructure.repository.postgres.sprint import PostgresSprintRepository
+from agent_flow.infrastructure.repository.postgres.survey import PostgresSurveyRepository
 from agent_flow.infrastructure.repository.postgres.task import PostgresTaskRepository
 from agent_flow.infrastructure.story_tracker.jira_mcp import JiraMcpClient, JiraMcpProductBacklog
+from agent_flow.infrastructure.survey.json_questionnaires import QUESTIONNAIRES_FILE, JsonQuestionnaires
 from agent_flow.infrastructure.workdir.git import GitWorkdir
 from agent_flow.interfaces.cli import development as development_cli
 from agent_flow.interfaces.cli import planning as planning_cli
@@ -137,6 +142,21 @@ def open_backlog_repository():
     return MemoryBacklogRepository()
 
 
+def open_survey_repository():
+    if CHECKPOINT_BACKEND == "postgres":
+        responses = PostgresSurveyRepository(POSTGRES_URI)
+        responses.setup()
+        return responses
+    return MemorySurveyRepository()
+
+
+def open_questionnaires(path=QUESTIONNAIRES_FILE):
+    try:
+        return JsonQuestionnaires(path)
+    except InvalidQuestionnaire as error:
+        sys.exit(f"The survey questionnaires are not valid: {error}")
+
+
 def run_in_thread(job):
     """Daemon thread: closing the program cuts the step, and the next start marks it as stopped."""
     threading.Thread(target=job, daemon=True).start()
@@ -212,6 +232,8 @@ def main(argv=None):
     args = parse_args(argv)
     workdir = GitWorkdir(WORKDIR)
     check_config(workdir, args.mode)
+    # Checked before anything starts, so a broken file stops the API right away.
+    questionnaires = open_questionnaires() if args.mode == "api" else None
 
     try:
         with open_checkpointer(CHECKPOINT_BACKEND, POSTGRES_URI) as checkpointer:
@@ -228,11 +250,14 @@ def main(argv=None):
             if args.mode == "api":
                 sprints = open_sprint_repository()
                 planning_workflow = build_planning_workflow(checkpointer)
+                # The surveys look up sessions in the same repositories as the flows: in memory, they are the only copy.
+                surveys = Surveys(questionnaires, open_survey_repository(), tasks, sprints, backlogs, machine_id())
                 app = create_app(
                     task_development=build_task_development(tasks, development_workflow, history, run_in_thread),
                     user_stories=build_user_stories(checkpointer, run_in_thread, backlogs),
                     sprint_planning=build_sprint_planning(sprints, planning_workflow, run_in_thread, backlogs),
                     sprint_burndown=SprintBurndown(sprints, planning_workflow, tasks, development_workflow),
+                    surveys=surveys,
                 )
                 uvicorn.run(app, host=API_HOST, port=API_PORT, timeout_graceful_shutdown=API_SHUTDOWN_SECONDS)
             else:

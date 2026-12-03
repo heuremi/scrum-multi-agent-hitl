@@ -90,6 +90,10 @@ class PostgresTaskRepository(TaskRepository):
         )
         return to_development(rows[0]) if rows else None
 
+    def development(self, development_id):
+        rows = self._fetch_all(f"SELECT {COLUMNS} FROM developments WHERE id = %s", (development_id,))
+        return to_development(rows[0]) if rows else None
+
     def _conflict(self, task, index):
         """The domain error for a unique index that another development got first."""
         if index == ONE_OPEN_DEVELOPMENT_PER_MACHINE:

@@ -3,6 +3,7 @@ from fastapi.testclient import TestClient
 
 from agent_flow.application.use_cases.sprint_burndown import SprintBurndown
 from agent_flow.application.use_cases.sprint_planning import SprintPlanning
+from agent_flow.application.use_cases.survey import Surveys
 from agent_flow.application.use_cases.task_development import TaskDevelopment
 from agent_flow.application.use_cases.user_stories import UserStories
 from agent_flow.domain.definition_of_done import load_definition_of_done
@@ -10,12 +11,14 @@ from agent_flow.domain.development import Stage
 from agent_flow.infrastructure.repository.memory.backlog import MemoryBacklogRepository
 from agent_flow.infrastructure.repository.memory.development_history import MemoryDevelopmentHistory
 from agent_flow.infrastructure.repository.memory.sprint import MemorySprintRepository
+from agent_flow.infrastructure.repository.memory.survey import MemorySurveyRepository
 from agent_flow.infrastructure.repository.memory.task import MemoryTaskRepository
 from agent_flow.interfaces.api.app import create_app
 from tests.fakes import (
     FakeDevelopmentWorkflow,
     FakePlanningWorkflow,
     FakeProductBacklog,
+    FakeQuestionnaires,
     FakeStoryWorkflow,
     finished,
     waiting,
@@ -38,12 +41,14 @@ def build_client(*results, tasks=None, stages=(), records=({"kind": "agent_run"}
     user_stories = UserStories(MemoryBacklogRepository(), FakeStoryWorkflow(), MACHINE, run_now)
     sprint_planning = SprintPlanning(MemorySprintRepository(), FakeProductBacklog(), MemoryBacklogRepository(), FakePlanningWorkflow(), MACHINE, run_now)
     sprint_burndown = SprintBurndown(MemorySprintRepository(), FakePlanningWorkflow(), MemoryTaskRepository(), FakeDevelopmentWorkflow())
+    surveys = Surveys(FakeQuestionnaires(), MemorySurveyRepository(), MemoryTaskRepository(), MemorySprintRepository(), MemoryBacklogRepository(), MACHINE)
     return TestClient(
         create_app(
             task_development=service,
             user_stories=user_stories,
             sprint_planning=sprint_planning,
             sprint_burndown=sprint_burndown,
+            surveys=surveys,
         )
     )
 

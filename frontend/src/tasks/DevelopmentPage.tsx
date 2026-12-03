@@ -11,10 +11,22 @@ import SystemNote from '../ui/SystemNote'
 import YourAnswer from '../ui/YourAnswer'
 import { POLL_MS, useAbandon, useAnswer, useDevelopment, useRetry, useStartDevelopment } from './queries'
 import { ActivityGroup, ActivityList, ActivityToggle } from './Activity'
+import { askedPairs } from './asked'
+import DeveloperQuestions from './DeveloperQuestions'
 import { stepsOf, useDevelopmentEvents, type AgentEvent, type Step } from './events'
 import StageRail from './StageRail'
 import StatusMap from './StatusMap'
-import { actionsOf, badgeOf, isOpen, outcomeLabel, statusLabel, type Action, type Development } from './status'
+import {
+  actionsOf,
+  badgeOf,
+  isOpen,
+  outcomeLabel,
+  questionText,
+  statusLabel,
+  type Action,
+  type Development,
+} from './status'
+import '../ui/questions.css'
 import './tasks.css'
 
 type Hint = (action: Action | null) => void
@@ -233,11 +245,11 @@ function Conversation({ development, steps, onHint }: { development: Development
       {steps.slice(0, last).map((step, index) => (
         <Fragment key={index}>
           {step.question ? (
-            <DeveloperMessage label="Pregunta" text={step.question} events={step.activity} />
+            <DeveloperMessage label="Pregunta" text={questionText(step.question)} events={step.activity} />
           ) : (
             step.activity.length > 0 && <ActivityGroup events={step.activity} />
           )}
-          {step.answer && <YourAnswer text={step.answer} />}
+          {step.answer && <Answer text={step.answer} />}
           {step.stopped && <SystemNote>El paso se cortó y lo reintentaste.</SystemNote>}
         </Fragment>
       ))}
@@ -271,8 +283,17 @@ function Output({
     case 'waiting':
       return (
         <>
-          {!asked && <DeveloperMessage label="Pregunta" text={development.question ?? ''} events={activity} />}
-          {development.mine ? (
+          {!asked && (
+            <DeveloperMessage label="Pregunta" text={questionText(development.question ?? '')} events={activity} />
+          )}
+          {development.questions.length > 0 ? (
+            <DeveloperQuestions
+              key={JSON.stringify(development.questions)}
+              development={development}
+              abandonQuestion={abandonQuestion(development.task_key)}
+              onHint={onHint}
+            />
+          ) : development.mine ? (
             <AnswerForm development={development} onHint={onHint} />
           ) : (
             <SystemNote>La respuesta se da desde la máquina donde corre este desarrollo.</SystemNote>
@@ -311,6 +332,26 @@ function Output({
         </>
       )
   }
+}
+
+/** The human's answer: each question with its answer when it was given with options, else its text. */
+function Answer({ text }: { text: string }) {
+  const pairs = askedPairs(text)
+  if (!pairs) {
+    return <YourAnswer text={text} />
+  }
+  return (
+    <YourAnswer>
+      <dl className="asked">
+        {pairs.map((pair, index) => (
+          <div key={index}>
+            <dt>{pair.question}</dt>
+            <dd className="message__answer">{pair.answer}</dd>
+          </div>
+        ))}
+      </dl>
+    </YourAnswer>
+  )
 }
 
 function DeveloperMessage({ label, text, events }: { label: string; text: string; events: AgentEvent[] }) {

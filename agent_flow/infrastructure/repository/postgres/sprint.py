@@ -117,6 +117,11 @@ class PostgresSprintRepository(SprintRepository):
             ).fetchone()
         return to_planning(row) if row else None
 
+    def planning(self, planning_id):
+        with connect(self.uri) as connection:
+            row = connection.execute(f"SELECT {PLANNING_COLUMNS} FROM plannings WHERE id = %s", (planning_id,)).fetchone()
+        return to_planning(row) if row else None
+
     def _load(self, connection, number):
         row = connection.execute("SELECT number, tracker_id FROM sprints WHERE number = %s", (number,)).fetchone()
         if row is None:

@@ -13,6 +13,7 @@ from agent_flow.domain.records import Record
 from agent_flow.domain.sprint import Sprint
 from agent_flow.domain.sprint_plan import BacklogItem, SprintPlan
 from agent_flow.domain.story import StoryDraft, UserStory
+from agent_flow.domain.survey import Questionnaire, SurveyFlow, SurveyResponse
 from agent_flow.domain.task import Task
 
 
@@ -228,6 +229,9 @@ class TaskRepository(Protocol):
     @abstractmethod
     def open_development_on(self, machine: str) -> Development | None: ...
 
+    @abstractmethod
+    def development(self, development_id: str) -> Development | None: ...
+
 
 class DevelopmentHistory(Protocol):
     """What happened in each development, in order: the developer agent's work and its talk with the human."""
@@ -298,6 +302,9 @@ class SprintRepository(Protocol):
 
     @abstractmethod
     def open_planning_on(self, machine: str) -> Planning | None: ...
+
+    @abstractmethod
+    def planning(self, planning_id: str) -> Planning | None: ...
 
 
 @dataclass
@@ -393,4 +400,25 @@ class StoryWorkflow(Protocol):
         Complete only once the run ended: the records of a step reach the run when its part of the flow ends.
         A run older than the records has none, or only the ones of the steps it ran after they existed.
         """
+        ...
+
+
+class Questionnaires(Protocol):
+    """The questionnaire each flow asks after its sessions."""
+
+    @abstractmethod
+    def get(self, flow: SurveyFlow) -> Questionnaire: ...
+
+
+class SurveyRepository(Protocol):
+    """The survey responses, one per session and moment."""
+
+    @abstractmethod
+    def add(self, response: SurveyResponse) -> None:
+        """Raise SurveyAlreadyAnswered if the session already answered at that moment."""
+        ...
+
+    @abstractmethod
+    def of_session(self, session_id: str) -> list[SurveyResponse]:
+        """In the order they were given."""
         ...

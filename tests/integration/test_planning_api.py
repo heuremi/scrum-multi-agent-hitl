@@ -6,6 +6,7 @@ from fastapi.testclient import TestClient
 from agent_flow.application.ports import ProductBacklog, PublishedSprint, StoryTrackerError
 from agent_flow.application.use_cases.sprint_burndown import SprintBurndown
 from agent_flow.application.use_cases.sprint_planning import SprintPlanning
+from agent_flow.application.use_cases.survey import Surveys
 from agent_flow.application.use_cases.task_development import TaskDevelopment
 from agent_flow.application.use_cases.user_stories import UserStories
 from agent_flow.domain.outcomes import PLANNING_LIMIT_REACHED
@@ -13,12 +14,14 @@ from agent_flow.domain.task import Task
 from agent_flow.infrastructure.repository.memory.backlog import MemoryBacklogRepository
 from agent_flow.infrastructure.repository.memory.development_history import MemoryDevelopmentHistory
 from agent_flow.infrastructure.repository.memory.sprint import MemorySprintRepository
+from agent_flow.infrastructure.repository.memory.survey import MemorySurveyRepository
 from agent_flow.infrastructure.repository.memory.task import MemoryTaskRepository
 from agent_flow.interfaces.api.app import create_app
 from tests.fakes import (
     FakeDevelopmentWorkflow,
     FakePlanningWorkflow,
     FakeProductBacklog,
+    FakeQuestionnaires,
     FakeStoryWorkflow,
     finished,
     waiting,
@@ -94,12 +97,14 @@ def build_client(
     task_development = TaskDevelopment(tasks, development_workflow, MemoryDevelopmentHistory(), machine, run_now)
     user_stories = UserStories(MemoryBacklogRepository(), FakeStoryWorkflow(), machine, run_now)
     sprint_burndown = SprintBurndown(sprints, workflow, tasks, development_workflow, today=lambda: TODAY)
+    surveys = Surveys(FakeQuestionnaires(), MemorySurveyRepository(), MemoryTaskRepository(), MemorySprintRepository(), MemoryBacklogRepository(), machine)
     return TestClient(
         create_app(
             task_development=task_development,
             user_stories=user_stories,
             sprint_planning=sprint_planning,
             sprint_burndown=sprint_burndown,
+            surveys=surveys,
         )
     )
 

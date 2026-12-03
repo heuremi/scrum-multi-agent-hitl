@@ -47,6 +47,14 @@ export function statusLabel(development: Development): string {
   }
 }
 
+/** What the API says while the Developer waits for the answers to its questions with options. */
+export const DEVELOPER_ASKS = 'The Developer needs your answers to go on.'
+
+/** The question as the human reads it: the pause for the Developer's questions in Spanish, any other as the API wrote it. */
+export function questionText(text: string): string {
+  return text === DEVELOPER_ASKS ? 'El Developer necesita tus respuestas para seguir.' : text
+}
+
 export function outcomeLabel(outcome: string | null): string | null {
   return outcome ? (OUTCOMES[outcome] ?? outcome) : null
 }

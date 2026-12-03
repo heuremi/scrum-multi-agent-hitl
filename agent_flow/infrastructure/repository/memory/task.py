@@ -36,6 +36,11 @@ class MemoryTaskRepository(TaskRepository):
                 None,
             )
 
+    def development(self, development_id):
+        with self._lock:
+            development = self._developments.get(development_id)
+            return copy(development) if development else None
+
     def _task(self, key):
         return Task(key, [copy(development) for development in self._developments.values() if development.task_key == key])
 

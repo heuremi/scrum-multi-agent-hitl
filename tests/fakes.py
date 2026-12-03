@@ -8,6 +8,7 @@ from agent_flow.application.ports import (
     PlanningWorkflow,
     ProductBacklog,
     ProductOwner,
+    Questionnaires,
     StoriesReviewed,
     StoryWorkflow,
     WaitingForAnswer,
@@ -15,7 +16,28 @@ from agent_flow.application.ports import (
 )
 from agent_flow.domain.agent_run import AgentResult
 from agent_flow.domain.question import answered
+from agent_flow.domain.survey import Questionnaire, QuestionType, SurveyQuestion
 from agent_flow.infrastructure.orchestration.langgraph.interrupts import ask_human
+
+SURVEY_SCALE = ("Muy en desacuerdo", "En desacuerdo", "Ni de acuerdo ni en desacuerdo", "De acuerdo", "Muy de acuerdo")
+QUESTIONNAIRE = Questionnaire(
+    SURVEY_SCALE,
+    (
+        SurveyQuestion("useful", QuestionType.LIKERT, "El agente me fue útil", True),
+        SurveyQuestion("trust", QuestionType.LIKERT, "Confío en el trabajo del agente", True),
+        SurveyQuestion("change", QuestionType.OPEN, "¿Qué cambiarías de la sesión?", False),
+    ),
+)
+
+
+class FakeQuestionnaires(Questionnaires):
+    """The same questionnaire for every flow."""
+
+    def __init__(self, questionnaire: Questionnaire = QUESTIONNAIRE):
+        self.questionnaire = questionnaire
+
+    def get(self, flow):
+        return self.questionnaire
 
 
 def published(plan, sprint_id="42"):

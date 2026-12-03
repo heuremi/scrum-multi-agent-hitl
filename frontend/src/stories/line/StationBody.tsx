@@ -6,6 +6,7 @@ import type { Live, OnHint } from './live'
 import { goalOf, moreId } from './more'
 import { keyOf } from './names'
 import StoryBody from './StoryBody'
+import '../../ui/questions.css'
 
 const AHEAD: Record<Station['kind'], string> = {
   context: 'El PO lee el contexto y te pregunta lo que falta.',
