@@ -47,9 +47,11 @@ class LangGraphPlanningWorkflow(PlanningWorkflow):
     def records(self, planning_id: str) -> list[Record]:
         return self._values(planning_id)["records"]
 
-    def publication(self, planning_id: str) -> PublishedSprint:
+    def publication(self, planning_id: str) -> PublishedSprint | None:
         values = self._values(planning_id)
-        publication = values["publication"]
+        publication = values.get("publication")
+        if publication is None:
+            return None
         return PublishedSprint(
             publication["sprint_id"],
             publication["stories"],

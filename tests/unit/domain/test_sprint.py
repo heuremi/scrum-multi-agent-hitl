@@ -10,6 +10,7 @@ from agent_flow.domain.sprint import (
     NoPlanning,
     NotPlanned,
     NotPositive,
+    NotPublished,
     PartlyPublished,
     PlanningInProgress,
     Sprint,
@@ -35,16 +36,19 @@ def planned_sprint(number=1):
     return sprint
 
 
-def test_the_completed_planning_is_the_one_that_published_the_sprint():
+def test_the_published_planning_is_the_completed_one_once_the_sprint_is_in_the_tracker():
     sprint = Sprint(1)
     start(sprint).finish(PLANNING_LIMIT_REACHED, "Limit reached.")
     with pytest.raises(NotPlanned):
-        sprint.completed_planning()
+        sprint.published_planning()
 
     completed = start(sprint, "p2")
-    completed.finish(COMPLETED, "Published.")
+    completed.finish(COMPLETED, "Planned before the publication existed.")
+    with pytest.raises(NotPublished):
+        sprint.published_planning()
 
-    assert sprint.completed_planning() == completed
+    sprint.tracker_id = "42"
+    assert sprint.published_planning() == completed
 
 
 def test_starting_a_planning_adds_an_open_planning():

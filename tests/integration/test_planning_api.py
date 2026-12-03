@@ -1,13 +1,15 @@
-from datetime import date
+from datetime import date, datetime
 
 import pytest
 from fastapi.testclient import TestClient
 
 from agent_flow.application.ports import ProductBacklog, PublishedSprint, StoryTrackerError
+from agent_flow.application.use_cases.sprint_burndown import SprintBurndown
 from agent_flow.application.use_cases.sprint_planning import SprintPlanning
 from agent_flow.application.use_cases.task_development import TaskDevelopment
 from agent_flow.application.use_cases.user_stories import UserStories
 from agent_flow.domain.outcomes import PLANNING_LIMIT_REACHED
+from agent_flow.domain.task import Task
 from agent_flow.infrastructure.repository.memory.backlog import MemoryBacklogRepository
 from agent_flow.infrastructure.repository.memory.development_history import MemoryDevelopmentHistory
 from agent_flow.infrastructure.repository.memory.sprint import MemorySprintRepository
@@ -44,6 +46,24 @@ GOAL_APPROVED = [
      "story": None, "proposal": {"goal": "Log in"}, "problems": []},
     {"kind": "human_review", "at": "2026-12-02T10:01:00+00:00", "stage": "goal", "approved": True, "feedback": ""},
 ]
+TODAY = date(2026, 12, 4)
+
+
+def tasks_approved(story, hours):
+    drafts = [{"summary": "A task", "description": "", "acceptance_criteria": ["Works"], "hours": value} for value in hours]
+    return [
+        {"kind": "agent_proposal", "at": "2026-12-02T10:02:00+00:00", "agent": "developer", "step": "tasks", "round": 1,
+         "story": story, "proposal": {"tasks": drafts}, "problems": []},
+        {"kind": "human_review", "at": "2026-12-02T10:03:00+00:00", "stage": "tasks", "approved": True, "feedback": ""},
+    ]
+
+
+SPRINT_PUBLISHED = [
+    *tasks_approved("SCRUM-1", [4, 5]),
+    *tasks_approved("SCRUM-2", [2.5]),
+    {"kind": "agent_proposal", "at": "2026-12-02T10:04:00+00:00", "agent": "developer", "step": "publish", "round": 1,
+     "story": None, "proposal": {"sprint_id": "42", "stories": PUBLISHED.sprint_backlog}, "problems": []},
+]
 
 
 class UnreachableJira(ProductBacklog):
@@ -56,15 +76,31 @@ def run_now(job):
 
 
 def build_client(
-    *results, sprints=None, backlog=None, machine=MACHINE, run_in_background=run_now, records=({"kind": "agent_proposal"},)
+    *results,
+    sprints=None,
+    backlog=None,
+    machine=MACHINE,
+    run_in_background=run_now,
+    records=({"kind": "agent_proposal"},),
+    tasks=None,
+    development_records=None,
 ):
     workflow = FakePlanningWorkflow(results, published=PUBLISHED, records=records)
     backlog = FakeProductBacklog(BACKLOG) if backlog is None else backlog
-    sprint_planning = SprintPlanning(sprints or MemorySprintRepository(), backlog, MemoryBacklogRepository(), workflow, machine, run_in_background)
-    task_development = TaskDevelopment(MemoryTaskRepository(), FakeDevelopmentWorkflow(), MemoryDevelopmentHistory(), machine, run_now)
+    sprints = sprints or MemorySprintRepository()
+    tasks = tasks or MemoryTaskRepository()
+    development_workflow = FakeDevelopmentWorkflow(records_by_development=development_records)
+    sprint_planning = SprintPlanning(sprints, backlog, MemoryBacklogRepository(), workflow, machine, run_in_background)
+    task_development = TaskDevelopment(tasks, development_workflow, MemoryDevelopmentHistory(), machine, run_now)
     user_stories = UserStories(MemoryBacklogRepository(), FakeStoryWorkflow(), machine, run_now)
+    sprint_burndown = SprintBurndown(sprints, workflow, tasks, development_workflow, today=lambda: TODAY)
     return TestClient(
-        create_app(task_development=task_development, user_stories=user_stories, sprint_planning=sprint_planning)
+        create_app(
+            task_development=task_development,
+            user_stories=user_stories,
+            sprint_planning=sprint_planning,
+            sprint_burndown=sprint_burndown,
+        )
     )
 
 
@@ -141,6 +177,48 @@ def test_metrics_of_the_last_finished_planning():
 
     assert (metrics["sprint_goal_approved"], metrics["developer"]["total_tokens"], metrics["estimates"]) == (True, 0, [])
     assert client.get("/api/sprint/planning/metrics", params={"sprint": 9}).status_code == 404
+
+
+def test_burndown_of_the_published_sprint():
+    tasks = MemoryTaskRepository()
+    task = Task("TASK-1")
+    task.start_development("d1", MACHINE).finish("completed", "Committed.")
+    tasks.save(task)
+    code_approved = {"kind": "human_review", "at": datetime(2026, 12, 3, 12).astimezone().isoformat(), "stage": "code",
+                     "approved": True, "feedback": ""}
+    client = build_client(
+        finished("completed", "Published as sprint 42."),
+        records=SPRINT_PUBLISHED,
+        tasks=tasks,
+        development_records={"d1": [code_approved]},
+    )
+    client.post("/api/sprint/planning", json=START)
+
+    response = client.get("/api/sprint/burndown")
+
+    assert response.status_code == 200
+    burndown = response.json()
+    assert (burndown["start"], burndown["end"], burndown["total_hours"]) == ("2026-12-02", "2026-12-09", 11.5)
+    assert (burndown["tasks"], burndown["completed_tasks"], burndown["completion_rate"]) == (3, 1, 0.333)
+    assert len(burndown["burndown"]) == 8
+    assert burndown["burndown"][:4] == [
+        {"day": "2026-12-02", "ideal": 11.5, "remaining": 11.5},
+        {"day": "2026-12-03", "ideal": 9.857, "remaining": 7.5},
+        {"day": "2026-12-04", "ideal": 8.214, "remaining": 7.5},
+        {"day": "2026-12-05", "ideal": 6.571, "remaining": None},
+    ]
+    assert client.get("/api/sprint/burndown", params={"sprint": 1}).status_code == 200
+
+
+def test_no_burndown_before_the_sprint_is_published():
+    client = build_client(waiting())
+    assert client.get("/api/sprint/burndown").status_code == 404
+
+    client.post("/api/sprint/planning", json=START)
+
+    response = client.get("/api/sprint/burndown")
+    assert (response.status_code, response.json()["detail"]) == (409, "Sprint 1 has no completed planning yet")
+    assert client.get("/api/sprint/burndown", params={"sprint": 9}).status_code == 404
 
 
 def test_planning_of_another_machine_is_read_only():
@@ -235,6 +313,7 @@ def test_openapi_describes_the_planning_routes():
     assert "/api/sprint" in paths
     assert "/api/sprint/planning/answer" in paths
     assert "/api/sprint/planning/records" in paths
+    assert "/api/sprint/burndown" in paths
 
 
 def test_questions_with_options_are_answered_with_one_answer_each():

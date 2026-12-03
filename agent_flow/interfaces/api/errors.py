@@ -9,7 +9,9 @@ from agent_flow.domain.planning import WrongStatus as WrongPlanningStatus
 from agent_flow.domain.sprint import (
     EmptyBacklog,
     NoPlanning,
+    NotPlanned,
     NotPositive,
+    NotPublished,
     PartlyPublished,
     PlanningInProgress,
     SprintAlreadyPlanned,
@@ -36,6 +38,8 @@ STATUS_CODES = {
     WrongRunStatus: 409,
     StoriesAlreadySaved: 409,
     NoPlanning: 404,
+    NotPlanned: 409,
+    NotPublished: 409,
     NotPlanningOwner: 403,
     NotPositive: 422,
     SprintAlreadyPlanned: 409,

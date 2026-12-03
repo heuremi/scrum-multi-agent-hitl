@@ -44,12 +44,13 @@ def sprint_burndown_metrics(
     burndown = []
     for offset in range(days + 1):
         day = start + timedelta(days=offset)
-        burned = sum(hours[key] for key, on in completed.items() if on <= day)
+        burned = {key for key, on in completed.items() if on <= day}
+        left = sum((task_hours for key, task_hours in hours.items() if key not in burned), 0.0)
         burndown.append(
             BurndownDay(
                 day=day,
                 ideal=round(total * (1 - offset / days), 3) if days else 0.0,
-                remaining=round(total - burned, 3) if day <= today else None,
+                remaining=round(left, 3) if day <= today else None,
             )
         )
     return SprintBurndownMetrics(
@@ -79,7 +80,7 @@ def published_task_hours(records: list[Record]) -> dict[str, float]:
             continue
         hours = approved_hours.get(story, [])
         if len(hours) != len(keys):
-            hours = [round(sum(hours) / len(keys), 3)] * len(keys)
+            hours = [sum(hours) / len(keys)] * len(keys)
         task_hours_by_key.update(zip(keys, hours))
     return task_hours_by_key
 

@@ -42,6 +42,7 @@ def test_a_planning_runs_step_by_step_and_gives_what_the_developer_published():
     workflow = build_workflow(developer)
 
     results = [workflow.start("p1", BACKLOG, 5, *SPRINT, "")]
+    assert workflow.publication("p1") is None
     while isinstance(results[-1], WaitingForAnswer):
         results.append(workflow.answer("p1", "yes"))
 

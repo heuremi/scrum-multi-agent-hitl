@@ -25,6 +25,11 @@ class NotPlanned(Exception):
         super().__init__(f"Sprint {number} has no completed planning yet")
 
 
+class NotPublished(Exception):
+    def __init__(self, number: int):
+        super().__init__(f"Sprint {number} was planned before the Developer published sprints, so its tasks are unknown")
+
+
 class PartlyPublished(Exception):
     def __init__(self, number: int):
         super().__init__(f"Sprint {number} is partly published: retry to finish publishing it")
@@ -83,11 +88,13 @@ class Sprint:
     def is_planned(self) -> bool:
         return any(planning.is_completed() for planning in self.plannings)
 
-    def completed_planning(self) -> Planning:
-        """The planning that published the sprint."""
+    def published_planning(self) -> Planning:
+        """The completed planning, once it published the sprint; plannings older than the publication did not."""
         completed = next((planning for planning in self.plannings if planning.is_completed()), None)
         if completed is None:
             raise NotPlanned(self.number)
+        if self.tracker_id is None:
+            raise NotPublished(self.number)
         return completed
 
     def open_planning(self) -> Planning | None:

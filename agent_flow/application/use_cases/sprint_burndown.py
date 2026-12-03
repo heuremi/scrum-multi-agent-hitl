@@ -4,7 +4,7 @@ from datetime import date
 from agent_flow.application.ports import DevelopmentWorkflow, PlanningWorkflow, SprintRepository, TaskRepository
 from agent_flow.domain.metrics.burndown import SprintBurndownMetrics, sprint_burndown_metrics
 from agent_flow.domain.records import Record
-from agent_flow.domain.sprint import NoPlanning, Sprint
+from agent_flow.domain.sprint import NoPlanning, NotPublished, Sprint
 
 
 class SprintBurndown:
@@ -27,8 +27,10 @@ class SprintBurndown:
     def metrics(self, sprint_number: int | None = None) -> SprintBurndownMetrics:
         """The burndown of a sprint, the current one by default."""
         sprint = self._sprint(sprint_number)
-        planning = sprint.completed_planning()
+        planning = sprint.published_planning()
         published = self.planning_workflow.publication(planning.id)
+        if published is None:
+            raise NotPublished(sprint.number)
         return sprint_burndown_metrics(
             self.planning_workflow.records(planning.id),
             self._development_records(sprint),

@@ -1,4 +1,4 @@
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 
 from agent_flow.domain.metrics.burndown import sprint_burndown_metrics
 from tests.unit.domain.metrics.records import proposal, review, tasks
@@ -8,8 +8,8 @@ def publish(stories, problems=()):
     return proposal("developer", "publish", 1, {"sprint_id": "42", "stories": stories}, problems=problems)
 
 
-def code_approved(at):
-    return {**review("code", True), "at": at}
+def code_approved(day):
+    return {**review("code", True), "at": datetime(day.year, day.month, day.day, 12).astimezone().isoformat()}
 
 
 SPRINT_PLANNING = [
@@ -26,8 +26,8 @@ SPRINT_PLANNING = [
 
 def test_the_burndown_burns_the_hours_of_each_task_on_the_day_its_code_was_approved():
     developments = {
-        "T-1": [review("plan", True), review("code", False), code_approved("2026-12-03T15:00:00+00:00")],
-        "T-3": [code_approved("2026-12-10T15:00:00+00:00")],
+        "T-1": [review("plan", True), review("code", False), code_approved(date(2026, 12, 3))],
+        "T-3": [code_approved(date(2026, 12, 10))],
     }
 
     metrics = sprint_burndown_metrics(SPRINT_PLANNING, developments, date(2026, 12, 2), date(2026, 12, 9), date(2026, 12, 5))
@@ -39,16 +39,26 @@ def test_the_burndown_burns_the_hours_of_each_task_on_the_day_its_code_was_appro
 
 
 def test_a_story_whose_keys_do_not_match_its_tasks_splits_its_hours_evenly():
-    planning = [tasks(1, "S-1", [4, 5]), review("tasks", True), publish({"S-1": ["T-1", "T-2", "T-3"]})]
+    planning = [tasks(1, "S-1", [4, 6]), review("tasks", True), publish({"S-1": ["T-1", "T-2", "T-3"]})]
+    developments = {"T-1": [code_approved(date(2026, 12, 3))]}
 
-    metrics = sprint_burndown_metrics(planning, {}, date(2026, 12, 2), date(2026, 12, 3), date(2026, 12, 3))
+    metrics = sprint_burndown_metrics(planning, developments, date(2026, 12, 2), date(2026, 12, 3), date(2026, 12, 3))
 
-    assert metrics.total_hours == 9.0
-    assert [day.remaining for day in metrics.burndown] == [9.0, 9.0]
+    assert metrics.total_hours == 10.0
+    assert [day.remaining for day in metrics.burndown] == [10.0, 6.667]
+
+
+def test_a_sprint_with_every_task_done_has_no_hours_left():
+    planning = [tasks(1, "S-1", [0.1, 0.2]), review("tasks", True), publish({"S-1": ["T-1", "T-2"]})]
+    developments = {key: [code_approved(date(2026, 12, 2))] for key in ("T-1", "T-2")}
+
+    metrics = sprint_burndown_metrics(planning, developments, date(2026, 12, 2), date(2026, 12, 3), date(2026, 12, 3))
+
+    assert [str(day.remaining) for day in metrics.burndown] == ["0.0", "0.0"]
 
 
 def test_only_the_sprint_tasks_with_a_dated_approval_count_as_completed():
-    developments = {"T-2": [], "T-9": [code_approved("2026-12-03T15:00:00+00:00")]}
+    developments = {"T-2": [], "T-9": [code_approved(date(2026, 12, 3))]}
 
     metrics = sprint_burndown_metrics(SPRINT_PLANNING, developments, date(2026, 12, 2), date(2026, 12, 4), date(2026, 12, 4))
 
