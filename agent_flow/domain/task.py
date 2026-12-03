@@ -1,7 +1,7 @@
 import re
 from dataclasses import dataclass, field
 
-from agent_flow.domain.development import Development
+from agent_flow.domain.development import Development, Status
 
 # An issue key: project key, a hyphen and the issue number (PROJ-123).
 ISSUE_KEY_PATTERN = re.compile(r"[A-Z][A-Z0-9]+-[0-9]+")
@@ -57,6 +57,10 @@ class Task:
         if not self.developments:
             raise NoDevelopment(self.key)
         return self.developments[-1]
+
+    def finished_developments(self) -> list[Development]:
+        """The finished developments, completed or not, in order; the open, stopped and abandoned ones are left out."""
+        return [development for development in self.developments if development.status == Status.FINISHED]
 
     def is_done(self) -> bool:
         return any(development.is_completed() for development in self.developments)

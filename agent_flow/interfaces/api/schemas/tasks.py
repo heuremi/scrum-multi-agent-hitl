@@ -42,9 +42,10 @@ class TaskResponse(BaseModel):
         return cls(key=task.key, done=task.is_done(), development=development)
 
 
-class DevelopmentMetricsResponse(BaseModel):
+class TaskMetricsResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
+    developments: int
     tokens: dict[str, int]
     total_tokens: int
     duration_s: float
@@ -56,14 +57,19 @@ class DevelopmentMetricsResponse(BaseModel):
     files_changed_by_commands: int
 
 
-class DevelopmentSummaryResponse(BaseModel):
+class TaskSummaryResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
+    tasks: int
     developments: int
     plans_reviewed: int
     unapproved_plan_rate: float | None
     code_reviewed: int
     code_acceptance_rate: float | None
+    tokens: dict[str, int]
+    total_tokens: int
+    duration_s: float
+    human_clarifications: int
 
 
 class DevelopmentEventResponse(BaseModel):

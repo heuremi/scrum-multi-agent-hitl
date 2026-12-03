@@ -76,3 +76,13 @@ def test_a_task_that_ended_badly_can_be_developed_again(ended_badly):
 def test_a_task_without_developments_has_no_current_one():
     with pytest.raises(NoDevelopment):
         Task("SCRUM-1").current_development()
+
+
+def test_the_finished_developments_leave_out_the_open_stopped_and_abandoned_ones():
+    plan_limit = previous(Status.FINISHED, PLAN_LIMIT_REACHED)
+    completed = previous(Status.FINISHED, COMPLETED)
+    left_out = [previous(Status.ABANDONED), previous(Status.STOPPED), previous(Status.WAITING)]
+    task = task_with(plan_limit, *left_out, completed)
+
+    assert task.finished_developments() == [plan_limit, completed]
+    assert Task("SCRUM-1").finished_developments() == []

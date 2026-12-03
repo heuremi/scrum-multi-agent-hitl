@@ -80,23 +80,35 @@ def test_answer_until_the_development_finishes():
     assert client.get(f"{DEVELOPMENT}/records").json() == [{"kind": "agent_run"}]
 
 
-def test_metrics_of_a_development_and_of_all():
+def test_metrics_of_a_task_and_of_all():
     plan_run = {"kind": "agent_run", "duration_s": 2.0, "usage": {"input_tokens": 10, "output_tokens": 5}, "questions": []}
     client = build_client(finished(), records=[plan_run, {"kind": "human_review", "stage": "plan", "approved": False}])
     client.post(DEVELOPMENT)
 
-    metrics = client.get(f"{DEVELOPMENT}/metrics").json()
+    metrics = client.get("/api/tasks/SCRUM-1/metrics").json()
     summary = client.get("/api/tasks/metrics").json()
 
+    assert metrics["developments"] == 1
     assert metrics["total_tokens"] == 15
     assert metrics["plan_approved"] is False
     assert metrics["code_approved"] is None
     assert summary == {
+        "tasks": 1,
         "developments": 1,
         "plans_reviewed": 1,
         "unapproved_plan_rate": 1.0,
         "code_reviewed": 0,
         "code_acceptance_rate": None,
+        "tokens": {
+            "input_tokens": 10,
+            "output_tokens": 5,
+            "reasoning_tokens": 0,
+            "cache_read_tokens": 0,
+            "cache_write_tokens": 0,
+        },
+        "total_tokens": 15,
+        "duration_s": 2.0,
+        "human_clarifications": 0,
     }
 
 
@@ -142,7 +154,7 @@ def test_development_of_another_machine_is_read_only():
         ("post", "/api/tasks/SCRUM-2/development", None, 409),  # this machine is busy
         ("post", f"{DEVELOPMENT}/retry", None, 409),  # not stopped
         ("get", f"{DEVELOPMENT}/records", None, 409),  # not finished
-        ("get", f"{DEVELOPMENT}/metrics", None, 409),
+        ("get", "/api/tasks/SCRUM-1/metrics", None, 409),  # no finished development
         ("post", f"{DEVELOPMENT}/answer", {}, 422),  # no answer in the body
     ],
 )
@@ -175,6 +187,8 @@ def test_openapi_describes_the_contract():
     paths = build_client().get("/openapi.json").json()["paths"]
 
     assert "/api/tasks/{key}/development/answer" in paths
+    assert "/api/tasks/{key}/metrics" in paths
+    assert "/api/tasks/{key}/development/metrics" not in paths
     assert "/api/sessions" not in paths
 
 

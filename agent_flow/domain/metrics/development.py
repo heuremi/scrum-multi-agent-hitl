@@ -1,18 +1,28 @@
 from dataclasses import dataclass
 
 from agent_flow.domain.agent_run import CodeChanges, Usage
-from agent_flow.domain.metrics.common import approved, duration, human_clarifications, of_kind, rate, reviews, tokens
+from agent_flow.domain.metrics.common import (
+    USAGE_FIELDS,
+    approved,
+    duration,
+    human_clarifications,
+    of_kind,
+    rate,
+    reviews,
+    tokens,
+)
 from agent_flow.domain.records import AGENT_RUN, Record
 
 
 @dataclass(frozen=True)
-class DevelopmentMetrics:
-    """The metrics of one development of a task, calculated from its records.
+class TaskMetrics:
+    """The metrics of a task, summed over every finished development of it.
 
-    plan_approved and code_approved are None when the development did not reach that review; rework_ratio, when the
-    Developer wrote no lines with its tools.
+    plan_approved and code_approved say whether any of its developments approved them, None when none reached that
+    review; rework_ratio is None when the Developer wrote no lines with its tools.
     """
 
+    developments: int
     tokens: Usage
     duration_s: float
     human_clarifications: int
@@ -28,18 +38,29 @@ class DevelopmentMetrics:
 
 
 @dataclass(frozen=True)
-class DevelopmentSummary:
-    """The metrics of every finished development; a rate is None while nothing reached its review."""
+class TaskSummary:
+    """The metrics of every task with a finished development; a rate is None while no task reached its review."""
 
+    tasks: int
     developments: int
     plans_reviewed: int
     unapproved_plan_rate: float | None
     code_reviewed: int
     code_acceptance_rate: float | None
+    tokens: Usage
+    duration_s: float
+    human_clarifications: int
+
+    @property
+    def total_tokens(self) -> int:
+        return sum(self.tokens.values())
 
 
-def development_metrics(records: list[Record]) -> DevelopmentMetrics:
-    return DevelopmentMetrics(
+def task_metrics(developments: list[list[Record]]) -> TaskMetrics:
+    """From the records of each finished development of the task."""
+    records = [record for development in developments for record in development]
+    return TaskMetrics(
+        developments=len(developments),
         tokens=tokens(records),
         duration_s=duration(records),
         human_clarifications=human_clarifications(records),
@@ -51,15 +72,19 @@ def development_metrics(records: list[Record]) -> DevelopmentMetrics:
     )
 
 
-def development_summary(developments: list[DevelopmentMetrics]) -> DevelopmentSummary:
-    plans = [metrics.plan_approved for metrics in developments if metrics.plan_approved is not None]
-    code = [metrics.code_approved for metrics in developments if metrics.code_approved is not None]
-    return DevelopmentSummary(
-        developments=len(developments),
+def task_summary(tasks: list[TaskMetrics]) -> TaskSummary:
+    plans = [metrics.plan_approved for metrics in tasks if metrics.plan_approved is not None]
+    code = [metrics.code_approved for metrics in tasks if metrics.code_approved is not None]
+    return TaskSummary(
+        tasks=len(tasks),
+        developments=sum(metrics.developments for metrics in tasks),
         plans_reviewed=len(plans),
         unapproved_plan_rate=rate(plans.count(False), len(plans)),
         code_reviewed=len(code),
         code_acceptance_rate=rate(code.count(True), len(code)),
+        tokens={field: sum(metrics.tokens.get(field, 0) for metrics in tasks) for field in USAGE_FIELDS},
+        duration_s=round(sum(metrics.duration_s for metrics in tasks), 3),
+        human_clarifications=sum(metrics.human_clarifications for metrics in tasks),
     )
 
 

@@ -11,10 +11,10 @@ from agent_flow.interfaces.api.dependencies import TaskDevelopmentDep
 from agent_flow.interfaces.api.schemas.answers import AnswerRequest
 from agent_flow.interfaces.api.schemas.tasks import (
     DevelopmentEventResponse,
-    DevelopmentMetricsResponse,
     DevelopmentResponse,
-    DevelopmentSummaryResponse,
+    TaskMetricsResponse,
     TaskResponse,
+    TaskSummaryResponse,
 )
 
 router = APIRouter(prefix="/tasks", tags=["tasks"])
@@ -33,10 +33,16 @@ def list_tasks(service: TaskDevelopmentDep):
     return [TaskResponse.from_task(task, service.machine) for task in service.list_tasks()]
 
 
-@router.get("/metrics", response_model=DevelopmentSummaryResponse)
+@router.get("/metrics", response_model=TaskSummaryResponse)
 def metrics_summary(service: TaskDevelopmentDep):
-    """Metrics of every finished development."""
-    return DevelopmentSummaryResponse.model_validate(service.metrics_summary())
+    """Metrics of every task with a finished development."""
+    return TaskSummaryResponse.model_validate(service.metrics_summary())
+
+
+@router.get("/{key}/metrics", response_model=TaskMetricsResponse)
+def metrics(key: str, service: TaskDevelopmentDep):
+    """Metrics of a task, summed over its finished developments."""
+    return TaskMetricsResponse.model_validate(service.metrics(key))
 
 
 @router.get("/{key}/development", response_model=DevelopmentResponse)
@@ -70,12 +76,6 @@ def abandon(key: str, service: TaskDevelopmentDep):
 def records(key: str, service: TaskDevelopmentDep):
     """Records of a finished development, for metrics."""
     return service.records(key)
-
-
-@router.get("/{key}/development/metrics", response_model=DevelopmentMetricsResponse)
-def metrics(key: str, service: TaskDevelopmentDep):
-    """Metrics of a finished development, calculated from its records."""
-    return DevelopmentMetricsResponse.model_validate(service.metrics(key))
 
 
 @router.get("/{key}/development/events", response_class=EventSourceResponse)
