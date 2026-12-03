@@ -90,16 +90,16 @@ class TaskDevelopment:
     def metrics(self, key: str) -> TaskMetrics:
         """The metrics of every finished development of a task, also while it is being developed again."""
         task = self._task(key)
-        developments = self._finished_records(task)
-        if not developments:
+        finished = task.finished_developments()
+        if not finished:
             current = task.current_development()
             raise WrongStatus(current.task_key, current.status)
-        return task_metrics(developments)
+        return task_metrics(self._records(finished))
 
     def metrics_summary(self) -> TaskSummary:
         """Every task with a finished development counts once, with all its finished developments."""
-        tasks = [self._finished_records(task) for task in self.tasks.all()]
-        return task_summary([task_metrics(developments) for developments in tasks if developments])
+        tasks = [task.finished_developments() for task in self.tasks.all()]
+        return task_summary([task_metrics(self._records(finished)) for finished in tasks if finished])
 
     def events(self, key: str, start: int = 0) -> list[DevelopmentEvent]:
         """The history of the current development from position start on."""
@@ -116,12 +116,8 @@ class TaskDevelopment:
     def _task(self, key: str) -> Task:
         return self.tasks.get(normalize_issue_key(key))
 
-    def _finished_records(self, task: Task) -> list[list[Record]]:
-        return [
-            self.workflow.records(development.id)
-            for development in task.developments
-            if development.status == Status.FINISHED
-        ]
+    def _records(self, developments: list[Development]) -> list[list[Record]]:
+        return [self.workflow.records(development.id) for development in developments]
 
     def _run_step(self, development: Development, step: Step) -> None:
         self.history.follow(development.id)
