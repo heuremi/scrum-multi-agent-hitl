@@ -253,28 +253,41 @@ def build_with_records(*results):
     return TaskDevelopment(MemoryTaskRepository(), workflow, MemoryDevelopmentHistory(), MACHINE, run_now)
 
 
-def test_metrics_of_the_finished_development():
-    service = build_with_records(finished(PLAN_LIMIT_REACHED))
-    service.start("SCRUM-1")
-
-    metrics = service.metrics("SCRUM-1")
-
-    assert metrics.duration_s == 5.0
-    assert metrics.human_clarifications == 1
-    assert metrics.human_revision_cost == 1
-    assert (metrics.plan_approved, metrics.code_approved) == (True, False)
-
-
-def test_the_summary_counts_every_finished_development_of_a_task():
+def test_metrics_of_a_task_sum_every_finished_development():
     service = build_with_records(finished(PLAN_LIMIT_REACHED), finished(PLAN_LIMIT_REACHED))
     service.start("SCRUM-1")
     service.start("SCRUM-1")
 
+    metrics = service.metrics("SCRUM-1")
+
+    assert metrics.developments == 2
+    assert metrics.duration_s == 10.0
+    assert metrics.human_clarifications == 2
+    assert metrics.human_revision_cost == 2
+    assert (metrics.plan_approved, metrics.code_approved) == (True, False)
+
+
+def test_a_task_without_a_finished_development_has_no_metrics():
+    service = build_with_records(waiting("Approve the plan?"))
+    service.start("SCRUM-1")
+
+    with pytest.raises(WrongStatus):
+        service.metrics("SCRUM-1")
+
+
+def test_the_summary_counts_each_task_once():
+    service = build_with_records(finished(PLAN_LIMIT_REACHED), finished(PLAN_LIMIT_REACHED), finished())
+    service.start("SCRUM-1")
+    service.start("SCRUM-1")
+    service.start("SCRUM-2")
+
     summary = service.metrics_summary()
 
-    assert summary.developments == 2
+    assert (summary.tasks, summary.developments) == (2, 3)
     assert summary.code_reviewed == 2
     assert summary.code_acceptance_rate == 0.0
+    assert summary.duration_s == 15.0
+    assert summary.human_clarifications == 3
 
 
 

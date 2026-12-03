@@ -11,12 +11,7 @@ from agent_flow.application.ports import (
     WaitingForAnswer,
 )
 from agent_flow.domain.development import Development, DevelopmentEvent, EventKind, MachineBusy, Stage, Status, WrongStatus
-from agent_flow.domain.metrics.development import (
-    DevelopmentMetrics,
-    DevelopmentSummary,
-    development_metrics,
-    development_summary,
-)
+from agent_flow.domain.metrics.development import TaskMetrics, TaskSummary, task_metrics, task_summary
 from agent_flow.domain.question import Reply, answered, format_asked
 from agent_flow.domain.records import Record
 from agent_flow.domain.task import Task, normalize_issue_key
@@ -92,18 +87,19 @@ class TaskDevelopment:
             raise WrongStatus(development.task_key, development.status)
         return self.workflow.records(development.id)
 
-    def metrics(self, key: str) -> DevelopmentMetrics:
-        return development_metrics(self.records(key))
+    def metrics(self, key: str) -> TaskMetrics:
+        """The metrics of every finished development of a task, also while it is being developed again."""
+        task = self._task(key)
+        developments = self._finished_records(task)
+        if not developments:
+            current = task.current_development()
+            raise WrongStatus(current.task_key, current.status)
+        return task_metrics(developments)
 
-    def metrics_summary(self) -> DevelopmentSummary:
-        """Every finished development counts, also the earlier ones of a task that was developed again."""
-        finished = [
-            development
-            for task in self.tasks.all()
-            for development in task.developments
-            if development.status == Status.FINISHED
-        ]
-        return development_summary([development_metrics(self.workflow.records(development.id)) for development in finished])
+    def metrics_summary(self) -> TaskSummary:
+        """Every task with a finished development counts once, with all its finished developments."""
+        tasks = [self._finished_records(task) for task in self.tasks.all()]
+        return task_summary([task_metrics(developments) for developments in tasks if developments])
 
     def events(self, key: str, start: int = 0) -> list[DevelopmentEvent]:
         """The history of the current development from position start on."""
@@ -119,6 +115,13 @@ class TaskDevelopment:
 
     def _task(self, key: str) -> Task:
         return self.tasks.get(normalize_issue_key(key))
+
+    def _finished_records(self, task: Task) -> list[list[Record]]:
+        return [
+            self.workflow.records(development.id)
+            for development in task.developments
+            if development.status == Status.FINISHED
+        ]
 
     def _run_step(self, development: Development, step: Step) -> None:
         self.history.follow(development.id)
