@@ -3,6 +3,8 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { Backlog, Question, Story, StoryRun } from './model/backlog'
 import { QUESTIONS } from './model/questions.fixture'
+import { QUESTIONNAIRE } from '../survey/survey.fixture'
+import { shimDialog } from '../survey/testing'
 import StoriesPage from './StoriesPage'
 
 type Reply = { status?: number; body: unknown }
@@ -213,4 +215,38 @@ test('a generated backlog lists each story with its decision and its key in Jira
   fireEvent.click(approved)
   expect(approved.getAttribute('aria-expanded')).toBe('true')
   expect(criterion().closest('[hidden]')).toBeNull()
+})
+
+const SURVEY = 'GET /api/survey/user_stories/sessions/run-1'
+
+function withSurvey(current: StoryRun) {
+  shimDialog()
+  replies['GET /api/survey/user_stories'] = { body: QUESTIONNAIRE }
+  replies[SURVEY] = { body: [] }
+  replies['GET /api/backlog'] = { body: backlog({ run: current }) }
+}
+
+test('the survey opens when the generation this machine led finishes', async () => {
+  withSurvey(run({ status: 'finished' }))
+
+  renderPage()
+
+  const dialog = await screen.findByRole('dialog', { name: '¿Qué tal fue la sesión?' })
+  expect(dialog.textContent).toContain('Historias de usuario')
+  expect(dialog.textContent).toContain('Backlog generado')
+})
+
+test.each([
+  ['was abandoned', run({ status: 'abandoned' })],
+  ['is still open', run({ status: 'waiting' })],
+  ['was led by another machine', run({ status: 'finished', mine: false })],
+  ['only added stories', run({ status: 'finished', flow: 'add' })],
+])('the survey is not asked when the run %s', async (_, current) => {
+  withSurvey(current)
+
+  renderPage()
+
+  await screen.findByRole('heading', { name: 'Backlog del producto' })
+  expect(sent(SURVEY)).toHaveLength(0)
+  expect(screen.queryByRole('dialog')).toBeNull()
 })

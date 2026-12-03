@@ -326,6 +326,8 @@ Siguen las reglas de las sesiones de [Sprint planning](#sprint-planning): un pla
 
 La sesión es cada intento, por su `id`: un desarrollo (`GET /api/tasks/{key}/development`), un planning (`GET /api/sprint/planning`) o una ejecución de historias (`GET /api/backlog/run`). Se responde una vez por momento (hoy solo `end`); la segunda vez da 409, y una sesión que no existe en ese flujo, 404. No hace falta que la sesión haya terminado. Las respuestas son anónimas: se guarda la máquina, no la persona, y la API no la muestra.
 
+En el frontend, las pantallas /stories y /planning abren la encuesta solas cuando la sesión termina (`finished`) en la máquina que la condujo, y la siguen abriendo hasta que se responde. En /stories solo la sesión que genera el backlog; agregar o refinar historias no la abre. Una sesión abandonada no tiene encuesta, y el desarrollo de tareas todavía tampoco.
+
 El cuestionario de cada flujo está en `agent_flow/infrastructure/survey/questionnaires.json`. Cada flujo tiene una escala (`scale`, las etiquetas de 1 al último punto), sus preguntas (`questions`) y, si hace falta, una instrucción (`instruction`): un texto para mostrar antes de las preguntas. Las preguntas son de tres tipos:
 
 | Tipo | Se responde con | Obligatoria |
