@@ -13,7 +13,7 @@ from agent_flow.domain.records import Record
 from agent_flow.domain.sprint import Sprint
 from agent_flow.domain.sprint_plan import BacklogItem, SprintPlan
 from agent_flow.domain.story import StoryDraft, UserStory
-from agent_flow.domain.survey import Questionnaire, SurveyFlow
+from agent_flow.domain.survey import Questionnaire, SurveyFlow, SurveyResponse
 from agent_flow.domain.task import Task
 
 
@@ -397,3 +397,17 @@ class Questionnaires(Protocol):
 
     @abstractmethod
     def get(self, flow: SurveyFlow) -> Questionnaire: ...
+
+
+class SurveyRepository(Protocol):
+    """The survey responses, one per session and moment."""
+
+    @abstractmethod
+    def add(self, response: SurveyResponse) -> None:
+        """Raise SurveyAlreadyAnswered if the session already answered at that moment."""
+        ...
+
+    @abstractmethod
+    def of_session(self, session_id: str) -> list[SurveyResponse]:
+        """In the order they were given."""
+        ...
