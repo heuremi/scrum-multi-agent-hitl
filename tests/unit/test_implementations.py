@@ -13,6 +13,7 @@ from agent_flow.infrastructure.repository.postgres.development_history import Po
 from agent_flow.infrastructure.repository.postgres.sprint import PostgresSprintRepository
 from agent_flow.infrastructure.repository.postgres.task import PostgresTaskRepository
 from agent_flow.infrastructure.story_tracker.jira_mcp import JiraMcpClient, JiraMcpProductBacklog
+from agent_flow.infrastructure.survey.json_questionnaires import JsonQuestionnaires
 from agent_flow.infrastructure.workdir.git import GitWorkdir
 
 
@@ -35,3 +36,4 @@ def test_real_implementations_have_every_port_method():
     PostgresSprintRepository("postgresql://unused")
     MemoryDevelopmentHistory()
     PostgresDevelopmentHistory("postgresql://unused")
+    JsonQuestionnaires()

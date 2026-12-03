@@ -13,6 +13,7 @@ from agent_flow.domain.records import Record
 from agent_flow.domain.sprint import Sprint
 from agent_flow.domain.sprint_plan import BacklogItem, SprintPlan
 from agent_flow.domain.story import StoryDraft, UserStory
+from agent_flow.domain.survey import Questionnaire, SurveyFlow
 from agent_flow.domain.task import Task
 
 
@@ -389,3 +390,10 @@ class StoryWorkflow(Protocol):
         A run older than the records has none, or only the ones of the steps it ran after they existed.
         """
         ...
+
+
+class Questionnaires(Protocol):
+    """The questionnaire each flow asks after its sessions."""
+
+    @abstractmethod
+    def get(self, flow: SurveyFlow) -> Questionnaire: ...
