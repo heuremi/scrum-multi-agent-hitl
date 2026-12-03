@@ -1,4 +1,5 @@
 import json
+from dataclasses import replace
 
 import pytest
 
@@ -30,6 +31,11 @@ def likert(question_id, text, **fields):
 
 def open_question(question_id, text):
     return SurveyQuestion(question_id, OPEN, text, False)
+
+
+def under(section, *questions):
+    """The questions with the title of their section."""
+    return [replace(question, section=section) for question in questions]
 
 
 B1 = SurveyQuestion(
@@ -71,34 +77,43 @@ def asked(survey_flow, instruction):
 
 def test_the_repository_file_asks_questionnaire_1_after_the_stories():
     assert asked(SurveyFlow.USER_STORIES, INSTRUCTION) == [
-        likert("i1", "Las historias que propuso el PO-IA eran fáciles de entender."),
-        likert("i2", "Cada historia dejaba claro el rol, lo que necesitaba y para qué."),
-        likert("i3", "Las historias tenían un tamaño adecuado para un sprint."),
-        likert("i4", "Las historias describían necesidades, sin imponer cómo implementarlas."),
-        likert("i5", "Las historias se podían desarrollar sin depender unas de otras."),
-        likert("i6", "Mi equipo podría estimar el esfuerzo de las historias propuestas."),
-        likert("i7", "Las historias eran técnicamente realizables por mi equipo."),
-        likert("i8", "Las historias se limitaron a lo que estaba en el contexto y en mis respuestas."),
-        likert("i9", "Las historias que propuso el PO-IA eran coherentes con el Product Goal."),
-        likert("i10", "Los criterios de aceptación permitían verificar si cada historia estaba terminada."),
-        likert("i11", "Los criterios se podían interpretar de una sola forma."),
-        likert(
-            "i13",
-            "La mayoría de las preguntas del PO-IA aclaró algo que las historias necesitaban.",
-            not_applicable=True,
+        *under(
+            "Historias propuestas",
+            likert("i1", "Las historias que propuso el PO-IA eran fáciles de entender."),
+            likert("i2", "Cada historia dejaba claro el rol, lo que necesitaba y para qué."),
+            likert("i3", "Las historias tenían un tamaño adecuado para un sprint."),
+            likert("i4", "Las historias describían necesidades, sin imponer cómo implementarlas."),
+            likert("i5", "Las historias se podían desarrollar sin depender unas de otras."),
+            likert("i6", "Mi equipo podría estimar el esfuerzo de las historias propuestas."),
+            likert("i7", "Las historias eran técnicamente realizables por mi equipo."),
+            likert("i8", "Las historias se limitaron a lo que estaba en el contexto y en mis respuestas."),
+            likert("i9", "Las historias que propuso el PO-IA eran coherentes con el Product Goal."),
         ),
-        likert("i14", "Las preguntas del PO-IA eran claras.", not_applicable=True),
-        likert(
-            "i15",
-            "Cuando pedí cambios, el PO-IA los incorporó sin cambiar la intención de la historia.",
-            not_applicable=True,
+        *under(
+            "Criterios de aceptación",
+            likert("i10", "Los criterios de aceptación permitían verificar si cada historia estaba terminada."),
+            likert("i11", "Los criterios se podían interpretar de una sola forma."),
         ),
-        likert("i16", "En general, estoy conforme con las historias que propuso el PO-IA."),
-        open_question("change", "¿Qué cambiarías de lo que propuso el PO-IA?"),
-        B1,
-        B2,
-        B3,
-        B4,
+        *under(
+            "Preguntas y refinamiento",
+            likert(
+                "i13",
+                "La mayoría de las preguntas del PO-IA aclaró algo que las historias necesitaban.",
+                not_applicable=True,
+            ),
+            likert("i14", "Las preguntas del PO-IA eran claras.", not_applicable=True),
+            likert(
+                "i15",
+                "Cuando pedí cambios, el PO-IA los incorporó sin cambiar la intención de la historia.",
+                not_applicable=True,
+            ),
+        ),
+        *under(
+            "Conformidad global",
+            likert("i16", "En general, estoy conforme con las historias que propuso el PO-IA."),
+            open_question("change", "¿Qué cambiarías de lo que propuso el PO-IA?"),
+        ),
+        *under("Bitácora", B1, B2, B3, B4),
     ]
 
 
@@ -112,10 +127,7 @@ def test_the_repository_file_asks_questionnaire_2_after_the_sprint_planning():
         likert("s7", "Cuando di feedback, el PO-IA lo incorporó en su nueva propuesta.", not_applicable=True),
         likert("s8", "En general, estoy conforme con el objetivo y las historias que propuso el PO-IA."),
         open_question("change", "¿Qué cambiarías del objetivo o de las historias candidatas?"),
-        B1,
-        B2,
-        B3,
-        B4,
+        *under("Bitácora", B1, B2, B3, B4),
     ]
 
 
@@ -159,6 +171,18 @@ def test_reads_the_new_fields_of_the_questions():
     ]
 
 
+def test_reads_the_section_of_the_questions():
+    questions = [
+        {"id": "a", "type": "likert", "text": "¿A?", "section": "Historias"},
+        {"id": "b", "type": "open", "text": "¿B?", "section": "Historias"},
+        {"id": "c", "type": "likert", "text": "¿C?"},
+    ]
+
+    parsed = parse_questionnaires(valid(development=flow(questions)))
+
+    assert [question.section for question in parsed[SurveyFlow.DEVELOPMENT].questions] == ["Historias", "Historias", None]
+
+
 TWO_OPTIONS = [{"id": "a", "text": "A"}, {"id": "b", "text": "B"}]
 
 
@@ -181,6 +205,8 @@ TWO_OPTIONS = [{"id": "a", "text": "A"}, {"id": "b", "text": "B"}]
         {"id": "x", "type": "multiple", "text": "t", "options": [{"id": "a", "text": "A", "extra": 1}, {"id": "b", "text": "B"}]},
         {"id": "x", "type": "multiple", "text": "t", "options": [{"id": "a"}, {"id": "b", "text": "B"}]},
         {"id": "x", "type": "multiple", "text": "t", "options": TWO_OPTIONS, "required": True},
+        {"id": "x", "type": "likert", "text": "t", "section": 5},
+        {"id": "x", "type": "likert", "text": "t", "section": "  "},
     ],
 )
 def test_rejects_wrong_new_fields_naming_the_question(question):

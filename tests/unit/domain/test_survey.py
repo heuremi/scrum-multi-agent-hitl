@@ -142,6 +142,27 @@ def test_an_instruction_cannot_be_empty():
         Questionnaire(SCALE, (LIKERT_USEFUL,), instruction="  ")
 
 
+def test_a_section_cannot_be_empty():
+    with pytest.raises(InvalidQuestionnaire, match="useful"):
+        Questionnaire(SCALE, (SurveyQuestion("useful", LIKERT, "t", True, section="  "),))
+
+
+def test_the_questions_of_a_section_are_together():
+    first = SurveyQuestion("a", LIKERT, "t", True, section="Historias")
+    other = SurveyQuestion("b", LIKERT, "t", True, section="Criterios")
+    back = SurveyQuestion("c", LIKERT, "t", True, section="Historias")
+
+    Questionnaire(SCALE, (first, other, LIKERT_USEFUL))
+    with pytest.raises(InvalidQuestionnaire, match="Historias"):
+        Questionnaire(SCALE, (first, other, back))
+
+
+def test_questions_without_a_section_cannot_be_split_by_one_either():
+    titled = SurveyQuestion("a", LIKERT, "t", True, section="Historias")
+
+    Questionnaire(SCALE, (LIKERT_USEFUL, titled, LIKERT_TRUST))
+
+
 def test_only_likert_questions_can_be_not_applicable():
     with pytest.raises(InvalidQuestionnaire, match="change"):
         Questionnaire(SCALE, (SurveyQuestion("change", OPEN, "t", False, not_applicable=True),))

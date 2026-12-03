@@ -14,7 +14,7 @@ from agent_flow.domain.survey import (
 QUESTIONNAIRES_FILE = Path(__file__).with_name("questionnaires.json")
 
 FLOW_FIELDS = {"scale", "questions", "instruction"}
-QUESTION_FIELDS = {"id", "type", "text", "required", "not_applicable", "scale", "scale_start", "options"}
+QUESTION_FIELDS = {"id", "type", "text", "required", "not_applicable", "scale", "scale_start", "options", "section"}
 OPTION_FIELDS = {"id", "text"}
 # The fields only one type of question can have.
 FIELDS_OF_ONE_TYPE = {
@@ -114,16 +114,19 @@ def _question(data: object) -> SurveyQuestion:
 
 
 def _fields_of_the_type(data: dict, question_type: QuestionType) -> dict:
-    """The fields of SurveyQuestion that depend on its type, with the shape the file must give them."""
+    """The optional fields of SurveyQuestion, with the shape the file must give them."""
     for field, only_type in FIELDS_OF_ONE_TYPE.items():
         if field in data and question_type != only_type:
             raise InvalidQuestionnaire(f"{field} is only for {only_type} questions")
     for field in ("required", "not_applicable"):
         if field in data and not isinstance(data[field], bool):
             raise InvalidQuestionnaire(f"{field} must be true or false")
+    if "section" in data and not isinstance(data["section"], str):
+        raise InvalidQuestionnaire("section must be a text")
     fields = {
         "required": question_type != QuestionType.OPEN or data.get("required", False),
         "not_applicable": data.get("not_applicable", False),
+        "section": data.get("section"),
     }
     if "scale" in data:
         if not isinstance(data["scale"], list) or not all(isinstance(label, str) for label in data["scale"]):

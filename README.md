@@ -343,7 +343,10 @@ Una pregunta `likert` puede llevar dos campos más:
 
 Una pregunta `multiple` lleva sus opciones en `"options"`, al menos dos.
 
+Cualquier pregunta puede llevar `"section"`: el título de su sección. Las preguntas seguidas con el mismo título forman una sección, y la encuesta las muestra bajo ese título, con cuántas de sus preguntas obligatorias están respondidas. Las preguntas de una sección van juntas: un título no puede volver más abajo. Las preguntas sin `"section"` se muestran sin título.
+
 ```json
+{"id": "i10", "section": "Criterios de aceptación", "type": "likert", "text": "Los criterios permitían verificar si cada historia estaba terminada."}
 {"id": "change", "type": "open", "text": "¿Qué cambiarías de la sesión?", "required": false}
 {"id": "i14", "type": "likert", "text": "Las preguntas del PO-IA eran claras.", "not_applicable": true}
 {"id": "b4", "type": "likert", "text": "¿Cuánto usaste otras herramientas de IA?", "scale": ["No las usé", "Poco", "Mucho"], "scale_start": 0}

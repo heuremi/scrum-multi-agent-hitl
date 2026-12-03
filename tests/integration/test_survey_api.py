@@ -31,12 +31,15 @@ URL = "/api/survey/development/sessions/d1"
 BODY = {"moment": "end", "answers": {"useful": 4, "trust": 5, "change": "  Más contexto "}}
 # What a question or an answer has when it uses none of the new fields.
 PLAIN = {"scale": None, "scale_start": 1, "options": []}
+NO_SECTION = {"section": None}
 USE_SCALE = ["No las usé", "Poco", "Mucho"]
 HOW_OPTIONS = [{"id": "knowledge", "text": "Lo comparé"}, {"id": "team", "text": "Lo consulté"}]
 NEW_KINDS = Questionnaire(
     SURVEY_SCALE,
     (
-        SurveyQuestion("asked", QuestionType.LIKERT, "Las preguntas eran claras.", True, not_applicable=True),
+        SurveyQuestion(
+            "asked", QuestionType.LIKERT, "Las preguntas eran claras.", True, not_applicable=True, section="Preguntas"
+        ),
         SurveyQuestion(
             "how",
             QuestionType.MULTIPLE,
@@ -90,9 +93,9 @@ def test_the_questionnaire_of_a_flow():
         "instruction": None,
         "scale": list(SURVEY_SCALE),
         "questions": [
-            {"id": "useful", "type": "likert", "text": "El agente me fue útil", "required": True, "not_applicable": False, **PLAIN},
-            {"id": "trust", "type": "likert", "text": "Confío en el trabajo del agente", "required": True, "not_applicable": False, **PLAIN},
-            {"id": "change", "type": "open", "text": "¿Qué cambiarías de la sesión?", "required": False, "not_applicable": False, **PLAIN},
+            {"id": "useful", "type": "likert", "text": "El agente me fue útil", "required": True, "not_applicable": False, **PLAIN, **NO_SECTION},
+            {"id": "trust", "type": "likert", "text": "Confío en el trabajo del agente", "required": True, "not_applicable": False, **PLAIN, **NO_SECTION},
+            {"id": "change", "type": "open", "text": "¿Qué cambiarías de la sesión?", "required": False, "not_applicable": False, **PLAIN, **NO_SECTION},
         ],
     }
 
@@ -102,7 +105,15 @@ def test_the_questionnaire_shows_the_instruction_and_the_new_kinds_of_questions(
 
     assert body["instruction"] == "Piensa en la propuesta"
     assert body["questions"] == [
-        {"id": "asked", "type": "likert", "text": "Las preguntas eran claras.", "required": True, "not_applicable": True, **PLAIN},
+        {
+            "id": "asked",
+            "type": "likert",
+            "text": "Las preguntas eran claras.",
+            "required": True,
+            "not_applicable": True,
+            **PLAIN,
+            "section": "Preguntas",
+        },
         {
             "id": "how",
             "type": "multiple",
@@ -111,6 +122,7 @@ def test_the_questionnaire_shows_the_instruction_and_the_new_kinds_of_questions(
             "not_applicable": False,
             **PLAIN,
             "options": HOW_OPTIONS,
+            **NO_SECTION,
         },
         {
             "id": "use",
@@ -121,6 +133,7 @@ def test_the_questionnaire_shows_the_instruction_and_the_new_kinds_of_questions(
             "scale": USE_SCALE,
             "scale_start": 0,
             "options": [],
+            **NO_SECTION,
         },
     ]
 
