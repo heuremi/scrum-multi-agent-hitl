@@ -112,6 +112,7 @@ test('the questions with options are answered with one answer per question, in o
 
   renderPage()
   fireEvent.click(await screen.findByRole('radio', { name: /^24 horas/ }))
+  expect(screen.getAllByText('Queda pendiente para resolver con el cliente.').length).toBe(asked.length)
   fireEvent.click(screen.getByRole('button', { name: 'Enviar respuestas' }))
   expect(screen.getByText('Elige una opción, escribe otra respuesta o marca «No sé».')).toBeTruthy()
   expect(sent('POST /api/backlog/run/answer')).toEqual([])

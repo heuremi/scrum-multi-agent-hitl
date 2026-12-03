@@ -1,6 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ApiError, api, unwrap } from '../api/client'
+import type { Answer } from '../ui/answers'
 import { isRunning, type Development } from './status'
+
+/** A text for a question asked as text, or one answer per question asked with options, in order. */
+export type Reply = string | Answer[]
 
 export const POLL_MS = 2000
 
@@ -49,8 +53,13 @@ export function useStartDevelopment() {
 export function useAnswer(key: string) {
   const save = useSaveDevelopment()
   return useMutation({
-    mutationFn: async (answer: string) =>
-      unwrap(await api.POST('/api/tasks/{key}/development/answer', { params: { path: { key } }, body: { answer } })),
+    mutationFn: async (reply: Reply) =>
+      unwrap(
+        await api.POST('/api/tasks/{key}/development/answer', {
+          params: { path: { key } },
+          body: typeof reply === 'string' ? { answer: reply } : { answers: reply },
+        }),
+      ),
     onSuccess: (development) => save(key, development),
   })
 }

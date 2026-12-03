@@ -220,39 +220,6 @@
   white-space: nowrap;
 }
 
-.asked {
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-  max-width: 72ch;
-  margin: 0;
-  overflow-wrap: anywhere;
-}
-
-.asked dt {
-  font-size: 0.8125rem;
-  font-weight: 600;
-  color: var(--muted);
-}
-
-.asked dd {
-  margin: 0;
-  font-weight: 600;
-}
-
-/* What the PO asks with options: each option is a row whose mark fills like a station. */
-
-.ask {
-  container-type: inline-size;
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-md);
-  background: var(--surface);
-}
-
-.ask > .foot {
-  border-radius: 0 0 calc(var(--radius-md) - 1px) calc(var(--radius-md) - 1px);
-}
-
 /* While the questions are longer than the screen, sending them stays in sight at its bottom edge. */
 .stop--yours .ask > .foot {
   position: sticky;
@@ -269,202 +236,6 @@
   scroll-margin-bottom: 0;
 }
 
-.ask__plane {
-  display: flex;
-  flex-direction: column;
-  gap: 1.25rem;
-  padding: 1rem 1.125rem 1.125rem;
-}
-
-.ask__question {
-  min-width: 0;
-  margin: 0;
-  padding: 0;
-  border: 0;
-}
-
-.ask__question + .ask__question {
-  padding-top: 1.25rem;
-  border-top: 1px solid var(--border-soft);
-}
-
-.ask__question:disabled {
-  opacity: 0.6;
-}
-
-.ask__legend {
-  float: left;
-  display: flex;
-  flex-direction: column;
-  gap: 0.125rem;
-  width: 100%;
-  margin-bottom: 0.625rem;
-  padding: 0;
-}
-
-.ask__legend + * {
-  clear: both;
-}
-
-/* The question's topic leads its own line, like a station's topic leads its title. */
-.ask__topic {
-  margin-right: 0.375rem;
-  font: 700 0.8125rem/1.2 var(--font-cond);
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: var(--muted);
-}
-
-.ask__text {
-  max-width: 72ch;
-  font-size: 1.0625rem;
-  font-weight: 600;
-  line-height: 1.4;
-  text-wrap: pretty;
-  overflow-wrap: anywhere;
-}
-
-.ask__how {
-  font-size: 0.8125rem;
-  color: var(--muted);
-}
-
-.ask__options {
-  display: flex;
-  flex-direction: column;
-  gap: 0.125rem;
-}
-
-.choice {
-  position: relative;
-  display: grid;
-  grid-template-columns: 1.25rem minmax(0, 1fr);
-  align-items: start;
-  gap: 0.75rem;
-  padding: 0.5rem 0.625rem;
-  border-radius: var(--radius-sm);
-  cursor: pointer;
-  transition: background-color 150ms var(--ease-out);
-}
-
-/* Hover only where there is a pointer to hover with: after a tap, a row would keep it and read as chosen. */
-@media (hover: hover) {
-  .choice:hover {
-    background: var(--ground);
-  }
-
-  .choice:hover .choice__mark {
-    border-color: var(--muted);
-  }
-}
-
-.choice:has(.choice__input:checked) {
-  background: var(--tint-info);
-}
-
-.choice:has(.choice__input:focus-visible) {
-  box-shadow: 0 0 0 2px var(--focus);
-}
-
-/* The real control covers its row unseen: the whole row takes focus, scrolls into view and is what a screen reader outlines. */
-.choice__input {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  margin: 0;
-  appearance: none;
-  opacity: 0;
-  cursor: pointer;
-}
-
-/* Unchosen, the ring still reads as a control: 4.6:1 on white (WCAG 1.4.11). */
-.choice__mark {
-  position: relative;
-  box-sizing: border-box;
-  width: 1.25rem;
-  height: 1.25rem;
-  margin-top: 0.125rem;
-  border: 2px solid var(--faint);
-  border-radius: 50%;
-  background: var(--surface);
-  transition:
-    border-color 150ms var(--ease-out),
-    border-width 150ms var(--ease-out),
-    background-color 150ms var(--ease-out);
-}
-
-.choice--radio:has(.choice__input:checked) .choice__mark {
-  border: 6px solid var(--navy);
-}
-
-.choice--checkbox .choice__mark {
-  border-radius: 5px;
-}
-
-.choice--checkbox:has(.choice__input:checked) .choice__mark {
-  border-color: var(--navy);
-  background: var(--navy);
-}
-
-.choice--checkbox:has(.choice__input:checked) .choice__mark::after {
-  content: '';
-  position: absolute;
-  top: 1px;
-  left: 4.5px;
-  box-sizing: border-box;
-  width: 6px;
-  height: 11px;
-  border: solid var(--surface);
-  border-width: 0 2.5px 2.5px 0;
-  transform: rotate(45deg);
-}
-
-.choice__text {
-  display: flex;
-  flex-direction: column;
-  gap: 0.125rem;
-  min-width: 0;
-}
-
-.choice__label {
-  font-weight: 600;
-  overflow-wrap: anywhere;
-}
-
-.choice__description {
-  font-size: 0.875rem;
-  color: var(--muted);
-  text-wrap: pretty;
-  overflow-wrap: anywhere;
-}
-
-.ask__other {
-  box-sizing: border-box;
-  width: calc(100% - 2.625rem);
-  min-height: 2.75rem;
-  margin: 0.125rem 0 0.375rem 2.625rem;
-  line-height: 1.5;
-  resize: vertical;
-}
-
-.ask__problem {
-  margin-top: 0.375rem;
-  font-size: 0.8125rem;
-  font-weight: 600;
-  color: var(--text-stopped);
-}
-
-.asked-list {
-  display: flex;
-  flex-direction: column;
-  gap: 0.375rem;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  overflow-wrap: anywhere;
-}
-
 @media (max-width: 45rem) {
   .stories-meta {
     gap: 0.25rem 1rem;
@@ -477,15 +248,6 @@
 
   .stories-start {
     padding: 0.875rem;
-  }
-
-  .ask__plane {
-    padding: 0.875rem;
-  }
-
-  .ask__other {
-    width: 100%;
-    margin-left: 0;
   }
 }
 
@@ -518,14 +280,8 @@
   }
 }
 
-/* On touch, an answer row, a decided station's state and the file button take a fingertip (44px); the state still reads as one line. */
+/* On touch, a decided station's state and the file button take a fingertip (44px); the state still reads as one line. */
 @media (pointer: coarse) {
-  .choice {
-    box-sizing: border-box;
-    min-height: 2.75rem;
-    align-content: center;
-  }
-
   .station-toggle {
     position: relative;
   }
