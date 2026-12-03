@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+from datetime import date, datetime, timedelta
 
 from agent_flow.domain.agent_run import CodeChanges, Usage
 from agent_flow.domain.product_goal import PRODUCT_GOAL
@@ -198,6 +199,32 @@ class PlanningMetrics:
     task_hours_deviation: float | None
 
 
+@dataclass(frozen=True)
+class BurndownDay:
+    """The hours of the sprint's tasks left on a day: ideal falls evenly to 0, remaining is None on days still to come."""
+
+    day: date
+    ideal: float
+    remaining: float | None
+
+
+@dataclass(frozen=True)
+class SprintBurndownMetrics:
+    """The burndown of the hours of the published tasks of a sprint, and how many of its tasks were completed.
+
+    A task counts as completed when the human approved the code of its development by the sprint's last day; it burns
+    its hours on that day. completion_rate is None while the sprint has no tasks.
+    """
+
+    start: date
+    end: date
+    total_hours: float
+    tasks: int
+    completed_tasks: int
+    completion_rate: float | None
+    burndown: list[BurndownDay]
+
+
 def development_metrics(records: list[Record]) -> DevelopmentMetrics:
     return DevelopmentMetrics(
         tokens=tokens(records),
@@ -368,20 +395,29 @@ def task_reviews_per_story(records: list[Record]) -> list[StoryTaskReviews]:
 
 
 def task_hours(records: list[Record]) -> list[StoryEstimate]:
-    """The hours of all the tasks of each story in the first proposal the human reviewed and in the approved one.
+    """The hours of all the tasks of each story in the first proposal the human reviewed and in the approved one."""
+    first, approved_hours = {}, {}
+    for story, hours, approved_tasks in reviewed_task_proposals(records):
+        total = round(sum(hours), 3)
+        first.setdefault(story, total)
+        if approved_tasks:
+            approved_hours[story] = total
+    return [StoryEstimate(story, first[story], hours) for story, hours in approved_hours.items()]
+
+
+def reviewed_task_proposals(records: list[Record]) -> list[tuple[str, list[float], bool]]:
+    """Each proposal of tasks the human reviewed: its story, the hours of each task, and whether it was approved.
 
     The human reviews each proposal without problems right after it; the ones with problems go back unseen.
     """
-    first, approved_hours, story, hours = {}, {}, None, 0.0
+    reviewed, story, hours = [], None, []
     for record in records:
         if record["kind"] == AGENT_PROPOSAL and record["step"] == TASKS:
             story = None if record["problems"] else record["story"]
-            hours = round(sum(task["hours"] for task in record["proposal"].get("tasks", [])), 3)
-            if story is not None:
-                first.setdefault(story, hours)
-        elif record["kind"] == HUMAN_REVIEW and record["stage"] == TASKS and record["approved"] and story is not None:
-            approved_hours[story] = hours
-    return [StoryEstimate(story, first[story], hours) for story, hours in approved_hours.items()]
+            hours = [task["hours"] for task in record["proposal"].get("tasks", [])]
+        elif record["kind"] == HUMAN_REVIEW and record["stage"] == TASKS and story is not None:
+            reviewed.append((story, hours, record["approved"]))
+    return reviewed
 
 
 def story_estimates(records: list[Record]) -> list[StoryEstimate]:
@@ -399,6 +435,64 @@ def story_estimates(records: list[Record]) -> list[StoryEstimate]:
         for story in dict.fromkeys(last["selected"])
         if story in first
     ]
+
+
+def sprint_burndown_metrics(
+    planning_records: list[Record], development_records: dict[str, list[Record]], start: date, end: date, today: date
+) -> SprintBurndownMetrics:
+    """From the records of the sprint's planning and of the completed development of each task, by task key."""
+    hours = published_task_hours(planning_records)
+    total = round(sum(hours.values()), 3)
+    finished_on = {key: completed_on(records) for key, records in development_records.items() if key in hours}
+    completed = {key: on for key, on in finished_on.items() if on is not None and on <= end}
+    days = (end - start).days
+    burndown = []
+    for offset in range(days + 1):
+        day = start + timedelta(days=offset)
+        burned = sum(hours[key] for key, on in completed.items() if on <= day)
+        burndown.append(
+            BurndownDay(
+                day=day,
+                ideal=round(total * (1 - offset / days), 3) if days else 0.0,
+                remaining=round(total - burned, 3) if day <= today else None,
+            )
+        )
+    return SprintBurndownMetrics(
+        start=start,
+        end=end,
+        total_hours=total,
+        tasks=len(hours),
+        completed_tasks=len(completed),
+        completion_rate=rate(len(completed), len(hours)),
+        burndown=burndown,
+    )
+
+
+def published_task_hours(records: list[Record]) -> dict[str, float]:
+    """The hours of each task the Developer published, by its key in the tracker.
+
+    The keys of a story pair by position with the tasks the human approved for it; when their numbers differ, the
+    story's hours are split evenly among its keys.
+    """
+    published = [proposal["proposal"] for proposal in proposals(records, PUBLISH) if not proposal["problems"]]
+    if not published:
+        return {}
+    approved_hours = {story: hours for story, hours, approved_tasks in reviewed_task_proposals(records) if approved_tasks}
+    task_hours_by_key = {}
+    for story, keys in published[-1].get("stories", {}).items():
+        if not keys:
+            continue
+        hours = approved_hours.get(story, [])
+        if len(hours) != len(keys):
+            hours = [round(sum(hours) / len(keys), 3)] * len(keys)
+        task_hours_by_key.update(zip(keys, hours))
+    return task_hours_by_key
+
+
+def completed_on(records: list[Record]) -> date | None:
+    """The local day the human approved the code of a development; None for one older than the records."""
+    approvals = [review["at"] for review in reviews(records, "code") if review["approved"]]
+    return datetime.fromisoformat(approvals[-1]).astimezone().date() if approvals else None
 
 
 def proposals(records: list[Record], step: str) -> list[Record]:
