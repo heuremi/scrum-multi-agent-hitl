@@ -14,6 +14,19 @@ test('an answer written on several lines stays whole', () => {
   ])
 })
 
+test('an answer with a blank line inside stays in its pair', () => {
+  expect(askedPairs('Q: Notes?\nA: first\n\nsecond\n\nQ: Which names?\nA: No sé')).toEqual([
+    { question: 'Notes?', answer: 'first\n\nsecond' },
+    { question: 'Which names?', answer: 'No sé' },
+  ])
+})
+
+test('a question written on two lines keeps both', () => {
+  expect(askedPairs('Q: The branch has a commit.\nKeep it?\nA: Yes')).toEqual([
+    { question: 'The branch has a commit.\nKeep it?', answer: 'Yes' },
+  ])
+})
+
 test('an answer given as text is not read as questions', () => {
   expect(askedPairs('yes')).toBeNull()
 })

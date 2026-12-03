@@ -1,6 +1,6 @@
 export type AskedPair = { question: string; answer: string }
 
-const PAIR = /^Q: (.*)\nA: ([\s\S]*)$/
+const PAIR = /^Q: ([\s\S]*?)\nA: ([\s\S]*)$/
 
 /** The questions and answers of an answer given with options, as the API writes it ("Q: …\nA: …", one block each); null for an answer given as text. */
 export function askedPairs(text: string): AskedPair[] | null {
