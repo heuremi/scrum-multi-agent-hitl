@@ -27,7 +27,9 @@ def item(key):
 
 
 BACKLOG = [item("SCRUM-1"), item("SCRUM-2")]
-PUBLISHED = PublishedSprint("42", {"SCRUM-1": ["SCRUM-10", "SCRUM-11"], "SCRUM-2": ["SCRUM-12"]})
+PUBLISHED = PublishedSprint(
+    "42", {"SCRUM-1": ["SCRUM-10", "SCRUM-11"], "SCRUM-2": ["SCRUM-12"]}, TODAY, date(2026, 12, 8)
+)
 
 
 def run_now(job):

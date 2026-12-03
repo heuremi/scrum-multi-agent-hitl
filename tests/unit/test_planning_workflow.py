@@ -47,7 +47,7 @@ def test_a_planning_runs_step_by_step_and_gives_what_the_developer_published():
 
     assert len(results) == 5  # goal, candidates, selection and tasks reviews, then the end
     assert isinstance(results[-1], Finished) and results[-1].outcome == COMPLETED
-    assert workflow.publication("p1") == PublishedSprint("42", {"SCRUM-1": ["TASK-1"]})
+    assert workflow.publication("p1") == PublishedSprint("42", {"SCRUM-1": ["TASK-1"]}, *SPRINT[1:])
     assert developer.calls[-1][:4] == ("publish_sprint", *SPRINT)
     assert len(workflow.records("p1")) == 14  # each agent call adds its agent run and its proposal
 

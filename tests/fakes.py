@@ -242,13 +242,15 @@ class FakeWorkdir(Workdir):
 class FakeDevelopmentWorkflow(DevelopmentWorkflow):
     """Returns the scripted step results in order; a scripted exception is raised instead.
 
-    Each step first reports the next scripted stage, if there is one.
+    Each step first reports the next scripted stage, if there is one. records_by_development gives each development
+    its own records; without it, every development has the same ones.
     """
 
-    def __init__(self, results=(), records=(), stages=()):
+    def __init__(self, results=(), records=(), stages=(), records_by_development=None):
         self.results = list(results)
         self.recorded = list(records)
         self.stages = list(stages)
+        self.records_by_development = records_by_development
         self.calls = []
 
     def _next(self, on_stage):
@@ -273,6 +275,8 @@ class FakeDevelopmentWorkflow(DevelopmentWorkflow):
 
     def records(self, development_id):
         self.calls.append(("records", development_id))
+        if self.records_by_development is not None:
+            return self.records_by_development.get(development_id, [])
         return self.recorded
 
 

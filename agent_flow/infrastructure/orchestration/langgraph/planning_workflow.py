@@ -48,8 +48,14 @@ class LangGraphPlanningWorkflow(PlanningWorkflow):
         return self._values(planning_id)["records"]
 
     def publication(self, planning_id: str) -> PublishedSprint:
-        publication = self._values(planning_id)["publication"]
-        return PublishedSprint(publication["sprint_id"], publication["stories"])
+        values = self._values(planning_id)
+        publication = values["publication"]
+        return PublishedSprint(
+            publication["sprint_id"],
+            publication["stories"],
+            date.fromisoformat(values["sprint_start"]),
+            date.fromisoformat(values["sprint_end"]),
+        )
 
     def _invoke(self, planning_id, graph_input):
         self.graph.invoke(graph_input, self._config(planning_id))

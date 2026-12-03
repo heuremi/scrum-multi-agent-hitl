@@ -1,3 +1,5 @@
+from datetime import date
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -27,7 +29,12 @@ BACKLOG = [
     {"key": "SCRUM-2", "summary": "Log out", "description": "", "story_points": None},
 ]
 
-PUBLISHED = PublishedSprint(sprint_id="42", sprint_backlog={"SCRUM-1": ["TASK-1", "TASK-2"], "SCRUM-2": ["TASK-3"]})
+PUBLISHED = PublishedSprint(
+    sprint_id="42",
+    sprint_backlog={"SCRUM-1": ["TASK-1", "TASK-2"], "SCRUM-2": ["TASK-3"]},
+    start=date(2026, 12, 2),
+    end=date(2026, 12, 9),
+)
 LANGUAGE = {"header": "Language", "question": "Which language?", "multi_select": False,
             "options": [{"label": "Python", "description": "A script."}, {"label": "Go", "description": "A binary."}]}
 PYTHON = {"selected": ["Python"], "other": "", "unknown": False}

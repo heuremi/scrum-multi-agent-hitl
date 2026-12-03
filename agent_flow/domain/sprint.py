@@ -20,6 +20,11 @@ class NoPlanning(Exception):
         super().__init__("No sprint planning has been started" if number is None else f"Sprint {number} has no planning")
 
 
+class NotPlanned(Exception):
+    def __init__(self, number: int):
+        super().__init__(f"Sprint {number} has no completed planning yet")
+
+
 class PartlyPublished(Exception):
     def __init__(self, number: int):
         super().__init__(f"Sprint {number} is partly published: retry to finish publishing it")
@@ -77,6 +82,13 @@ class Sprint:
 
     def is_planned(self) -> bool:
         return any(planning.is_completed() for planning in self.plannings)
+
+    def completed_planning(self) -> Planning:
+        """The planning that published the sprint."""
+        completed = next((planning for planning in self.plannings if planning.is_completed()), None)
+        if completed is None:
+            raise NotPlanned(self.number)
+        return completed
 
     def open_planning(self) -> Planning | None:
         return next((planning for planning in self.plannings if planning.is_open()), None)
