@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ApiError, api, unwrap } from '../api/client'
+import type { Answer } from '../ui/answers'
 import { startPlanningHistory } from './history'
 import { isRunning, type Planning, type Sprint } from './model/planning'
 
@@ -43,10 +44,18 @@ export function useStartPlanning() {
   })
 }
 
+/** A text for a review, or one answer per question the Developer asked with options. */
+export type Reply = string | Answer[]
+
 export function useAnswer() {
   const save = useSavePlanning()
   return useMutation({
-    mutationFn: async (answer: string) => unwrap(await api.POST('/api/sprint/planning/answer', { body: { answer } })),
+    mutationFn: async (reply: Reply) =>
+      unwrap(
+        await api.POST('/api/sprint/planning/answer', {
+          body: typeof reply === 'string' ? { answer: reply } : { answers: reply },
+        }),
+      ),
     onSuccess: save,
   })
 }
