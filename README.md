@@ -320,22 +320,35 @@ Siguen las reglas de las sesiones de [Sprint planning](#sprint-planning): un pla
 
 | Método y ruta | Qué hace |
 | --- | --- |
-| `GET /api/survey/{flow}` | El cuestionario de un flujo (`development`, `sprint_planning` o `user_stories`): la escala y las preguntas |
+| `GET /api/survey/{flow}` | El cuestionario de un flujo (`development`, `sprint_planning` o `user_stories`): la instrucción, la escala y las preguntas |
 | `GET /api/survey/{flow}/sessions/{session_id}` | Las respuestas que ya tiene una sesión (`[]` si ninguna) |
 | `POST /api/survey/{flow}/sessions/{session_id}` | Guarda la respuesta de una sesión: `{"moment": "end", "answers": {"useful": 4, "change": "..."}}` (201) |
 
 La sesión es cada intento, por su `id`: un desarrollo (`GET /api/tasks/{key}/development`), un planning (`GET /api/sprint/planning`) o una ejecución de historias (`GET /api/backlog/run`). Se responde una vez por momento (hoy solo `end`); la segunda vez da 409, y una sesión que no existe en ese flujo, 404. No hace falta que la sesión haya terminado. Las respuestas son anónimas: se guarda la máquina, no la persona, y la API no la muestra.
 
-El cuestionario de cada flujo está en `agent_flow/infrastructure/survey/questionnaires.json`. Cada flujo tiene una escala (`scale`, las etiquetas de 1 al último punto) y sus preguntas (`questions`), de dos tipos:
+El cuestionario de cada flujo está en `agent_flow/infrastructure/survey/questionnaires.json`. Cada flujo tiene una escala (`scale`, las etiquetas de 1 al último punto), sus preguntas (`questions`) y, si hace falta, una instrucción (`instruction`): un texto para mostrar antes de las preguntas. Las preguntas son de tres tipos:
 
-- `likert`: se responde con un punto de la escala; siempre es obligatoria.
-- `open`: se responde con un texto de hasta 2000 caracteres; es obligatoria solo con `"required": true`.
+| Tipo | Se responde con | Obligatoria |
+| --- | --- | --- |
+| `likert` | Un punto de la escala: `"useful": 4` | Siempre |
+| `open` | Un texto de hasta 2000 caracteres: `"change": "..."` | Solo con `"required": true` |
+| `multiple` | Una lista con los ids de las opciones marcadas, al menos una: `"b1": ["knowledge", "team"]` | Siempre |
+
+Una pregunta `likert` puede llevar dos campos más:
+
+- `"not_applicable": true`: además de un punto, acepta la respuesta `"not_applicable"` («No aplica»).
+- `"scale"`: su propia escala, en vez de la del cuestionario. Sus puntos se numeran desde 1, o desde `"scale_start"` (por ejemplo 0).
+
+Una pregunta `multiple` lleva sus opciones en `"options"`, al menos dos.
 
 ```json
 {"id": "change", "type": "open", "text": "¿Qué cambiarías de la sesión?", "required": false}
+{"id": "i14", "type": "likert", "text": "Las preguntas del PO-IA eran claras.", "not_applicable": true}
+{"id": "b4", "type": "likert", "text": "¿Cuánto usaste otras herramientas de IA?", "scale": ["No las usé", "Poco", "Mucho"], "scale_start": 0}
+{"id": "b1", "type": "multiple", "text": "¿Cómo lo verificaste?", "options": [{"id": "team", "text": "Lo consulté con mi equipo"}, {"id": "other", "text": "Otro"}]}
 ```
 
-El archivo se lee al arrancar la API, así que un cambio se ve después de reiniciar. Si tiene un error (falta un flujo, un tipo no existe, un campo mal escrito o repetido, ids repetidos), la API no arranca y dice qué está mal. Cada respuesta guarda el texto de las preguntas y la escala con que se respondió: cambiar el archivo entre experiencias no altera las respuestas ya guardadas.
+El archivo se lee al arrancar la API, así que un cambio se ve después de reiniciar. Si tiene un error (falta un flujo, un tipo no existe, un campo mal escrito, repetido o puesto en una pregunta de otro tipo, ids repetidos), la API no arranca y dice qué está mal. Cada respuesta guarda el texto de las preguntas y la escala con que se respondió, y también la escala propia o las opciones de cada pregunta: cambiar el archivo entre experiencias no altera las respuestas ya guardadas. La instrucción no se guarda con la respuesta.
 
 ### API: Definition of Done
 

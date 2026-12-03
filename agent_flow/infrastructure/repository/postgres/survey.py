@@ -2,7 +2,15 @@ from psycopg.errors import UniqueViolation
 from psycopg.types.json import Jsonb
 
 from agent_flow.application.ports import SurveyRepository
-from agent_flow.domain.survey import Answer, Moment, QuestionType, SurveyAlreadyAnswered, SurveyFlow, SurveyResponse
+from agent_flow.domain.survey import (
+    Answer,
+    Moment,
+    Option,
+    QuestionType,
+    SurveyAlreadyAnswered,
+    SurveyFlow,
+    SurveyResponse,
+)
 from agent_flow.infrastructure.repository.postgres.database import connect, create_schema
 
 SCHEMA = (
@@ -13,7 +21,8 @@ SCHEMA = (
         flow        text NOT NULL,
         key         text NOT NULL,   -- the task, the sprint number or the story run
         scale       jsonb NOT NULL,  -- labels of the scale the response was given with
-        answers     jsonb NOT NULL,  -- [{id, type, text, answer}] in the questionnaire's order
+        answers     jsonb NOT NULL,  -- [{id, type, text, answer}] in the questionnaire's order; an answer with its
+                                     -- own scale adds {scale, scale_start}, and a multiple one {options}
         machine     text NOT NULL,
         created_at  timestamptz NOT NULL,
         PRIMARY KEY (session_id, moment)
@@ -61,9 +70,7 @@ def as_row(response: SurveyResponse) -> dict:
         "flow": response.flow.value,
         "key": response.key,
         "scale": Jsonb(list(response.scale)),
-        "answers": Jsonb(
-            [{"id": a.id, "type": a.type.value, "text": a.text, "answer": a.answer} for a in response.answers]
-        ),
+        "answers": Jsonb([_as_item(answer) for answer in response.answers]),
         "machine": response.machine,
         "created_at": response.at,
     }
@@ -75,10 +82,38 @@ def to_response(row: dict) -> SurveyResponse:
         session_id=row["session_id"],
         key=row["key"],
         moment=Moment(row["moment"]),
-        answers=tuple(
-            Answer(a["id"], QuestionType(a["type"]), a["text"], a["answer"]) for a in row["answers"]
-        ),
+        answers=tuple(_to_answer(item) for item in row["answers"]),
         scale=tuple(row["scale"]),
         machine=row["machine"],
         at=row["created_at"],
+    )
+
+
+def _as_item(answer: Answer) -> dict:
+    marked = isinstance(answer.answer, tuple)
+    item = {
+        "id": answer.id,
+        "type": answer.type.value,
+        "text": answer.text,
+        "answer": list(answer.answer) if marked else answer.answer,
+    }
+    if answer.scale is not None:
+        item["scale"] = list(answer.scale)
+        item["scale_start"] = answer.scale_start
+    if answer.options:
+        item["options"] = [{"id": option.id, "text": option.text} for option in answer.options]
+    return item
+
+
+def _to_answer(item: dict) -> Answer:
+    """The rows stored before the answers had their own scale or options do not have those keys."""
+    marked = isinstance(item["answer"], list)
+    return Answer(
+        item["id"],
+        QuestionType(item["type"]),
+        item["text"],
+        tuple(item["answer"]) if marked else item["answer"],
+        scale=tuple(item["scale"]) if "scale" in item else None,
+        scale_start=item.get("scale_start", 1),
+        options=tuple(Option(option["id"], option["text"]) for option in item.get("options", [])),
     )
