@@ -3,10 +3,11 @@ import { flushSync } from 'react-dom'
 import { ApiError, errorMessage } from '../api/client'
 import ErrorAlert from '../ui/ErrorAlert'
 import LikertLine from './LikertLine'
-import { missingOf, scaleOf, toSend, type Answers, type Question, type Questionnaire, type SurveyFlow, type Value } from './model'
+import { missingOf, scaleOf, sectionsOf, toSend, type Answers, type Question, type Questionnaire, type SurveyFlow, type Value } from './model'
 import MultipleChoice from './MultipleChoice'
 import OpenAnswer from './OpenAnswer'
 import { useSendSurvey } from './queries'
+import Sections from './Sections'
 
 type Props = {
   flow: SurveyFlow
@@ -52,54 +53,59 @@ export default function SurveyForm({ flow, sessionId, questionnaire, onConflict 
     block?.querySelector<HTMLElement>('input, textarea')?.focus({ preventScroll: true })
   }
 
+  // One question with the control of its kind.
+  function field(question: Question) {
+    const name = `${id}-${question.id}`
+    const value = answers[question.id]
+    const missing = tried && pending.includes(question)
+    switch (question.type) {
+      case 'likert':
+        return (
+          <LikertLine
+            key={question.id}
+            id={question.id}
+            name={name}
+            statement={question.text}
+            labels={scaleOf(question, questionnaire.scale)}
+            start={question.scale_start}
+            notApplicable={question.not_applicable}
+            reserve={anyNotApplicable}
+            value={value}
+            missing={missing}
+            onChange={(point) => answer(question, point)}
+          />
+        )
+      case 'multiple':
+        return (
+          <MultipleChoice
+            key={question.id}
+            name={name}
+            question={question}
+            value={Array.isArray(value) ? value : []}
+            missing={missing}
+            onChange={(marked) => answer(question, marked)}
+          />
+        )
+      case 'open':
+        return (
+          <OpenAnswer
+            key={question.id}
+            name={name}
+            question={question}
+            value={typeof value === 'string' ? value : ''}
+            missing={missing}
+            onChange={(text) => answer(question, text)}
+          />
+        )
+    }
+  }
+
   return (
     <form ref={form} className="survey__form" onSubmit={submit} noValidate>
       <div className="survey__body" inert={send.isPending}>
-        {questionnaire.questions.map((question) => {
-          const name = `${id}-${question.id}`
-          const value = answers[question.id]
-          const missing = tried && pending.includes(question)
-          switch (question.type) {
-            case 'likert':
-              return (
-                <LikertLine
-                  key={question.id}
-                  id={question.id}
-                  name={name}
-                  statement={question.text}
-                  labels={scaleOf(question, questionnaire.scale)}
-                  start={question.scale_start}
-                  notApplicable={question.not_applicable}
-                  reserve={anyNotApplicable}
-                  value={value}
-                  missing={missing}
-                  onChange={(point) => answer(question, point)}
-                />
-              )
-            case 'multiple':
-              return (
-                <MultipleChoice
-                  key={question.id}
-                  name={name}
-                  question={question}
-                  value={Array.isArray(value) ? value : []}
-                  missing={missing}
-                  onChange={(marked) => answer(question, marked)}
-                />
-              )
-            case 'open':
-              return (
-                <OpenAnswer
-                  key={question.id}
-                  name={name}
-                  question={question}
-                  value={typeof value === 'string' ? value : ''}
-                  missing={missing}
-                  onChange={(text) => answer(question, text)}
-                />
-              )
-          }
-        })}
+        <Sections sections={sectionsOf(questionnaire)} answers={answers}>
+          {field}
+        </Sections>
       </div>
       {send.isError && !conflict && (
         <div className="survey__error">

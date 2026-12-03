@@ -1140,6 +1140,8 @@ export interface components {
             scale_start: number;
             /** Options */
             options: components["schemas"]["SurveyOptionResponse"][];
+            /** Section */
+            section: string | null;
         };
         /** TaskMetricsResponse */
         TaskMetricsResponse: {

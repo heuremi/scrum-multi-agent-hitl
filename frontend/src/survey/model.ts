@@ -52,6 +52,29 @@ export function toSend(questionnaire: Questionnaire, answers: Answers): Record<s
   return sent
 }
 
+/** A run of questions under one title; the title is null when the questionnaire gives none. */
+export type Section = { title: string | null; questions: Question[] }
+
+/** The questions in the order they are asked, grouped while their section stays the same. */
+export function sectionsOf(questionnaire: Questionnaire): Section[] {
+  const sections: Section[] = []
+  for (const question of questionnaire.questions) {
+    const last = sections.at(-1)
+    if (last && last.title === question.section) {
+      last.questions.push(question)
+    } else {
+      sections.push({ title: question.section, questions: [question] })
+    }
+  }
+  return sections
+}
+
+/** How many required questions of a section have their answer, and how many it has. */
+export function progressOf(section: Section, answers: Answers): { answered: number; required: number } {
+  const required = section.questions.filter((question) => question.required)
+  return { answered: required.filter((question) => isAnswered(question, answers[question.id])).length, required: required.length }
+}
+
 /** The labels a Likert question is answered on: its own or the questionnaire's. */
 export function scaleOf(question: { scale: string[] | null }, general: string[]): string[] {
   return question.scale ?? general

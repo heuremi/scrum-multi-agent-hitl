@@ -102,6 +102,35 @@ test('the survey opens by itself for a session that has not answered, with the q
   expect(document.activeElement).toBe(within(dialog).getByRole('heading', { name: '¿Qué tal fue la sesión?' }))
 })
 
+test('the questions come under the title of their section, with how much of it is answered', async () => {
+  renderSurvey()
+
+  const asked = await screen.findByRole('region', { name: 'Preguntas y refinamiento' })
+  expect(within(asked).getByRole('radiogroup', { name: 'Las preguntas del PO-IA eran claras.' })).toBeTruthy()
+  expect(within(asked).getByRole('textbox', { name: '¿Qué cambiarías de lo que propuso el PO-IA?' })).toBeTruthy()
+  expect(within(asked).getByText('0 de 1')).toBeTruthy()
+  expect(screen.getAllByRole('region').map((section) => within(section).getByRole('heading').textContent)).toEqual([
+    'Historias propuestas',
+    'Preguntas y refinamiento',
+    'Bitácora',
+  ])
+
+  await choose('Las preguntas del PO-IA eran claras.', 'No aplica')
+
+  expect(within(asked).getByText('1 de 1')).toBeTruthy()
+  expect(within(screen.getByRole('region', { name: 'Bitácora' })).getByText('0 de 2')).toBeTruthy()
+})
+
+test('a questionnaire without sections shows its questions without titles', async () => {
+  const questions = QUESTIONNAIRE.questions.map((question) => ({ ...question, section: null }))
+  replies[QUESTIONS] = { body: { ...QUESTIONNAIRE, questions } }
+  renderSurvey()
+
+  expect(await screen.findByRole('radiogroup', { name: 'Las historias eran fáciles de entender.' })).toBeTruthy()
+  expect(screen.queryAllByRole('region')).toHaveLength(0)
+  expect(screen.getAllByRole('heading')).toHaveLength(1)
+})
+
 test('a session that already answered is not asked again', async () => {
   replies[RESPONSES] = { body: [ANSWERED] }
   renderSurvey()

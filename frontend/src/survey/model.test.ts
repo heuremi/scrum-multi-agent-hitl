@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { isAnswered, missingOf, NOT_APPLICABLE, toSend, type Answers } from './model'
+import { isAnswered, missingOf, NOT_APPLICABLE, progressOf, sectionsOf, toSend, type Answers } from './model'
 import { QUESTIONNAIRE } from './survey.fixture'
 
 const [i1, i14, change, b1, b4] = QUESTIONNAIRE.questions
@@ -27,4 +27,24 @@ test('what is sent leaves out the empty texts and trims the others', () => {
 
   expect(toSend(QUESTIONNAIRE, answers)).toEqual({ i1: 5, i14: 'not_applicable', b1: ['team', 'knowledge'], b4: 0 })
   expect(toSend(QUESTIONNAIRE, { ...answers, change: ' Menos historias ' }).change).toBe('Menos historias')
+})
+
+test('the questions are grouped while their section stays the same', () => {
+  const sections = sectionsOf(QUESTIONNAIRE)
+
+  expect(sections.map((section) => [section.title, section.questions.map((question) => question.id)])).toEqual([
+    ['Historias propuestas', ['i1']],
+    ['Preguntas y refinamiento', ['i14', 'change']],
+    ['Bitácora', ['b1', 'b4']],
+  ])
+  const untitled = { ...QUESTIONNAIRE, questions: QUESTIONNAIRE.questions.map((question) => ({ ...question, section: null })) }
+  expect(sectionsOf(untitled).map((section) => section.title)).toEqual([null])
+})
+
+test('the progress of a section counts only its required questions', () => {
+  const [, asked, log] = sectionsOf(QUESTIONNAIRE)
+
+  expect(progressOf(asked, {})).toEqual({ answered: 0, required: 1 })
+  expect(progressOf(asked, { i14: NOT_APPLICABLE, change: 'Menos historias' })).toEqual({ answered: 1, required: 1 })
+  expect(progressOf(log, { b1: ['team'] })).toEqual({ answered: 1, required: 2 })
 })

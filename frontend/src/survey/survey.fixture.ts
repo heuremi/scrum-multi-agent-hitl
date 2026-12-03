@@ -9,20 +9,25 @@ const likert = (id: string, text: string, changes: Partial<Question> = {}): Ques
   scale: null,
   scale_start: 1,
   options: [],
+  section: null,
   ...changes,
 })
 
-/** A questionnaire with one question of each kind the API can ask. */
+/** A questionnaire with one question of each kind the API can ask, in three sections. */
 export const QUESTIONNAIRE: Questionnaire = {
   flow: 'user_stories',
   instruction: 'Responde pensando en lo que propuso el PO-IA.',
   scale: ['Muy en desacuerdo', 'En desacuerdo', 'Ni de acuerdo ni en desacuerdo', 'De acuerdo', 'Muy de acuerdo'],
   questions: [
-    likert('i1', 'Las historias eran fáciles de entender.'),
-    likert('i14', 'Las preguntas del PO-IA eran claras.', { not_applicable: true }),
-    { ...likert('change', '¿Qué cambiarías de lo que propuso el PO-IA?'), type: 'open', required: false },
+    likert('i1', 'Las historias eran fáciles de entender.', { section: 'Historias propuestas' }),
+    likert('i14', 'Las preguntas del PO-IA eran claras.', { not_applicable: true, section: 'Preguntas y refinamiento' }),
     {
-      ...likert('b1', '¿Cómo verificaste lo que propuso el PO-IA?'),
+      ...likert('change', '¿Qué cambiarías de lo que propuso el PO-IA?', { section: 'Preguntas y refinamiento' }),
+      type: 'open',
+      required: false,
+    },
+    {
+      ...likert('b1', '¿Cómo verificaste lo que propuso el PO-IA?', { section: 'Bitácora' }),
       type: 'multiple',
       options: [
         { id: 'knowledge', text: 'Lo comparé con lo que sé del producto' },
@@ -33,6 +38,7 @@ export const QUESTIONNAIRE: Questionnaire = {
     likert('b4', '¿Cuánto usaste otras herramientas de IA?', {
       scale: ['No las usé', 'No me sirvieron nada', 'Me sirvieron poco', 'Me sirvieron bastante', 'Me sirvieron mucho'],
       scale_start: 0,
+      section: 'Bitácora',
     }),
   ],
 }

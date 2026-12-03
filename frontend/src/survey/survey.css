@@ -154,7 +154,8 @@
   /* Reaching the end of the questions must not scroll the page behind the veil. */
   overscroll-behavior: contain;
   scrollbar-width: thin;
-  scroll-padding-block: 1.25rem;
+  /* At the top, room for the title of the section that waits there. */
+  scroll-padding-block: 3.25rem 1.25rem;
   transition: opacity 150ms var(--ease-out);
 }
 
@@ -203,6 +204,43 @@
 .survey__count--missing {
   color: var(--text-stopped);
   animation: missing-in 150ms var(--ease-out);
+}
+
+/* A section of the questionnaire: its title waits at the top while its questions pass */
+
+.survey-section__head {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.5625rem 1.75rem;
+  border-block: 1px solid var(--border);
+  background: var(--surface-sunken);
+}
+
+.survey-section:first-child .survey-section__head {
+  border-top: 0;
+}
+
+.survey-section__title {
+  font: 700 1rem/1.2 var(--font-cond);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.survey-section__count {
+  flex: none;
+  color: var(--muted);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.survey-section__count--done {
+  color: var(--text-completed);
 }
 
 /* A question: its text as a headline, and under it the way to answer */
@@ -589,6 +627,7 @@ legend.question__text {
   .survey__foot,
   .survey__thanks,
   .survey__failed,
+  .survey-section__head,
   .question {
     padding-left: 1.125rem;
     padding-right: 1.125rem;
