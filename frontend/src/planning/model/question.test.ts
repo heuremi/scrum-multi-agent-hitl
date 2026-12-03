@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { positionOf, proposalOf } from './question'
+import { developerAsksText, positionOf, proposalOf } from './question'
 import { QUESTIONS } from './questions.fixture'
 
 describe('positionOf', () => {
@@ -12,6 +12,19 @@ describe('positionOf', () => {
       step: 'tasks',
       story: { key: 'SCRUM-14', position: 2, total: 3 },
     })
+  })
+
+  test('places the pauses of the Developer for its questions at their step and story', () => {
+    expect(positionOf(QUESTIONS.developerAsksEstimate)).toEqual({ step: 'estimate' })
+    expect(positionOf(QUESTIONS.developerAsksTasks)).toEqual({
+      step: 'tasks',
+      story: { key: 'SCRUM-14', position: 2, total: 3 },
+    })
+  })
+
+  test('reads the story of a pause whose title has parentheses', () => {
+    const question = QUESTIONS.developerAsksTasks.replace('Inicio de sesión', 'Login (OAuth) (beta)')
+    expect(positionOf(question)).toEqual({ step: 'tasks', story: { key: 'SCRUM-14', position: 2, total: 3 } })
   })
 
   test('has no step for a missing question or one it does not know', () => {
@@ -106,10 +119,32 @@ describe('proposalOf', () => {
     })
   })
 
+  test('has no proposal in a pause of the Developer for its questions', () => {
+    expect(proposalOf(QUESTIONS.developerAsksEstimate)).toBeNull()
+    expect(proposalOf(QUESTIONS.developerAsksTasks)).toBeNull()
+  })
+
   test('does not read a question whose text it does not know, so the screen shows it as written', () => {
     expect(proposalOf(null)).toBeNull()
     expect(proposalOf('The Developer needs the repository URL before it can go on.')).toBeNull()
     expect(proposalOf(QUESTIONS.tasks.replace(/^Total: .*$/m, ''))).toBeNull()
     expect(proposalOf(QUESTIONS.selection.replace(/^In the sprint .*$/m, 'In the sprint:'))).toBeNull()
+  })
+})
+
+describe('developerAsksText', () => {
+  test('says in Spanish what the Developer needs the answers for', () => {
+    expect(developerAsksText(QUESTIONS.developerAsksEstimate)).toBe(
+      'El Developer necesita tus respuestas para estimar las historias candidatas.',
+    )
+    expect(developerAsksText(QUESTIONS.developerAsksTasks)).toBe(
+      'El Developer necesita tus respuestas para dividir SCRUM-14 en subtareas.',
+    )
+  })
+
+  test('has no text for a question that is not a pause of the Developer', () => {
+    expect(developerAsksText(null)).toBeNull()
+    expect(developerAsksText(QUESTIONS.selection)).toBeNull()
+    expect(developerAsksText(QUESTIONS.tasks)).toBeNull()
   })
 })

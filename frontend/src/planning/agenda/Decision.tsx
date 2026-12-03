@@ -3,15 +3,26 @@ import RetryActions from '../../ui/RetryActions'
 import SystemNote from '../../ui/SystemNote'
 import { APPROVAL } from '../model/question'
 import { useAbandon, useAnswer, useRetry } from '../queries'
+import DeveloperQuestions from './DeveloperQuestions'
 import type { Live, OnHint } from './live'
 
-/** Approve or ask for changes in the waiting proposal; only the machine that drives the planning can. */
+/** Approve or ask for changes in the waiting proposal, or answer the Developer's questions; only the machine that drives the planning can. */
 export function Decision({ live, onHint }: { live: Live; onHint: OnHint }) {
   const { planning } = live.sprint
   const answer = useAnswer()
   const abandon = useAbandon()
   const question = planning.question ?? ''
 
+  if (planning.questions.length > 0) {
+    return (
+      <DeveloperQuestions
+        key={JSON.stringify(planning.questions)}
+        live={live}
+        abandonQuestion={abandonQuestion(live)}
+        onHint={onHint}
+      />
+    )
+  }
   if (!planning.mine) {
     return <SystemNote>La respuesta se da desde la máquina que conduce este planning.</SystemNote>
   }

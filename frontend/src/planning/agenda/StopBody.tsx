@@ -1,6 +1,6 @@
 import SystemNote from '../../ui/SystemNote'
 import type { TopicState } from '../model/agenda'
-import type { Position } from '../model/question'
+import { developerAsksText, type Position } from '../model/question'
 import { TOPICS, type Topic } from '../model/topics'
 import { PointChips } from '../proposal/Chips'
 import CurrentProposal from '../proposal/CurrentProposal'
@@ -53,8 +53,14 @@ function Current({ topic, live, onHint }: { topic: Topic; live: Live; onHint: On
     case 'waiting':
       return (
         <>
-          <Feedback live={live} />
-          <CurrentProposal question={planning.question ?? ''} />
+          {planning.questions.length > 0 ? (
+            <DeveloperAsks question={planning.question ?? ''} />
+          ) : (
+            <>
+              <Feedback live={live} />
+              <CurrentProposal question={planning.question ?? ''} />
+            </>
+          )}
           <Decision live={live} onHint={onHint} />
         </>
       )
@@ -70,6 +76,12 @@ function Current({ topic, live, onHint }: { topic: Topic; live: Live; onHint: On
     case 'abandoned':
       return <SystemNote>Se abandonó el planning en este paso.</SystemNote>
   }
+}
+
+/** Why the Developer waits for answers, in Spanish; a pause this screen does not know shows as written. */
+function DeveloperAsks({ question }: { question: string }) {
+  const text = developerAsksText(question)
+  return text ? <p className="stop__summary">{text}</p> : <Verbatim text={question} open />
 }
 
 function runningText(actor: string, position: Position | null, topic: Topic): string {

@@ -1,5 +1,5 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { fireEvent, render, screen } from '@testing-library/react'
+import { focusManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { Planning, Sprint } from './model/planning'
 import { QUESTIONS } from './model/questions.fixture'
@@ -8,12 +8,17 @@ import PlanningPage from './PlanningPage'
 type Reply = { status?: number; body: unknown }
 
 let replies: Record<string, Reply | Reply[]>
+let requests: { route: string; body: unknown }[]
 
 beforeEach(() => {
   replies = {}
+  requests = []
   localStorage.clear()
   vi.stubGlobal('fetch', async (request: Request) => {
-    const reply = nextReply(`${request.method} ${new URL(request.url).pathname}`)
+    const route = `${request.method} ${new URL(request.url).pathname}`
+    const text = await request.text()
+    requests.push({ route, body: text ? JSON.parse(text) : undefined })
+    const reply = nextReply(route)
     return new Response(JSON.stringify(reply.body), {
       status: reply.status ?? 200,
       headers: { 'Content-Type': 'application/json' },
@@ -23,6 +28,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.unstubAllGlobals()
+  focusManager.setFocused(undefined)
 })
 
 function nextReply(route: string): Reply {
@@ -79,4 +85,90 @@ test('pointing at Aprobar lights the rail only while its question stands', async
   // The button leaves with its question without a pointer leave: the next question starts unlit.
   await screen.findByText('Panel de administración')
   expect(agenda().className).not.toContain('agenda--preview')
+})
+
+function sent(route: string) {
+  return requests.filter((request) => request.route === route)
+}
+
+const STORAGE = {
+  header: 'History',
+  question: 'Where is the history stored today?',
+  multi_select: false,
+  options: [
+    { label: 'Session memory', description: 'Only while the app runs.' },
+    { label: 'Per user', description: 'It survives restarts.' },
+  ],
+}
+const ROOMS = { header: 'Rooms', question: 'How is the room detail shown?', multi_select: false, options: [] }
+
+test('the questions of the Developer while it estimates are answered with options instead of a review', async () => {
+  replies['GET /api/sprint'] = [
+    { body: sprint({ question: QUESTIONS.developerAsksEstimate, questions: [STORAGE, ROOMS] }) },
+    { body: sprint({ status: 'running' }) },
+  ]
+  replies['POST /api/sprint/planning/answer'] = { status: 202, body: planning({ status: 'running' }) }
+
+  renderPage()
+  expect(await screen.findByText('El Developer necesita tus respuestas para estimar las historias candidatas.')).toBeTruthy()
+  expect(screen.queryByText(QUESTIONS.developerAsksEstimate)).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Aprobar' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Pedir cambios' })).toBeNull()
+  fireEvent.click(screen.getByRole('radio', { name: /^Session memory/ }))
+  fireEvent.click(screen.getByRole('checkbox', { name: /^No sé/ }))
+  fireEvent.click(screen.getByRole('button', { name: 'Enviar respuestas' }))
+
+  // The answered pause keeps the planning at the estimate while the Developer goes on.
+  expect(await screen.findByText(/El Developer está estimando las historias/)).toBeTruthy()
+  expect(sent('POST /api/sprint/planning/answer')[0].body).toEqual({
+    answers: [
+      { selected: ['Session memory'], other: '', unknown: false },
+      { selected: [], other: '', unknown: true },
+    ],
+  })
+})
+
+test('the questions of the Developer while it breaks a story down name that story', async () => {
+  replies['GET /api/sprint'] = { body: sprint({ question: QUESTIONS.developerAsksTasks, questions: [STORAGE] }) }
+
+  renderPage()
+  expect(await screen.findByText('El Developer necesita tus respuestas para dividir SCRUM-14 en subtareas.')).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'Enviar respuesta' })).toBeTruthy()
+  expect(screen.queryByRole('button', { name: 'Aprobar' })).toBeNull()
+})
+
+test('questions behind a pause the screen does not know are still answered with the form', async () => {
+  replies['GET /api/sprint'] = { body: sprint({ question: 'The Developer needs your answers.', questions: [STORAGE] }) }
+
+  renderPage()
+  expect(await screen.findByRole('radio', { name: /^Session memory/ })).toBeTruthy()
+  expect(screen.queryByRole('button', { name: 'Pedir cambios' })).toBeNull()
+})
+
+test('new questions that arrive while the page waits start a fresh form', async () => {
+  replies['GET /api/sprint'] = [
+    { body: sprint({ question: QUESTIONS.developerAsksEstimate, questions: [ROOMS] }) },
+    { body: sprint({ question: QUESTIONS.developerAsksEstimate, questions: [STORAGE, ROOMS] }) },
+  ]
+
+  renderPage()
+  fireEvent.change(await screen.findByLabelText('Tu respuesta: How is the room detail shown?'), {
+    target: { value: 'A screen' },
+  })
+  act(() => focusManager.setFocused(false))
+  act(() => focusManager.setFocused(true))
+
+  expect(await screen.findByRole('radio', { name: /^Session memory/ })).toBeTruthy()
+  expect((screen.getByLabelText('Tu respuesta: How is the room detail shown?') as HTMLTextAreaElement).value).toBe('')
+})
+
+test('the questions of a planning another machine drives are listed without a form', async () => {
+  replies['GET /api/sprint'] = {
+    body: sprint({ question: QUESTIONS.developerAsksEstimate, questions: [STORAGE], mine: false }),
+  }
+
+  renderPage()
+  expect(await screen.findByText(/Where is the history stored today\?/)).toBeTruthy()
+  expect(screen.queryByRole('button', { name: /Enviar respuesta/ })).toBeNull()
+  expect(screen.getByText('La respuesta se da desde la máquina que conduce este planning.')).toBeTruthy()
 })
