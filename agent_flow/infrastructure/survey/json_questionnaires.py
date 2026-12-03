@@ -2,12 +2,28 @@ import json
 from pathlib import Path
 
 from agent_flow.application.ports import Questionnaires
-from agent_flow.domain.survey import InvalidQuestionnaire, Questionnaire, QuestionType, SurveyFlow, SurveyQuestion
+from agent_flow.domain.survey import (
+    InvalidQuestionnaire,
+    Option,
+    Questionnaire,
+    QuestionType,
+    SurveyFlow,
+    SurveyQuestion,
+)
 
 QUESTIONNAIRES_FILE = Path(__file__).with_name("questionnaires.json")
 
-FLOW_FIELDS = {"scale", "questions"}
-QUESTION_FIELDS = {"id", "type", "text", "required"}
+FLOW_FIELDS = {"scale", "questions", "instruction"}
+QUESTION_FIELDS = {"id", "type", "text", "required", "not_applicable", "scale", "scale_start", "options"}
+OPTION_FIELDS = {"id", "text"}
+# The fields only one type of question can have.
+FIELDS_OF_ONE_TYPE = {
+    "required": QuestionType.OPEN,
+    "not_applicable": QuestionType.LIKERT,
+    "scale": QuestionType.LIKERT,
+    "scale_start": QuestionType.LIKERT,
+    "options": QuestionType.MULTIPLE,
+}
 
 
 class JsonQuestionnaires(Questionnaires):
@@ -72,7 +88,10 @@ def _questionnaire(data: object) -> Questionnaire:
     questions = data.get("questions")
     if not isinstance(questions, list):
         raise InvalidQuestionnaire("the questions must be a list")
-    return Questionnaire(tuple(scale), tuple(_question(question) for question in questions))
+    instruction = data.get("instruction")
+    if instruction is not None and not isinstance(instruction, str):
+        raise InvalidQuestionnaire("the instruction must be a text")
+    return Questionnaire(tuple(scale), tuple(_question(question) for question in questions), instruction)
 
 
 def _question(data: object) -> SurveyQuestion:
@@ -85,14 +104,51 @@ def _question(data: object) -> SurveyQuestion:
     try:
         question_type = QuestionType(data["type"])
     except ValueError:
-        raise InvalidQuestionnaire(f"question {data['id']}: unknown type {data['type']!r} (likert or open)") from None
-    if "required" in data:
-        if question_type == QuestionType.LIKERT:
-            raise InvalidQuestionnaire(f"question {data['id']}: required is only for open questions")
-        if not isinstance(data["required"], bool):
-            raise InvalidQuestionnaire(f"question {data['id']}: required must be true or false")
-    required = question_type == QuestionType.LIKERT or data.get("required", False)
-    return SurveyQuestion(data["id"], question_type, data["text"], required)
+        raise InvalidQuestionnaire(
+            f"question {data['id']}: unknown type {data['type']!r} (likert, open or multiple)"
+        ) from None
+    try:
+        return SurveyQuestion(data["id"], question_type, data["text"], **_fields_of_the_type(data, question_type))
+    except InvalidQuestionnaire as error:
+        raise InvalidQuestionnaire(f"question {data['id']}: {error}") from error
+
+
+def _fields_of_the_type(data: dict, question_type: QuestionType) -> dict:
+    """The fields of SurveyQuestion that depend on its type, with the shape the file must give them."""
+    for field, only_type in FIELDS_OF_ONE_TYPE.items():
+        if field in data and question_type != only_type:
+            raise InvalidQuestionnaire(f"{field} is only for {only_type} questions")
+    for field in ("required", "not_applicable"):
+        if field in data and not isinstance(data[field], bool):
+            raise InvalidQuestionnaire(f"{field} must be true or false")
+    fields = {
+        "required": question_type != QuestionType.OPEN or data.get("required", False),
+        "not_applicable": data.get("not_applicable", False),
+    }
+    if "scale" in data:
+        if not isinstance(data["scale"], list) or not all(isinstance(label, str) for label in data["scale"]):
+            raise InvalidQuestionnaire("scale must be a list of labels")
+        fields["scale"] = tuple(data["scale"])
+    if "scale_start" in data:
+        start = data["scale_start"]
+        if "scale" not in data:
+            raise InvalidQuestionnaire("scale_start needs the question to have its own scale")
+        if isinstance(start, bool) or not isinstance(start, int):
+            raise InvalidQuestionnaire("scale_start must be a whole number")
+        fields["scale_start"] = start
+    if question_type == QuestionType.MULTIPLE:
+        fields["options"] = _options(data.get("options"))
+    return fields
+
+
+def _options(data: object) -> tuple[Option, ...]:
+    if not isinstance(data, list) or not all(isinstance(option, dict) for option in data):
+        raise InvalidQuestionnaire("options must be a list of objects with an id and a text")
+    for option in data:
+        _check_fields(option, OPTION_FIELDS, "an option")
+        if not isinstance(option.get("id"), str) or not isinstance(option.get("text"), str):
+            raise InvalidQuestionnaire("each option needs a text in id and in text")
+    return tuple(Option(option["id"], option["text"]) for option in data)
 
 
 def _check_fields(data: dict, allowed: set[str], what: str) -> None:

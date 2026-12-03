@@ -1,9 +1,11 @@
 import pytest
 
 from agent_flow.domain.survey import (
+    NOT_APPLICABLE,
     Answer,
     InvalidQuestionnaire,
     InvalidSurveyAnswer,
+    Option,
     Questionnaire,
     QuestionType,
     SurveyQuestion,
@@ -11,11 +13,17 @@ from agent_flow.domain.survey import (
 
 LIKERT = QuestionType.LIKERT
 OPEN = QuestionType.OPEN
+MULTIPLE = QuestionType.MULTIPLE
 SCALE = ("Muy en desacuerdo", "En desacuerdo", "Ni de acuerdo ni en desacuerdo", "De acuerdo", "Muy de acuerdo")
 LIKERT_USEFUL = SurveyQuestion("useful", LIKERT, "El agente me fue útil", True)
 LIKERT_TRUST = SurveyQuestion("trust", LIKERT, "Confío en el trabajo del agente", True)
 OPEN_CHANGE = SurveyQuestion("change", OPEN, "¿Qué cambiarías de la sesión?", False)
 QUESTIONNAIRE = Questionnaire(SCALE, (LIKERT_USEFUL, LIKERT_TRUST, OPEN_CHANGE))
+USE_SCALE = ("No las usé", "Nada", "Poco", "Bastante", "Mucho")
+USE = SurveyQuestion("use", LIKERT, "¿Cuánto usaste otras herramientas?", True, scale=USE_SCALE, scale_start=0)
+ASKED = SurveyQuestion("asked", LIKERT, "Las preguntas eran claras.", True, not_applicable=True)
+OPTIONS = (Option("knowledge", "Lo comparé"), Option("team", "Lo consulté"), Option("other", "Otro"))
+HOW = SurveyQuestion("how", MULTIPLE, "¿Cómo lo verificaste?", True, options=OPTIONS)
 
 
 def answer_of(answers, question_id):
@@ -127,3 +135,113 @@ def test_an_open_answer_has_at_most_2000_characters():
 def test_an_open_answer_must_be_text():
     with pytest.raises(InvalidSurveyAnswer, match="change"):
         QUESTIONNAIRE.answers({"useful": 4, "trust": 5, "change": 5})
+
+
+def test_an_instruction_cannot_be_empty():
+    with pytest.raises(InvalidQuestionnaire):
+        Questionnaire(SCALE, (LIKERT_USEFUL,), instruction="  ")
+
+
+def test_only_likert_questions_can_be_not_applicable():
+    with pytest.raises(InvalidQuestionnaire, match="change"):
+        Questionnaire(SCALE, (SurveyQuestion("change", OPEN, "t", False, not_applicable=True),))
+
+
+def test_only_likert_questions_have_their_own_scale():
+    with pytest.raises(InvalidQuestionnaire, match="change"):
+        Questionnaire(SCALE, (SurveyQuestion("change", OPEN, "t", False, scale=("a", "b")),))
+
+
+@pytest.mark.parametrize("scale", [("a",), ("a", " ")])
+def test_an_own_scale_needs_at_least_two_labels(scale):
+    with pytest.raises(InvalidQuestionnaire, match="use"):
+        Questionnaire(SCALE, (SurveyQuestion("use", LIKERT, "t", True, scale=scale),))
+
+
+@pytest.mark.parametrize("start", [-1, True, 1.0])
+def test_the_first_point_is_a_whole_number_from_zero(start):
+    with pytest.raises(InvalidQuestionnaire, match="use"):
+        Questionnaire(SCALE, (SurveyQuestion("use", LIKERT, "t", True, scale=USE_SCALE, scale_start=start),))
+
+
+def test_the_first_point_needs_an_own_scale():
+    with pytest.raises(InvalidQuestionnaire, match="use"):
+        Questionnaire(SCALE, (SurveyQuestion("use", LIKERT, "t", True, scale_start=0),))
+
+
+@pytest.mark.parametrize("options", [(), (Option("a", "A"),)])
+def test_a_multiple_question_needs_at_least_two_options(options):
+    with pytest.raises(InvalidQuestionnaire, match="how"):
+        Questionnaire(SCALE, (SurveyQuestion("how", MULTIPLE, "t", True, options=options),))
+
+
+def test_option_ids_cannot_repeat():
+    with pytest.raises(InvalidQuestionnaire, match="how"):
+        Questionnaire(SCALE, (SurveyQuestion("how", MULTIPLE, "t", True, options=(Option("a", "A"), Option("a", "B"))),))
+
+
+@pytest.mark.parametrize("option", [Option(" ", "A"), Option("a", " ")])
+def test_option_id_and_text_cannot_be_empty(option):
+    with pytest.raises(InvalidQuestionnaire, match="how"):
+        Questionnaire(SCALE, (SurveyQuestion("how", MULTIPLE, "t", True, options=(option, Option("b", "B"))),))
+
+
+def test_only_multiple_questions_have_options():
+    with pytest.raises(InvalidQuestionnaire, match="useful"):
+        Questionnaire(SCALE, (SurveyQuestion("useful", LIKERT, "t", True, options=OPTIONS),))
+
+
+def test_multiple_questions_are_always_required():
+    with pytest.raises(InvalidQuestionnaire, match="how"):
+        Questionnaire(SCALE, (SurveyQuestion("how", MULTIPLE, "t", False, options=OPTIONS),))
+
+
+def test_a_questionnaire_keeps_its_instruction():
+    assert Questionnaire(SCALE, (LIKERT_USEFUL,), instruction="Piensa en la propuesta").instruction == "Piensa en la propuesta"
+    assert QUESTIONNAIRE.instruction is None
+
+
+@pytest.mark.parametrize("point", [0, 4])
+def test_a_question_with_its_own_scale_is_answered_on_it(point):
+    assert Questionnaire(SCALE, (USE,)).answers({"use": point})[0].answer == point
+
+
+@pytest.mark.parametrize("point", [5, -1, False, True])
+def test_a_point_outside_the_own_scale_is_rejected(point):
+    with pytest.raises(InvalidSurveyAnswer, match="use"):
+        Questionnaire(SCALE, (USE,)).answers({"use": point})
+
+
+def test_not_applicable_is_an_answer_where_the_question_allows_it():
+    questionnaire = Questionnaire(SCALE, (ASKED,))
+
+    assert questionnaire.answers({"asked": "not_applicable"})[0].answer == NOT_APPLICABLE
+    assert questionnaire.answers({"asked": 2})[0].answer == 2
+
+
+def test_not_applicable_is_rejected_where_the_question_does_not_allow_it():
+    with pytest.raises(InvalidSurveyAnswer, match="useful"):
+        QUESTIONNAIRE.answers({"useful": "not_applicable", "trust": 3})
+
+
+def test_a_multiple_answer_keeps_the_marked_options_in_the_question_order():
+    assert Questionnaire(SCALE, (HOW,)).answers({"how": ["team", "knowledge"]})[0].answer == ("knowledge", "team")
+
+
+@pytest.mark.parametrize(
+    "marked", [None, [], "knowledge", ["knowledge", "knowledge"], ["nope"], [1], {"knowledge": True}]
+)
+def test_a_multiple_answer_is_a_list_of_known_options_without_repeats(marked):
+    with pytest.raises(InvalidSurveyAnswer, match="how"):
+        Questionnaire(SCALE, (HOW,)).answers({"how": marked})
+
+
+def test_answers_keep_what_each_question_was_asked_with():
+    answers = Questionnaire(SCALE, (LIKERT_USEFUL, USE, HOW)).answers({"useful": 4, "use": 0, "how": ["other"]})
+
+    assert answers == (
+        Answer("useful", LIKERT, "El agente me fue útil", 4),
+        Answer("use", LIKERT, "¿Cuánto usaste otras herramientas?", 0, scale=USE_SCALE, scale_start=0),
+        Answer("how", MULTIPLE, "¿Cómo lo verificaste?", ("other",), options=OPTIONS),
+    )
+    assert (answers[0].scale, answers[0].scale_start, answers[0].options) == (None, 1, ())
