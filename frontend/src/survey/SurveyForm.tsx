@@ -26,6 +26,7 @@ export default function SurveyForm({ flow, sessionId, questionnaire, onConflict 
   const required = questionnaire.questions.filter((question) => question.required)
   const pending = missingOf(questionnaire, answers)
   const conflict = send.error instanceof ApiError && send.error.status === 409
+  const anyNotApplicable = questionnaire.questions.some((question) => question.not_applicable)
 
   function answer(question: Question, value: Value) {
     setAnswers((current) => ({ ...current, [question.id]: value }))
@@ -69,6 +70,7 @@ export default function SurveyForm({ flow, sessionId, questionnaire, onConflict 
                   labels={scaleOf(question, questionnaire.scale)}
                   start={question.scale_start}
                   notApplicable={question.not_applicable}
+                  reserve={anyNotApplicable}
                   value={value}
                   missing={missing}
                   onChange={(point) => answer(question, point)}
@@ -101,7 +103,10 @@ export default function SurveyForm({ flow, sessionId, questionnaire, onConflict 
       </div>
       {send.isError && !conflict && (
         <div className="survey__error">
-          <ErrorAlert>No se pudo guardar la encuesta. {errorMessage(send.error)}</ErrorAlert>
+          <ErrorAlert>
+            No se pudo guardar la encuesta. Tus respuestas siguen aquí: envíalas de nuevo.{'\n'}
+            {errorMessage(send.error)}
+          </ErrorAlert>
         </div>
       )}
       <div className="survey__foot">
@@ -112,7 +117,7 @@ export default function SurveyForm({ flow, sessionId, questionnaire, onConflict 
               : `Faltan ${pending.length} respuestas`
             : `${required.length - pending.length} de ${required.length} respondidas`}
         </span>
-        <button className="button" disabled={send.isPending || conflict}>
+        <button className="button" disabled={send.isPending}>
           {send.isPending ? 'Enviando…' : 'Enviar respuestas'}
         </button>
       </div>

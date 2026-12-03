@@ -130,6 +130,17 @@
   text-wrap: pretty;
 }
 
+.survey__instruction--loading {
+  display: grid;
+  align-content: center;
+  gap: 0.5rem;
+  min-height: 2lh;
+}
+
+.survey__instruction--loading .skeleton {
+  background: var(--navy-raised);
+}
+
 .survey__form {
   display: flex;
   flex-direction: column;
@@ -140,6 +151,8 @@
 .survey__body {
   min-height: 0;
   overflow: auto;
+  /* Reaching the end of the questions must not scroll the page behind the veil. */
+  overscroll-behavior: contain;
   scrollbar-width: thin;
   scroll-padding-block: 1.25rem;
   transition: opacity 150ms var(--ease-out);
@@ -262,7 +275,8 @@ legend.question__text {
   gap: 0.875rem;
 }
 
-/* The scale as a line of stations; "No aplica" waits apart, off the rail */
+/* The scale as a line of stations; "No aplica" waits apart, off the rail.
+   When a questionnaire has it, every scale keeps its place: the stations line up from one question to the next. */
 
 .likert {
   display: grid;
@@ -349,10 +363,6 @@ legend.question__text {
   }
 }
 
-.question--missing .likert__input:not(:checked) + .likert__station {
-  border-color: var(--text-stopped);
-}
-
 .likert__input:checked + .likert__station {
   border-color: var(--navy);
   background: var(--navy);
@@ -383,12 +393,6 @@ legend.question__text {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   align-items: start;
   gap: 0.125rem 1rem;
-  /* The marks line up with the question, not the rows' padding. */
-  margin-inline: -0.625rem;
-}
-
-.question--missing .choice__mark {
-  border-color: var(--text-stopped);
 }
 
 /* An answer in the person's own words */
@@ -574,6 +578,11 @@ legend.question__text {
 
   .survey__title {
     font-size: 1.375rem;
+  }
+
+  /* The instruction wraps to one more line here. */
+  .survey__instruction--loading {
+    min-height: 3lh;
   }
 
   .survey__foot,

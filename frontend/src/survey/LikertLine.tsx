@@ -12,6 +12,8 @@ type Props = {
   start: number
   /** Adds "No aplica", apart from the scale. */
   notApplicable: boolean
+  /** Keeps the place of "No aplica", so every scale of the questionnaire lines up. */
+  reserve: boolean
   value: Value | undefined
   /** Shows that the statement still needs an answer. */
   missing: boolean
@@ -19,7 +21,7 @@ type Props = {
 }
 
 /** One statement and its scale, drawn as a line of stations over native radio buttons. */
-export default function LikertLine({ id, name, statement, labels, start, notApplicable, value, missing, onChange }: Props) {
+export default function LikertLine({ id, name, statement, labels, start, notApplicable, reserve, value, missing, onChange }: Props) {
   return (
     <fieldset
       className={`question ${missing ? 'question--missing' : ''}`.trim()}
@@ -35,11 +37,11 @@ export default function LikertLine({ id, name, statement, labels, start, notAppl
           Elige una opción.
         </p>
       )}
-      <div className={`likert ${notApplicable ? 'likert--apart' : ''}`.trim()}>
+      <div className={`likert ${notApplicable || reserve ? 'likert--apart' : ''}`.trim()}>
         <div className="likert__line" style={{ '--stops': labels.length } as CSSProperties}>
           {labels.map((label, index) => (
             <Stop
-              key={label}
+              key={index}
               name={name}
               label={label}
               checked={value === start + index}

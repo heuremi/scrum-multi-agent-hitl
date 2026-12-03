@@ -111,6 +111,18 @@ test('a session that already answered is not asked again', async () => {
   expect(sent(QUESTIONS)).toHaveLength(0)
 })
 
+test('a session whose responses cannot be checked says so instead of skipping the survey', async () => {
+  replies[RESPONSES] = [{ status: 404, body: { detail: 'No hay una sesión run-1' } }, { body: [] }]
+  renderSurvey()
+
+  expect(await screen.findByText(/No se pudo comprobar si esta sesión ya respondió la encuesta\./)).toBeTruthy()
+  expect(screen.queryByRole('dialog')).toBeNull()
+
+  fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }))
+
+  expect(await screen.findByRole('dialog', { name: '¿Qué tal fue la sesión?' })).toBeTruthy()
+})
+
 test('the answers are not sent while a required question is missing', async () => {
   renderSurvey()
   await choose('Las historias eran fáciles de entender.', 'De acuerdo')
@@ -173,7 +185,7 @@ test('a failed save says so, keeps the answers and can be sent again', async () 
   send()
 
   const alert = await screen.findByRole('alert')
-  expect(alert.textContent).toContain('No se pudo guardar la encuesta.')
+  expect(alert.textContent).toContain('No se pudo guardar la encuesta. Tus respuestas siguen aquí: envíalas de nuevo.')
   expect(alert.textContent).toContain('Sin conexión con la base de datos')
   expect(screen.queryByRole('heading', { name: 'Gracias por responder' })).toBeNull()
   const line = screen.getByRole('radiogroup', { name: 'Las historias eran fáciles de entender.' })

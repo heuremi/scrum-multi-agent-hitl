@@ -114,6 +114,13 @@ export default function SurveyDialog({ flow, sessionId, session, saved, onConfli
           {!done && questionnaire.data?.instruction && (
             <p className="survey__instruction">{questionnaire.data.instruction}</p>
           )}
+          {/* Holds the place of the instruction, so the questions do not jump when they arrive. */}
+          {questionnaire.isPending && (
+            <p className="survey__instruction survey__instruction--loading" aria-hidden="true">
+              <span className="skeleton" />
+              <span className="skeleton" style={{ width: '38%' }} />
+            </p>
+          )}
         </div>
       </header>
       {done ? (

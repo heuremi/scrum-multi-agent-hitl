@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
+import { errorMessage } from '../api/client'
 import Icon from '../ui/Icon'
 import type { SurveyFlow, SurveySession } from './model'
 import { MOMENT, useSurveyResponses } from './queries'
@@ -48,6 +49,23 @@ export default function SessionSurvey({ flow, sessionId, session }: Props) {
         <span>Falta responder la encuesta de esta sesión.</span>
         <button ref={opener} type="button" className="button button--secondary" onClick={() => setView('open')}>
           Responder la encuesta
+        </button>
+      </p>
+    )
+  }
+  // Without knowing whether the session answered, the survey must not go by unnoticed.
+  if (view === 'checking' && responses.isError) {
+    return (
+      <p className="notice survey-pending">
+        <Icon name="alert" />
+        <span>No se pudo comprobar si esta sesión ya respondió la encuesta. {errorMessage(responses.error)}</span>
+        <button
+          type="button"
+          className="button button--secondary"
+          disabled={responses.isFetching}
+          onClick={() => responses.refetch()}
+        >
+          {responses.isFetching ? 'Reintentando…' : 'Reintentar'}
         </button>
       </p>
     )

@@ -57,8 +57,8 @@ function Given({ answer, general }: { answer: SavedAnswer; general: string[] }) 
         {labels[point]}
         {/* Where the answer sits on the scale, at a glance and not clickable. */}
         <span className="survey__mini" aria-hidden="true">
-          {labels.map((label, stop) => (
-            <span key={label} className={`survey__dot ${stop === point ? 'survey__dot--chosen' : ''}`.trim()} />
+          {labels.map((_, stop) => (
+            <span key={stop} className={`survey__dot ${stop === point ? 'survey__dot--chosen' : ''}`.trim()} />
           ))}
         </span>
       </dd>
