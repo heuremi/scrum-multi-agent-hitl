@@ -345,7 +345,8 @@ legend.question__text {
 }
 
 .likert__label {
-  max-width: 8.5rem;
+  /* Narrower than its column, so long names of neighbouring points do not read as one line. */
+  max-width: 7.5rem;
   color: var(--muted);
   font-size: 0.8125rem;
   font-weight: 600;
