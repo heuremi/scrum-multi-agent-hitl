@@ -26,6 +26,7 @@ import {
   type Action,
   type Development,
 } from './status'
+import '../ui/questions.css'
 import './tasks.css'
 
 type Hint = (action: Action | null) => void
