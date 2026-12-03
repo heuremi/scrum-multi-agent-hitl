@@ -2,6 +2,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from agent_flow.application.use_cases.sprint_planning import SprintPlanning
+from agent_flow.application.use_cases.survey import Surveys
 from agent_flow.application.use_cases.task_development import TaskDevelopment
 from agent_flow.application.use_cases.user_stories import UserStories
 from agent_flow.domain.backlog import Backlog
@@ -9,6 +10,7 @@ from agent_flow.domain.story import APPROVED, new_story
 from agent_flow.infrastructure.repository.memory.backlog import MemoryBacklogRepository
 from agent_flow.infrastructure.repository.memory.development_history import MemoryDevelopmentHistory
 from agent_flow.infrastructure.repository.memory.sprint import MemorySprintRepository
+from agent_flow.infrastructure.repository.memory.survey import MemorySurveyRepository
 from agent_flow.infrastructure.repository.memory.task import MemoryTaskRepository
 from agent_flow.interfaces.api.app import create_app
 from tests.fakes import (
@@ -16,6 +18,7 @@ from tests.fakes import (
     FakeDevelopmentWorkflow,
     FakePlanningWorkflow,
     FakeProductBacklog,
+    FakeQuestionnaires,
     FakeStoryWorkflow,
     reviewed,
     waiting,
@@ -46,8 +49,9 @@ def build_client(*steps, backlogs=None, machine=MACHINE, run_in_background=run_n
     user_stories = UserStories(backlogs or MemoryBacklogRepository(), workflow, machine, run_in_background)
     task_development = TaskDevelopment(MemoryTaskRepository(), FakeDevelopmentWorkflow(), MemoryDevelopmentHistory(), machine, run_now)
     sprint_planning = SprintPlanning(MemorySprintRepository(), FakeProductBacklog(), MemoryBacklogRepository(), FakePlanningWorkflow(), machine, run_now)
+    surveys = Surveys(FakeQuestionnaires(), MemorySurveyRepository(), MemoryTaskRepository(), MemorySprintRepository(), MemoryBacklogRepository(), machine)
     return TestClient(
-        create_app(task_development=task_development, user_stories=user_stories, sprint_planning=sprint_planning)
+        create_app(task_development=task_development, user_stories=user_stories, sprint_planning=sprint_planning, surveys=surveys)
     )
 
 

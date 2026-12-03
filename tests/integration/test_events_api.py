@@ -5,16 +5,18 @@ import time
 from fastapi.testclient import TestClient
 
 from agent_flow.application.use_cases.sprint_planning import SprintPlanning
+from agent_flow.application.use_cases.survey import Surveys
 from agent_flow.application.use_cases.task_development import TaskDevelopment
 from agent_flow.application.use_cases.user_stories import UserStories
 from agent_flow.domain.development import DevelopmentEvent, EventKind
 from agent_flow.infrastructure.repository.memory.backlog import MemoryBacklogRepository
 from agent_flow.infrastructure.repository.memory.development_history import MemoryDevelopmentHistory
 from agent_flow.infrastructure.repository.memory.sprint import MemorySprintRepository
+from agent_flow.infrastructure.repository.memory.survey import MemorySurveyRepository
 from agent_flow.infrastructure.repository.memory.task import MemoryTaskRepository
 from agent_flow.interfaces.api.app import create_app
 from agent_flow.interfaces.api.routers import tasks as tasks_router
-from tests.fakes import FakeDevelopmentWorkflow, FakePlanningWorkflow, FakeProductBacklog, FakeStoryWorkflow, waiting
+from tests.fakes import FakeDevelopmentWorkflow, FakePlanningWorkflow, FakeProductBacklog, FakeQuestionnaires, FakeStoryWorkflow, waiting
 
 MACHINE = "this-machine"
 DEVELOPMENT = "/api/tasks/SCRUM-1/development"
@@ -54,7 +56,8 @@ def build_client(workflow=None, history=None, tasks=None, run_in_background=run_
     service = TaskDevelopment(tasks or MemoryTaskRepository(), workflow, history, MACHINE, run_in_background)
     user_stories = UserStories(MemoryBacklogRepository(), FakeStoryWorkflow(), MACHINE, run_now)
     sprint_planning = SprintPlanning(MemorySprintRepository(), FakeProductBacklog(), MemoryBacklogRepository(), FakePlanningWorkflow(), MACHINE, run_now)
-    return TestClient(create_app(task_development=service, user_stories=user_stories, sprint_planning=sprint_planning))
+    surveys = Surveys(FakeQuestionnaires(), MemorySurveyRepository(), MemoryTaskRepository(), MemorySprintRepository(), MemoryBacklogRepository(), MACHINE)
+    return TestClient(create_app(task_development=service, user_stories=user_stories, sprint_planning=sprint_planning, surveys=surveys))
 
 
 def read_stream(client, headers=None):
