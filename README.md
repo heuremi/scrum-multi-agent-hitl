@@ -73,7 +73,7 @@ Para ver los registros del último desarrollo terminado de una tarea: `python ma
 
 ### Métricas
 
-Las métricas se calculan desde los registros cada vez que se piden (`agent_flow/domain/metrics.py`); no se guardan aparte.
+Las métricas se calculan desde los registros cada vez que se piden (`agent_flow/domain/metrics/`, un módulo por ceremonia); no se guardan aparte.
 
 - **Desarrollo de una tarea** (`GET /api/tasks/{key}/development/metrics`, del desarrollo actual ya terminado): los tokens de todas las ejecuciones del Developer, por tipo y en total (Total Tokens), la suma de sus duraciones (Time & Duration), sus preguntas (NHC), las revisiones de código no aprobadas (Human Revision Cost), si se aprobaron el plan y el código (`null` si no llegó a esa revisión) y el Rework Ratio: `reworked_lines` sobre `written_lines` de sus ejecuciones de `code` (`null` si no escribió líneas). Los cambios que hace con comandos no se miden, y `files_changed_by_commands` dice en cuántos archivos pasó. Las métricas son de un desarrollo: si una tarea se desarrolló más de una vez, los anteriores no se suman.
 - **Todas las tareas** (`GET /api/tasks/metrics`): cuenta cada desarrollo terminado, también los anteriores de una tarea que se volvió a desarrollar. La tasa de planes no aprobados es sobre los que llegaron a revisión del plan, y la tasa de aceptación del código, sobre los que llegaron a revisión del código.
