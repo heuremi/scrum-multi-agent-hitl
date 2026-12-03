@@ -28,11 +28,17 @@ export const APPROVAL = 'yes'
 const REVIEW = /\n*Reply "yes" to approve, or describe the changes you want\.\s*$/
 const NOTES = '\n\nNotes from the Developer:\n'
 
+// The pauses while the Developer waits for the answers to its questions with options.
+const ASKS_ESTIMATE = /^The Developer needs your answers to estimate the candidate stories\.$/
+const ASKS_TASKS = /^The Developer needs your answers to break (\S+) .* \(story (\d+) of (\d+)\) into tasks\.$/
+
 const OPENINGS: [RegExp, Step][] = [
   [/^The Product Owner proposes this sprint goal:/, 'goal'],
   [/The Product Owner proposes these stories/, 'candidates'],
   [/^The Developer gave story points/, 'estimate'],
   [/^The Developer broke \S+ .* into tasks:/m, 'tasks'],
+  [ASKS_ESTIMATE, 'estimate'],
+  [/^The Developer needs your answers to break /, 'tasks'],
 ]
 
 const TASKS_HEADER = /^The Developer broke (\S+) (.*) \(([\d.]+) points, story (\d+) of (\d+)\) into tasks:$/m
@@ -49,7 +55,23 @@ export function positionOf(question: string | null | undefined): Position | null
     return { step }
   }
   const header = question.match(TASKS_HEADER)
-  return header ? { step, story: { key: header[1], position: Number(header[4]), total: Number(header[5]) } } : { step }
+  if (header) {
+    return { step, story: { key: header[1], position: Number(header[4]), total: Number(header[5]) } }
+  }
+  const asks = question.match(ASKS_TASKS)
+  return asks ? { step, story: { key: asks[1], position: Number(asks[2]), total: Number(asks[3]) } } : { step }
+}
+
+/** The pause while the Developer waits for the answers to its questions, in Spanish; null for any other question. */
+export function developerAsksText(question: string | null | undefined): string | null {
+  if (!question) {
+    return null
+  }
+  if (ASKS_ESTIMATE.test(question)) {
+    return 'El Developer necesita tus respuestas para estimar las historias candidatas.'
+  }
+  const asks = question.match(ASKS_TASKS)
+  return asks ? `El Developer necesita tus respuestas para dividir ${asks[1]} en subtareas.` : null
 }
 
 /** The proposal inside a question, or null when its text is not the one this screen knows. */
