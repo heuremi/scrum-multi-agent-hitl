@@ -1,7 +1,7 @@
 import pytest
 
 from agent_flow.domain.development import Development, MachineBusy, Status
-from agent_flow.domain.outcomes import COMPLETED
+from agent_flow.domain.outcomes import COMPLETED, PLAN_LIMIT_REACHED
 from agent_flow.domain.task import Task, TaskInProgress
 from agent_flow.infrastructure.repository.memory.task import MemoryTaskRepository
 
@@ -58,3 +58,16 @@ def test_finds_the_open_development_of_a_machine():
 
     assert tasks.open_development_on("m1").id == "d2"
     assert tasks.open_development_on("m2") is None
+
+
+def test_finds_a_development_by_id():
+    tasks = MemoryTaskRepository()
+    first = Development("d1", "SCRUM-1", "m1")
+    first.finish(PLAN_LIMIT_REACHED, "The plan was not approved.")
+    tasks.save(task("SCRUM-1", first, Development("d2", "SCRUM-1", "m1")))
+
+    found = tasks.development("d1")
+
+    assert found.task_key == "SCRUM-1"
+    assert found.status == Status.FINISHED
+    assert tasks.development("nope") is None

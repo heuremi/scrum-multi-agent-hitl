@@ -229,6 +229,9 @@ class TaskRepository(Protocol):
     @abstractmethod
     def open_development_on(self, machine: str) -> Development | None: ...
 
+    @abstractmethod
+    def development(self, development_id: str) -> Development | None: ...
+
 
 class DevelopmentHistory(Protocol):
     """What happened in each development, in order: the developer agent's work and its talk with the human."""
@@ -299,6 +302,9 @@ class SprintRepository(Protocol):
 
     @abstractmethod
     def open_planning_on(self, machine: str) -> Planning | None: ...
+
+    @abstractmethod
+    def planning(self, planning_id: str) -> Planning | None: ...
 
 
 @dataclass
