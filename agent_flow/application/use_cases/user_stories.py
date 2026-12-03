@@ -10,7 +10,7 @@ from agent_flow.application.ports import (
     WaitingForAnswer,
 )
 from agent_flow.domain.backlog import Backlog, NoBacklog
-from agent_flow.domain.metrics import BacklogMetrics, backlog_metrics
+from agent_flow.domain.metrics.backlog import BacklogMetrics, backlog_metrics
 from agent_flow.domain.question import Reply
 from agent_flow.domain.records import Record
 from agent_flow.domain.story import APPROVED, reopen

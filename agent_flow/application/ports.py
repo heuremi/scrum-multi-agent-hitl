@@ -309,10 +309,12 @@ class SprintRepository(Protocol):
 
 @dataclass
 class PublishedSprint:
-    """What the Developer published in the story tracker at the end of a completed planning."""
+    """What the Developer published in the story tracker at the end of a completed planning, and the sprint's dates."""
 
     sprint_id: str
     sprint_backlog: dict[str, list[str]]  # story key -> keys of its tasks
+    start: date
+    end: date
 
 
 class PlanningWorkflow(Protocol):
@@ -342,8 +344,11 @@ class PlanningWorkflow(Protocol):
     def records(self, planning_id: str) -> list[Record]: ...
 
     @abstractmethod
-    def publication(self, planning_id: str) -> PublishedSprint:
-        """What the Developer published in a planning that finished as completed."""
+    def publication(self, planning_id: str) -> PublishedSprint | None:
+        """What the Developer published in a planning that finished as completed.
+
+        None for a planning that the Developer did not publish, such as one older than the publication.
+        """
         ...
 
 

@@ -1,6 +1,7 @@
 import pytest
 from fastapi.testclient import TestClient
 
+from agent_flow.application.use_cases.sprint_burndown import SprintBurndown
 from agent_flow.application.use_cases.sprint_planning import SprintPlanning
 from agent_flow.application.use_cases.survey import Surveys
 from agent_flow.application.use_cases.task_development import TaskDevelopment
@@ -53,6 +54,7 @@ def build_client():
             task_development=TaskDevelopment(tasks, FakeDevelopmentWorkflow(), MemoryDevelopmentHistory(), MACHINE, run_now),
             user_stories=UserStories(backlogs, FakeStoryWorkflow(), MACHINE, run_now),
             sprint_planning=SprintPlanning(sprints, FakeProductBacklog(), backlogs, FakePlanningWorkflow(), MACHINE, run_now),
+            sprint_burndown=SprintBurndown(sprints, FakePlanningWorkflow(), tasks, FakeDevelopmentWorkflow()),
             surveys=surveys,
         )
     )

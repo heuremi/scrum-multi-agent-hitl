@@ -2,6 +2,7 @@ from typing import Annotated
 
 from fastapi import Depends, Request
 
+from agent_flow.application.use_cases.sprint_burndown import SprintBurndown
 from agent_flow.application.use_cases.sprint_planning import SprintPlanning
 from agent_flow.application.use_cases.survey import Surveys
 from agent_flow.application.use_cases.task_development import TaskDevelopment
@@ -27,6 +28,13 @@ def get_sprint_planning(request: Request) -> SprintPlanning:
 
 
 SprintPlanningDep = Annotated[SprintPlanning, Depends(get_sprint_planning)]
+
+
+def get_sprint_burndown(request: Request) -> SprintBurndown:
+    return request.app.state.sprint_burndown
+
+
+SprintBurndownDep = Annotated[SprintBurndown, Depends(get_sprint_burndown)]
 
 
 def get_surveys(request: Request) -> Surveys:

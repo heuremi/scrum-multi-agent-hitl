@@ -11,7 +11,12 @@ from agent_flow.application.ports import (
     WaitingForAnswer,
 )
 from agent_flow.domain.development import Development, DevelopmentEvent, EventKind, MachineBusy, Stage, Status, WrongStatus
-from agent_flow.domain.metrics import DevelopmentMetrics, DevelopmentSummary, development_metrics, development_summary
+from agent_flow.domain.metrics.development import (
+    DevelopmentMetrics,
+    DevelopmentSummary,
+    development_metrics,
+    development_summary,
+)
 from agent_flow.domain.question import Reply, answered, format_asked
 from agent_flow.domain.records import Record
 from agent_flow.domain.task import Task, normalize_issue_key

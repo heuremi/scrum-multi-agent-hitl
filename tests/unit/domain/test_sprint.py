@@ -8,7 +8,9 @@ from agent_flow.domain.planning import NotOwner, WrongStatus
 from agent_flow.domain.question import InvalidReply
 from agent_flow.domain.sprint import (
     NoPlanning,
+    NotPlanned,
     NotPositive,
+    NotPublished,
     PartlyPublished,
     PlanningInProgress,
     Sprint,
@@ -32,6 +34,21 @@ def planned_sprint(number=1):
     sprint = Sprint(number)
     start(sprint).finish(COMPLETED, "Published.")
     return sprint
+
+
+def test_the_published_planning_is_the_completed_one_once_the_sprint_is_in_the_tracker():
+    sprint = Sprint(1)
+    start(sprint).finish(PLANNING_LIMIT_REACHED, "Limit reached.")
+    with pytest.raises(NotPlanned):
+        sprint.published_planning()
+
+    completed = start(sprint, "p2")
+    completed.finish(COMPLETED, "Planned before the publication existed.")
+    with pytest.raises(NotPublished):
+        sprint.published_planning()
+
+    sprint.tracker_id = "42"
+    assert sprint.published_planning() == completed
 
 
 def test_starting_a_planning_adds_an_open_planning():

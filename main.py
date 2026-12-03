@@ -26,6 +26,7 @@ from agent_flow.config import (
     REPO_PREPARATION_MAX_ITERATIONS,
     WORKDIR,
 )
+from agent_flow.application.use_cases.sprint_burndown import SprintBurndown
 from agent_flow.application.use_cases.sprint_planning import SprintPlanning
 from agent_flow.application.use_cases.survey import Surveys
 from agent_flow.application.use_cases.task_development import TaskDevelopment
@@ -165,8 +166,7 @@ def run_now(job):
     job()
 
 
-def build_task_development(graph, history, run_in_background, tasks):
-    workflow = LangGraphDevelopmentWorkflow(graph)
+def build_task_development(tasks, workflow, history, run_in_background):
     task_development = TaskDevelopment(tasks, workflow, history, machine_id(), run_in_background)
     task_development.recover()
     return task_development
@@ -179,7 +179,7 @@ def build_user_stories(checkpointer, run_in_background, backlogs):
     return user_stories
 
 
-def build_sprint_planning(checkpointer, run_in_background, backlogs, sprints):
+def build_planning_workflow(checkpointer):
     graph = build_planning_graph(
         build_product_owner(),
         build_developer(),
@@ -188,11 +188,12 @@ def build_sprint_planning(checkpointer, run_in_background, backlogs, sprints):
         checkpointer=checkpointer,
         max_questions=PLANNING_DEVELOPER_MAX_QUESTIONS,
     )
-    workflow = LangGraphPlanningWorkflow(graph)
+    return LangGraphPlanningWorkflow(graph)
+
+
+def build_sprint_planning(sprints, workflow, run_in_background, backlogs):
     product_backlog = JiraMcpProductBacklog(build_jira(), JIRA_PROJECT_KEY, JIRA_STORY_POINTS_FIELD)
-    sprint_planning = SprintPlanning(
-        sprints, product_backlog, backlogs, workflow, machine_id(), run_in_background
-    )
+    sprint_planning = SprintPlanning(sprints, product_backlog, backlogs, workflow, machine_id(), run_in_background)
     sprint_planning.recover()
     return sprint_planning
 
@@ -238,24 +239,31 @@ def main(argv=None):
         with open_checkpointer(CHECKPOINT_BACKEND, POSTGRES_URI) as checkpointer:
             backlogs = open_backlog_repository()
             if args.mode == "planning":
-                planning_cli.run(build_sprint_planning(checkpointer, run_now, backlogs, open_sprint_repository()), args.options)
+                sprint_planning = build_sprint_planning(
+                    open_sprint_repository(), build_planning_workflow(checkpointer), run_now, backlogs
+                )
+                planning_cli.run(sprint_planning, args.options)
                 return
             history = open_development_history()
-            graph = build_graph(checkpointer, workdir, history)
+            tasks = open_task_repository()
+            development_workflow = LangGraphDevelopmentWorkflow(build_graph(checkpointer, workdir, history))
             if args.mode == "api":
-                tasks = open_task_repository()
                 sprints = open_sprint_repository()
+                planning_workflow = build_planning_workflow(checkpointer)
                 # The surveys look up sessions in the same repositories as the flows: in memory, they are the only copy.
                 surveys = Surveys(questionnaires, open_survey_repository(), tasks, sprints, backlogs, machine_id())
                 app = create_app(
-                    task_development=build_task_development(graph, history, run_in_thread, tasks),
+                    task_development=build_task_development(tasks, development_workflow, history, run_in_thread),
                     user_stories=build_user_stories(checkpointer, run_in_thread, backlogs),
-                    sprint_planning=build_sprint_planning(checkpointer, run_in_thread, backlogs, sprints),
+                    sprint_planning=build_sprint_planning(sprints, planning_workflow, run_in_thread, backlogs),
+                    sprint_burndown=SprintBurndown(sprints, planning_workflow, tasks, development_workflow),
                     surveys=surveys,
                 )
                 uvicorn.run(app, host=API_HOST, port=API_PORT, timeout_graceful_shutdown=API_SHUTDOWN_SECONDS)
             else:
-                development_cli.run(build_task_development(graph, history, run_now, open_task_repository()), args.options)
+                development_cli.run(
+                    build_task_development(tasks, development_workflow, history, run_now), args.options
+                )
     except psycopg.OperationalError as error:
         sys.exit(f"Could not connect to Postgres: {error}Is the database running (docker compose up -d)?")
 

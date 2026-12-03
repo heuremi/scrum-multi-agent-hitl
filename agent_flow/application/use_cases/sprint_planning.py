@@ -14,7 +14,7 @@ from agent_flow.application.ports import (
     WaitingForAnswer,
 )
 from agent_flow.domain.development import Status
-from agent_flow.domain.metrics import PlanningMetrics, planning_metrics
+from agent_flow.domain.metrics.planning import PlanningMetrics, planning_metrics
 from agent_flow.domain.outcomes import COMPLETED
 from agent_flow.domain.planning import Planning
 from agent_flow.domain.question import Reply

@@ -4,6 +4,7 @@ import time
 
 from fastapi.testclient import TestClient
 
+from agent_flow.application.use_cases.sprint_burndown import SprintBurndown
 from agent_flow.application.use_cases.sprint_planning import SprintPlanning
 from agent_flow.application.use_cases.survey import Surveys
 from agent_flow.application.use_cases.task_development import TaskDevelopment
@@ -56,8 +57,17 @@ def build_client(workflow=None, history=None, tasks=None, run_in_background=run_
     service = TaskDevelopment(tasks or MemoryTaskRepository(), workflow, history, MACHINE, run_in_background)
     user_stories = UserStories(MemoryBacklogRepository(), FakeStoryWorkflow(), MACHINE, run_now)
     sprint_planning = SprintPlanning(MemorySprintRepository(), FakeProductBacklog(), MemoryBacklogRepository(), FakePlanningWorkflow(), MACHINE, run_now)
+    sprint_burndown = SprintBurndown(MemorySprintRepository(), FakePlanningWorkflow(), MemoryTaskRepository(), FakeDevelopmentWorkflow())
     surveys = Surveys(FakeQuestionnaires(), MemorySurveyRepository(), MemoryTaskRepository(), MemorySprintRepository(), MemoryBacklogRepository(), MACHINE)
-    return TestClient(create_app(task_development=service, user_stories=user_stories, sprint_planning=sprint_planning, surveys=surveys))
+    return TestClient(
+        create_app(
+            task_development=service,
+            user_stories=user_stories,
+            sprint_planning=sprint_planning,
+            sprint_burndown=sprint_burndown,
+            surveys=surveys,
+        )
+    )
 
 
 def read_stream(client, headers=None):

@@ -1,3 +1,5 @@
+from datetime import date
+
 import pytest
 
 from agent_flow.application.ports import PublishedSprint
@@ -11,7 +13,7 @@ from tests.fakes import FakePlanningWorkflow, FakeProductBacklog, finished, wait
 
 MACHINE = "this-machine"
 BACKLOG = [{"key": "SCRUM-1", "summary": "Log in", "description": "", "story_points": None}]
-PUBLISHED = PublishedSprint("sprint-1", {"SCRUM-1": ["TASK-1"]})
+PUBLISHED = PublishedSprint("sprint-1", {"SCRUM-1": ["TASK-1"]}, date(2026, 12, 2), date(2026, 12, 9))
 LANGUAGE = {"header": "Language", "question": "Which language?", "multi_select": False,
             "options": [{"label": "Python", "description": "A script."}, {"label": "Go", "description": "A binary."}]}
 PYTHON = {"selected": ["Python"], "other": "", "unknown": False}
