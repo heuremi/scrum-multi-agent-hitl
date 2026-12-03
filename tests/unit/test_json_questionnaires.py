@@ -129,6 +129,24 @@ def test_a_content_error_names_the_file(tmp_path):
     assert "Missing flows" in str(error.value)
 
 
+@pytest.mark.parametrize(
+    "text, repeated",
+    [
+        ('{"development": {}, "development": {}, "sprint_planning": {}, "user_stories": {}}', "development"),
+        ('{"development": {"scale": [], "questions": [{"id": "a", "id": "b", "type": "open", "text": "¿A?"}]}}', "id"),
+    ],
+)
+def test_a_repeated_key_is_rejected(tmp_path, text, repeated):
+    path = tmp_path / "q.json"
+    path.write_text(text, encoding="utf-8")
+
+    with pytest.raises(InvalidQuestionnaire) as error:
+        JsonQuestionnaires(path)
+
+    assert str(path) in str(error.value)
+    assert f"the key {repeated} is repeated" in str(error.value).replace(str(path), "")
+
+
 def test_a_file_saved_with_a_bom_loads(tmp_path):
     path = tmp_path / "q.json"
     path.write_text(json.dumps(valid(), ensure_ascii=False), encoding="utf-8-sig")

@@ -333,7 +333,7 @@ El cuestionario de cada flujo está en `agent_flow/infrastructure/survey/questio
 {"id": "change", "type": "open", "text": "¿Qué cambiarías de la sesión?", "required": false}
 ```
 
-El archivo se lee al arrancar la API, así que un cambio se ve después de reiniciar. Si tiene un error (falta un flujo, un tipo no existe, un campo mal escrito, ids repetidos), la API no arranca y dice qué está mal. Cada respuesta guarda el texto de las preguntas y la escala con que se respondió: cambiar el archivo entre experiencias no altera las respuestas ya guardadas.
+El archivo se lee al arrancar la API, así que un cambio se ve después de reiniciar. Si tiene un error (falta un flujo, un tipo no existe, un campo mal escrito o repetido, ids repetidos), la API no arranca y dice qué está mal. Cada respuesta guarda el texto de las preguntas y la escala con que se respondió: cambiar el archivo entre experiencias no altera las respuestas ya guardadas.
 
 ### API: Definition of Done
 

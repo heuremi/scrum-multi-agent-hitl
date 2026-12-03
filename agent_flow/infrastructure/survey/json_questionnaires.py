@@ -44,13 +44,22 @@ def parse_questionnaires(data: object) -> dict[SurveyFlow, Questionnaire]:
 
 def _read(path: Path) -> object:
     try:
-        return json.loads(path.read_text(encoding="utf-8-sig"))
+        return json.loads(path.read_text(encoding="utf-8-sig"), object_pairs_hook=_unique_keys)
     except OSError as error:
         raise InvalidQuestionnaire(f"cannot be read ({error.strerror})") from error
     except UnicodeDecodeError as error:
         raise InvalidQuestionnaire("is not UTF-8 text: save it as UTF-8") from error
     except json.JSONDecodeError as error:
         raise InvalidQuestionnaire(f"is not valid JSON ({error})") from error
+
+
+def _unique_keys(pairs: list[tuple[str, object]]) -> dict:
+    """A JSON object; a repeated key would silently keep only its last value."""
+    keys = [key for key, _ in pairs]
+    for key in keys:
+        if keys.count(key) > 1:
+            raise InvalidQuestionnaire(f"the key {key} is repeated")
+    return dict(pairs)
 
 
 def _questionnaire(data: object) -> Questionnaire:
