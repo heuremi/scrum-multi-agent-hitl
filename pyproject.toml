@@ -42,6 +42,7 @@ source_modules = [
     "agent_flow.infrastructure.chat_model",
     "agent_flow.infrastructure.repository",
     "agent_flow.infrastructure.story_tracker",
+    "agent_flow.infrastructure.survey",
     "agent_flow.infrastructure.workdir",
     "agent_flow.infrastructure.platform",
 ]
