@@ -1,29 +1,34 @@
-import { useEffect, useId, useRef, useState, type CSSProperties, type SubmitEvent, type SyntheticEvent } from 'react'
+import { useEffect, useId, useRef, useState, type SyntheticEvent } from 'react'
 import { flushSync } from 'react-dom'
+import { errorMessage } from '../api/client'
+import ErrorAlert from '../ui/ErrorAlert'
 import StatusBadge from '../ui/StatusBadge'
-import LikertLine from './LikertLine'
-import { SCALE, STATEMENTS, type Answers, type SurveySession } from './likert'
+import type { Answered, SurveyFlow, SurveySession } from './model'
+import { useQuestionnaire } from './queries'
+import SurveyForm from './SurveyForm'
+import Thanks from './Thanks'
 import './survey.css'
 
 type Props = {
+  flow: SurveyFlow
+  sessionId: string
   session: SurveySession
-  /** Marks the session as sample data. */
-  sample?: boolean
+  /** The response of the session, once it is saved. */
+  saved: Answered | undefined
+  onConflict: () => void
   onClose: () => void
 }
 
-/** The closing survey of a session: it cannot be dismissed until the answers are sent. */
-export default function SurveyDialog({ session, sample = false, onClose }: Props) {
-  const [answers, setAnswers] = useState<Answers>({})
-  const [sent, setSent] = useState(false)
-  const [tried, setTried] = useState(false)
+/** The closing survey of a session: it cannot be dismissed until the answers are saved. */
+export default function SurveyDialog({ flow, sessionId, session, saved, onConflict, onClose }: Props) {
+  const questionnaire = useQuestionnaire(flow)
   const [leaving, setLeaving] = useState(false)
   const dialog = useRef<HTMLDialogElement>(null)
   const title = useRef<HTMLHeadingElement>(null)
   const id = useId()
-  const pending = STATEMENTS.filter((statement) => answers[statement.id] === undefined)
-  const answered = STATEMENTS.length - pending.length
-  const complete = pending.length === 0
+  const done = saved !== undefined
+  // Without its questions there is nothing to answer, so it lets the person go.
+  const closable = done || questionnaire.isError
 
   useEffect(() => {
     const element = dialog.current
@@ -33,35 +38,12 @@ export default function SurveyDialog({ session, sample = false, onClose }: Props
     return () => element?.close()
   }, [])
 
-  // After sending, the title thanks the person: the focus moves there so it is announced.
+  // After saving, the title thanks the person: the focus moves there so it is announced.
   useEffect(() => {
-    if (sent) {
+    if (done) {
       title.current?.focus()
     }
-  }, [sent])
-
-  function send(event: SubmitEvent<HTMLFormElement>) {
-    event.preventDefault()
-    if (complete) {
-      setSent(true)
-      return
-    }
-    // Draw the messages first, so the scroll below accounts for their height.
-    flushSync(() => setTried(true))
-    const option = dialog.current?.querySelector<HTMLInputElement>(`input[name="${id}-${pending[0].id}"]`)
-    // Show the whole statement with its message, not just the option that takes the focus.
-    option?.closest('fieldset')?.scrollIntoView({ block: 'nearest' })
-    option?.focus({ preventScroll: true })
-  }
-
-  function again() {
-    flushSync(() => {
-      setAnswers({})
-      setSent(false)
-      setTried(false)
-    })
-    title.current?.focus()
-  }
+  }, [done])
 
   // Fades out the way it came in; closes at once when nothing animates (reduced motion).
   function leave() {
@@ -86,17 +68,17 @@ export default function SurveyDialog({ session, sample = false, onClose }: Props
     window.setTimeout(close, 300)
   }
 
-  // Escape only closes the survey once it is sent.
+  // Escape only closes the survey once it is saved.
   function cancel(event: SyntheticEvent<HTMLDialogElement>) {
     event.preventDefault()
-    if (sent) {
+    if (closable) {
       leave()
     }
   }
 
   // Some browsers close a modal after repeated Escape presses even when cancel is prevented.
   function reopen() {
-    if (!sent && dialog.current && !dialog.current.open) {
+    if (!closable && dialog.current && !dialog.current.open) {
       // Back in place without replaying the entrance.
       dialog.current.dataset.reopened = ''
       dialog.current.showModal()
@@ -108,85 +90,69 @@ export default function SurveyDialog({ session, sample = false, onClose }: Props
       ref={dialog}
       className={`survey ${leaving ? 'survey--leaving' : ''}`.trim()}
       aria-labelledby={`${id}-title`}
-      aria-describedby={`${id}-session`}
+      aria-describedby={`${id}-about`}
       onCancel={cancel}
       onClose={reopen}
     >
       <header className="survey__head">
         <h2 ref={title} id={`${id}-title`} className="survey__title" tabIndex={-1}>
-          {sent ? 'Gracias por responder' : '¿Qué tal fue la sesión?'}
+          {done ? 'Gracias por responder' : '¿Qué tal fue la sesión?'}
         </h2>
-        <p id={`${id}-session`} className="survey__session">
-          <span>
-            {session.flow} · <span className="survey__key">{session.key}</span>
-          </span>
-          {session.outcome && <StatusBadge {...session.outcome} />}
-          {sample && <span className="survey__sample">Datos de ejemplo</span>}
-        </p>
+        <div id={`${id}-about`}>
+          <p className="survey__session">
+            <span>
+              {session.flow}
+              {session.key && (
+                <>
+                  {' · '}
+                  <span className="survey__key">{session.key}</span>
+                </>
+              )}
+            </span>
+            {session.outcome && <StatusBadge {...session.outcome} />}
+          </p>
+          {!done && questionnaire.data?.instruction && (
+            <p className="survey__instruction">{questionnaire.data.instruction}</p>
+          )}
+        </div>
       </header>
-      {sent ? (
+      {done ? (
+        <Thanks saved={saved} onClose={leave} />
+      ) : questionnaire.data ? (
+        <SurveyForm flow={flow} sessionId={sessionId} questionnaire={questionnaire.data} onConflict={onConflict} />
+      ) : questionnaire.isError ? (
         <>
-          <div className="survey__body survey__thanks">
-            <dl className="survey__answers">
-              {STATEMENTS.map((statement, index) => {
-                const point = answers[statement.id] ?? 1
-                return (
-                  <div key={statement.id} className="survey__answer" style={{ '--i': index } as CSSProperties}>
-                    <dt>{statement.text}</dt>
-                    <dd>
-                      {SCALE[point - 1]}
-                      {/* Where the answer sits on the scale, at a glance and not clickable. */}
-                      <span className="survey__mini" aria-hidden="true">
-                        {SCALE.map((label, stop) => (
-                          <span
-                            key={label}
-                            className={`survey__dot ${stop + 1 === point ? 'survey__dot--chosen' : ''}`.trim()}
-                          />
-                        ))}
-                      </span>
-                    </dd>
-                  </div>
-                )
-              })}
-            </dl>
-            <p className="survey__note">Es una vista de prueba: tus respuestas no se guardaron.</p>
+          <div className="survey__body survey__failed">
+            <ErrorAlert>No se pudo cargar la encuesta. {errorMessage(questionnaire.error)}</ErrorAlert>
           </div>
           <div className="survey__foot">
-            <button type="button" className="button button--secondary" onClick={again}>
-              Responder de nuevo
-            </button>
-            <button type="button" className="button" onClick={leave}>
+            <button type="button" className="button button--secondary" onClick={leave}>
               Cerrar
+            </button>
+            <button type="button" className="button" disabled={questionnaire.isFetching} onClick={() => questionnaire.refetch()}>
+              {questionnaire.isFetching ? 'Reintentando…' : 'Reintentar'}
             </button>
           </div>
         </>
       ) : (
-        <form className="survey__form" onSubmit={send}>
-          <div className="survey__body">
-            {STATEMENTS.map((statement) => (
-              <LikertLine
-                key={statement.id}
-                name={`${id}-${statement.id}`}
-                statement={statement.text}
-                value={answers[statement.id]}
-                missing={tried && answers[statement.id] === undefined}
-                onChange={(value) => setAnswers((current) => ({ ...current, [statement.id]: value }))}
-              />
+        <>
+          <div className="survey__body" aria-busy="true">
+            <p className="visually-hidden" role="status">
+              Cargando la encuesta…
+            </p>
+            {[62, 78, 54].map((width) => (
+              <div key={width} className="question question--loading" aria-hidden="true">
+                <span className="skeleton" style={{ width: `${width}%`, height: '1.25rem' }} />
+                <span className="skeleton" style={{ height: '2.25rem' }} />
+              </div>
             ))}
           </div>
-          <div className="survey__foot">
-            <span className={`survey__count ${tried && !complete ? 'survey__count--missing' : ''}`.trim()} aria-live="polite">
-              {tried && !complete
-                ? pending.length === 1
-                  ? `Falta «${pending[0].text}»`
-                  : `Faltan ${pending.length} afirmaciones`
-                : `${answered} de ${STATEMENTS.length} respondidas`}
-            </span>
-            <button className="button">
+          <div className="survey__foot survey__foot--end">
+            <button type="button" className="button" disabled>
               Enviar respuestas
             </button>
           </div>
-        </form>
+        </>
       )}
     </dialog>
   )
