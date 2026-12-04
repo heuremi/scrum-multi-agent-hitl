@@ -1,4 +1,4 @@
-export type Tone = 'running' | 'waiting' | 'stopped' | 'completed' | 'failed' | 'abandoned'
+export type Tone = 'running' | 'waiting' | 'stopped' | 'completed' | 'failed' | 'abandoned' | 'pending'
 
 type Props = {
   tone: Tone

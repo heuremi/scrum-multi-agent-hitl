@@ -74,6 +74,12 @@
   color: var(--muted);
 }
 
+/* Not in service yet: the gray of what is still ahead, never the one of what was closed. */
+.status--pending {
+  --tone: var(--line-pending);
+  color: var(--muted);
+}
+
 .status__note {
   font-weight: 500;
   color: var(--muted);
