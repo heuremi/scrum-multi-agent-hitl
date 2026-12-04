@@ -1,6 +1,7 @@
 import { ApiError, errorMessage } from '../api/client'
 import ErrorAlert from '../ui/ErrorAlert'
 import Icon from '../ui/Icon'
+import SessionSurvey from '../survey/SessionSurvey'
 import StatusBadge from '../ui/StatusBadge'
 import Agenda from './agenda/Agenda'
 import { usePlanningHistory } from './history'
@@ -82,6 +83,13 @@ function SprintPlanning({ sprint }: { sprint: Sprint }) {
           <Icon name="lock" />
           Este planning lo conduce otra máquina. Solo esa máquina puede responderlo, reintentarlo o abandonarlo.
         </p>
+      )}
+      {planning.mine && planning.status === 'finished' && (
+        <SessionSurvey
+          flow="sprint_planning"
+          sessionId={planning.id}
+          session={{ flow: 'Sprint planning', key: `Sprint ${sprint.number}`, outcome: badgeOf(planning) }}
+        />
       )}
       <Agenda sprint={sprint} agenda={agenda} history={history} />
       {!isOpen(planning) && (

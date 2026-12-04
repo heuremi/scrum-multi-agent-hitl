@@ -29,20 +29,6 @@ test('the menu leads to the three flows', async () => {
   expect((await screen.findByRole('heading', {}, loaded)).textContent).toBe('Sprint planning')
 })
 
-test('the survey mockup has its own address but no menu link', async () => {
-  // jsdom has no modal dialogs.
-  HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) {
-    this.setAttribute('open', '')
-  }
-  HTMLDialogElement.prototype.close ??= function (this: HTMLDialogElement) {
-    this.removeAttribute('open')
-  }
-  renderAt('/encuesta')
-
-  expect((await screen.findByRole('heading', { level: 1 }, loaded)).textContent).toBe('Encuesta de la sesión')
-  expect(screen.getAllByRole('link').map((link) => link.getAttribute('href'))).not.toContain('/encuesta')
-})
-
 test('an unknown address opens the user stories', async () => {
   renderAt('/nothing-here')
 

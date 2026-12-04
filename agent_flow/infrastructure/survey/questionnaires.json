@@ -21,6 +21,7 @@
       {"id": "change", "type": "open", "text": "¿Qué cambiarías del objetivo o de las historias candidatas?"},
       {
         "id": "b1",
+        "section": "Bitácora",
         "type": "multiple",
         "text": "¿Cómo verificaste lo que propuso el PO-IA? (marca todas las que apliquen)",
         "options": [
@@ -32,10 +33,11 @@
           {"id": "other", "text": "Otro"}
         ]
       },
-      {"id": "b2", "type": "open", "text": "¿Hubo un momento en que tuviste que contradecir o corregir al PO-IA? ¿Qué conocimiento usaste?"},
-      {"id": "b3", "type": "open", "text": "¿Habrías podido hacer esto sin el PO-IA? ¿Qué te habría costado más?"},
+      {"id": "b2", "section": "Bitácora", "type": "open", "text": "¿Hubo un momento en que tuviste que contradecir o corregir al PO-IA? ¿Qué conocimiento usaste?"},
+      {"id": "b3", "section": "Bitácora", "type": "open", "text": "¿Habrías podido hacer esto sin el PO-IA? ¿Qué te habría costado más?"},
       {
         "id": "b4",
+        "section": "Bitácora",
         "type": "likert",
         "text": "¿Cuánto usaste otras herramientas de IA (ChatGPT, Copilot, etc.), además del PO-IA, en esta fase?",
         "scale": [
@@ -53,24 +55,25 @@
     "instruction": "Responde pensando en lo que propuso el PO-IA, no en la versión final que quedó después de tus cambios.",
     "scale": ["Muy en desacuerdo", "En desacuerdo", "Ni de acuerdo ni en desacuerdo", "De acuerdo", "Muy de acuerdo"],
     "questions": [
-      {"id": "i1", "type": "likert", "text": "Las historias que propuso el PO-IA eran fáciles de entender."},
-      {"id": "i2", "type": "likert", "text": "Cada historia dejaba claro el rol, lo que necesitaba y para qué."},
-      {"id": "i3", "type": "likert", "text": "Las historias tenían un tamaño adecuado para un sprint."},
-      {"id": "i4", "type": "likert", "text": "Las historias describían necesidades, sin imponer cómo implementarlas."},
-      {"id": "i5", "type": "likert", "text": "Las historias se podían desarrollar sin depender unas de otras."},
-      {"id": "i6", "type": "likert", "text": "Mi equipo podría estimar el esfuerzo de las historias propuestas."},
-      {"id": "i7", "type": "likert", "text": "Las historias eran técnicamente realizables por mi equipo."},
-      {"id": "i8", "type": "likert", "text": "Las historias se limitaron a lo que estaba en el contexto y en mis respuestas."},
-      {"id": "i9", "type": "likert", "text": "Las historias que propuso el PO-IA eran coherentes con el Product Goal."},
-      {"id": "i10", "type": "likert", "text": "Los criterios de aceptación permitían verificar si cada historia estaba terminada."},
-      {"id": "i11", "type": "likert", "text": "Los criterios se podían interpretar de una sola forma."},
-      {"id": "i13", "type": "likert", "text": "La mayoría de las preguntas del PO-IA aclaró algo que las historias necesitaban.", "not_applicable": true},
-      {"id": "i14", "type": "likert", "text": "Las preguntas del PO-IA eran claras.", "not_applicable": true},
-      {"id": "i15", "type": "likert", "text": "Cuando pedí cambios, el PO-IA los incorporó sin cambiar la intención de la historia.", "not_applicable": true},
-      {"id": "i16", "type": "likert", "text": "En general, estoy conforme con las historias que propuso el PO-IA."},
-      {"id": "change", "type": "open", "text": "¿Qué cambiarías de lo que propuso el PO-IA?"},
+      {"id": "i1", "section": "Historias propuestas", "type": "likert", "text": "Las historias que propuso el PO-IA eran fáciles de entender."},
+      {"id": "i2", "section": "Historias propuestas", "type": "likert", "text": "Cada historia dejaba claro el rol, lo que necesitaba y para qué."},
+      {"id": "i3", "section": "Historias propuestas", "type": "likert", "text": "Las historias tenían un tamaño adecuado para un sprint."},
+      {"id": "i4", "section": "Historias propuestas", "type": "likert", "text": "Las historias describían necesidades, sin imponer cómo implementarlas."},
+      {"id": "i5", "section": "Historias propuestas", "type": "likert", "text": "Las historias se podían desarrollar sin depender unas de otras."},
+      {"id": "i6", "section": "Historias propuestas", "type": "likert", "text": "Mi equipo podría estimar el esfuerzo de las historias propuestas."},
+      {"id": "i7", "section": "Historias propuestas", "type": "likert", "text": "Las historias eran técnicamente realizables por mi equipo."},
+      {"id": "i8", "section": "Historias propuestas", "type": "likert", "text": "Las historias se limitaron a lo que estaba en el contexto y en mis respuestas."},
+      {"id": "i9", "section": "Historias propuestas", "type": "likert", "text": "Las historias que propuso el PO-IA eran coherentes con el Product Goal."},
+      {"id": "i10", "section": "Criterios de aceptación", "type": "likert", "text": "Los criterios de aceptación permitían verificar si cada historia estaba terminada."},
+      {"id": "i11", "section": "Criterios de aceptación", "type": "likert", "text": "Los criterios se podían interpretar de una sola forma."},
+      {"id": "i13", "section": "Preguntas y refinamiento", "type": "likert", "text": "La mayoría de las preguntas del PO-IA aclaró algo que las historias necesitaban.", "not_applicable": true},
+      {"id": "i14", "section": "Preguntas y refinamiento", "type": "likert", "text": "Las preguntas del PO-IA eran claras.", "not_applicable": true},
+      {"id": "i15", "section": "Preguntas y refinamiento", "type": "likert", "text": "Cuando pedí cambios, el PO-IA los incorporó sin cambiar la intención de la historia.", "not_applicable": true},
+      {"id": "i16", "section": "Conformidad global", "type": "likert", "text": "En general, estoy conforme con las historias que propuso el PO-IA."},
+      {"id": "change", "section": "Conformidad global", "type": "open", "text": "¿Qué cambiarías de lo que propuso el PO-IA?"},
       {
         "id": "b1",
+        "section": "Bitácora",
         "type": "multiple",
         "text": "¿Cómo verificaste lo que propuso el PO-IA? (marca todas las que apliquen)",
         "options": [
@@ -82,10 +85,11 @@
           {"id": "other", "text": "Otro"}
         ]
       },
-      {"id": "b2", "type": "open", "text": "¿Hubo un momento en que tuviste que contradecir o corregir al PO-IA? ¿Qué conocimiento usaste?"},
-      {"id": "b3", "type": "open", "text": "¿Habrías podido hacer esto sin el PO-IA? ¿Qué te habría costado más?"},
+      {"id": "b2", "section": "Bitácora", "type": "open", "text": "¿Hubo un momento en que tuviste que contradecir o corregir al PO-IA? ¿Qué conocimiento usaste?"},
+      {"id": "b3", "section": "Bitácora", "type": "open", "text": "¿Habrías podido hacer esto sin el PO-IA? ¿Qué te habría costado más?"},
       {
         "id": "b4",
+        "section": "Bitácora",
         "type": "likert",
         "text": "¿Cuánto usaste otras herramientas de IA (ChatGPT, Copilot, etc.), además del PO-IA, en esta fase?",
         "scale": [

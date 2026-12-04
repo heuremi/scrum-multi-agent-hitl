@@ -61,6 +61,7 @@ class SurveyQuestion:
     scale: tuple[str, ...] | None = None  # likert: its own scale, instead of the questionnaire's
     scale_start: int = 1  # the number of the first point of its own scale
     options: tuple[Option, ...] = ()  # multiple: what can be marked
+    section: str | None = None  # the title the question is shown under, with the ones next to it
 
 
 @dataclass(frozen=True)
@@ -101,6 +102,7 @@ class Questionnaire:
                 raise InvalidQuestionnaire(f"The {question.type} question {question.id} must be required")
             _check_likert_fields(question)
             _check_options(question)
+        _check_sections(self.questions)
 
     def answers(self, given: Mapping[str, object]) -> tuple[Answer, ...]:
         """The answers in the questionnaire's order; raise InvalidSurveyAnswer if they do not fit it."""
@@ -215,6 +217,23 @@ def _check_options(question: SurveyQuestion) -> None:
             raise InvalidQuestionnaire(f"Every option of {question.id} needs an id and a text")
         if ids.count(option.id) > 1:
             raise InvalidQuestionnaire(f"The option {option.id} of {question.id} is repeated")
+
+
+def _check_sections(questions: tuple[SurveyQuestion, ...]) -> None:
+    """A section has a title and its questions are together."""
+    closed: set[str] = set()
+    current = None
+    for question in questions:
+        section = question.section
+        if section is not None and not _is_text(section):
+            raise InvalidQuestionnaire(f"The section of {question.id} cannot be empty")
+        if section == current:
+            continue
+        if section in closed:
+            raise InvalidQuestionnaire(f"The questions of the section {section!r} must be together")
+        if current is not None:
+            closed.add(current)
+        current = section
 
 
 def _is_scale(labels: object) -> bool:

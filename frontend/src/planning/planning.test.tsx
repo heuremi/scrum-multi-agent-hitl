@@ -3,6 +3,8 @@ import { act, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { Planning, Sprint } from './model/planning'
 import { QUESTIONS } from './model/questions.fixture'
+import { QUESTIONNAIRE } from '../survey/survey.fixture'
+import { shimDialog } from '../survey/testing'
 import PlanningPage from './PlanningPage'
 
 type Reply = { status?: number; body: unknown }
@@ -171,4 +173,40 @@ test('the questions of a planning another machine drives are listed without a fo
   expect(await screen.findByText(/Where is the history stored today\?/)).toBeTruthy()
   expect(screen.queryByRole('button', { name: /Enviar respuesta/ })).toBeNull()
   expect(screen.getByText('La respuesta se da desde la máquina que conduce este planning.')).toBeTruthy()
+})
+
+const SURVEY = 'GET /api/survey/sprint_planning/sessions/planning-1'
+
+function withSurvey(changes: Partial<Planning>) {
+  shimDialog()
+  replies['GET /api/survey/sprint_planning'] = { body: { ...QUESTIONNAIRE, flow: 'sprint_planning' } }
+  replies[SURVEY] = { body: [] }
+  replies['GET /api/sprint'] = { body: sprint(changes) }
+}
+
+test.each([
+  ['published its sprint', 'completed', 'Sprint publicado'],
+  ['ran out of review rounds', 'planning_limit_reached', 'Propuesta no aprobada'],
+])('the survey opens when the planning this machine led %s', async (_, outcome, note) => {
+  withSurvey({ status: 'finished', outcome })
+
+  renderPage()
+
+  const dialog = await screen.findByRole('dialog', { name: '¿Qué tal fue la sesión?' })
+  expect(dialog.textContent).toContain('Sprint planning · Sprint 1')
+  expect(dialog.textContent).toContain(note)
+})
+
+test.each<[string, Partial<Planning>]>([
+  ['was abandoned', { status: 'abandoned' }],
+  ['is still open', { status: 'waiting' }],
+  ['was led by another machine', { status: 'finished', outcome: 'completed', mine: false }],
+])('the survey is not asked when the planning %s', async (_, changes) => {
+  withSurvey(changes)
+
+  renderPage()
+
+  await screen.findByRole('heading', { name: 'Sprint 1' })
+  expect(requests.filter((request) => request.route === SURVEY)).toHaveLength(0)
+  expect(screen.queryByRole('dialog')).toBeNull()
 })

@@ -1,6 +1,7 @@
 import { ApiError, errorMessage } from '../api/client'
 import ErrorAlert from '../ui/ErrorAlert'
 import Icon from '../ui/Icon'
+import SessionSurvey from '../survey/SessionSurvey'
 import StatusBadge from '../ui/StatusBadge'
 import { useRunHistory } from './history'
 import EmptyLine from './line/EmptyLine'
@@ -86,6 +87,14 @@ function Generation({ backlog, run }: { backlog: Backlog; run: StoryRun }) {
           <Icon name="lock" />
           Esta generación la conduce otra máquina. Solo esa máquina puede responderla, reintentarla o abandonarla.
         </p>
+      )}
+      {/* The survey asks about the ceremony that generates the backlog, not about later runs. */}
+      {run.mine && run.flow === 'generate' && run.status === 'finished' && (
+        <SessionSurvey
+          flow="user_stories"
+          sessionId={run.id}
+          session={{ flow: 'Historias de usuario', outcome: badgeOf(run) }}
+        />
       )}
       <Line live={{ backlog, run, progress, history }} />
       {run.status === 'abandoned' && backlog.stories.length === 0 && (

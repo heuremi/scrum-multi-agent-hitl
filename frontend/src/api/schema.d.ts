@@ -33,9 +33,29 @@ export interface paths {
         };
         /**
          * Metrics Summary
-         * @description Metrics of every finished development.
+         * @description Metrics of every task with a finished development.
          */
         get: operations["metrics_summary_api_tasks_metrics_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/tasks/{key}/metrics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Metrics
+         * @description Metrics of a task, summed over its finished developments.
+         */
+        get: operations["metrics_api_tasks__key__metrics_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -131,26 +151,6 @@ export interface paths {
          * @description Records of a finished development, for metrics.
          */
         get: operations["records_api_tasks__key__development_records_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/tasks/{key}/development/metrics": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Metrics
-         * @description Metrics of a finished development, calculated from its records.
-         */
-        get: operations["metrics_api_tasks__key__development_metrics_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -489,6 +489,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/sprint/burndown": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Burndown
+         * @description Hours left of the published tasks of a sprint (the current one by default), day by day, and the tasks completed.
+         */
+        get: operations["burndown_api_sprint_burndown_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/project": {
         parameters: {
             query?: never;
@@ -546,6 +566,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/survey/{flow}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Questionnaire
+         * @description The questionnaire asked after the sessions of the flow.
+         */
+        get: operations["questionnaire_api_survey__flow__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/survey/{flow}/sessions/{session_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Responses
+         * @description The responses a session already has: a development, a sprint planning or a story run, by its id.
+         */
+        get: operations["responses_api_survey__flow__sessions__session_id__get"];
+        put?: never;
+        /**
+         * Answer
+         * @description Save the response of a session at a moment; each session answers once per moment.
+         */
+        post: operations["answer_api_survey__flow__sessions__session_id__post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -588,6 +652,33 @@ export interface components {
             /** Answers */
             answers?: components["schemas"]["Answer"][] | null;
         };
+        /**
+         * AnswerSurveyRequest
+         * @description answers holds one value per question id; the questionnaire checks their types, so they are not converted here.
+         */
+        AnswerSurveyRequest: {
+            moment: components["schemas"]["Moment"];
+            /** Answers */
+            answers: {
+                [key: string]: unknown;
+            };
+        };
+        /**
+         * AnsweredSurveyResponse
+         * @description A response as it was given, with the questions and the scale it was given with.
+         */
+        AnsweredSurveyResponse: {
+            moment: components["schemas"]["Moment"];
+            /** Answers */
+            answers: components["schemas"]["SurveyAnswerResponse"][];
+            /** Scale */
+            scale: string[];
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+        };
         /** BacklogMetricsResponse */
         BacklogMetricsResponse: {
             generate: components["schemas"]["GenerateMetricsResponse"];
@@ -611,6 +702,18 @@ export interface components {
             stories: components["schemas"]["StoryResponse"][];
             run: components["schemas"]["StoryRunResponse"] | null;
         };
+        /** BurndownDayResponse */
+        BurndownDayResponse: {
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /** Ideal */
+            ideal: number;
+            /** Remaining */
+            remaining: number | null;
+        };
         /**
          * DefinitionOfDoneResponse
          * @description The Definition of Done as written in its file, in Markdown, for the frontend to render.
@@ -618,29 +721,6 @@ export interface components {
         DefinitionOfDoneResponse: {
             /** Markdown */
             markdown: string;
-        };
-        /** DevelopmentMetricsResponse */
-        DevelopmentMetricsResponse: {
-            /** Tokens */
-            tokens: {
-                [key: string]: number;
-            };
-            /** Total Tokens */
-            total_tokens: number;
-            /** Duration S */
-            duration_s: number;
-            /** Human Clarifications */
-            human_clarifications: number;
-            /** Human Revision Cost */
-            human_revision_cost: number;
-            /** Plan Approved */
-            plan_approved: boolean | null;
-            /** Code Approved */
-            code_approved: boolean | null;
-            /** Rework Ratio */
-            rework_ratio: number | null;
-            /** Files Changed By Commands */
-            files_changed_by_commands: number;
         };
         /** DevelopmentResponse */
         DevelopmentResponse: {
@@ -660,19 +740,6 @@ export interface components {
             summary: string | null;
             /** Mine */
             mine: boolean;
-        };
-        /** DevelopmentSummaryResponse */
-        DevelopmentSummaryResponse: {
-            /** Developments */
-            developments: number;
-            /** Plans Reviewed */
-            plans_reviewed: number;
-            /** Unapproved Plan Rate */
-            unapproved_plan_rate: number | null;
-            /** Code Reviewed */
-            code_reviewed: number;
-            /** Code Acceptance Rate */
-            code_acceptance_rate: number | null;
         };
         /**
          * Flow
@@ -718,6 +785,12 @@ export interface components {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
         };
+        /**
+         * Moment
+         * @description When the survey is asked about a session.
+         * @enum {string}
+         */
+        Moment: "end";
         /** Option */
         Option: {
             /** Label */
@@ -814,6 +887,24 @@ export interface components {
             /** Multi Select */
             multi_select: boolean;
         };
+        /**
+         * QuestionType
+         * @enum {string}
+         */
+        QuestionType: "likert" | "open" | "multiple";
+        /**
+         * QuestionnaireResponse
+         * @description How to answer: likert, a point of its scale or "not_applicable" if allowed; open, a text; multiple, option ids.
+         */
+        QuestionnaireResponse: {
+            flow: components["schemas"]["SurveyFlow"];
+            /** Instruction */
+            instruction: string | null;
+            /** Scale */
+            scale: string[];
+            /** Questions */
+            questions: components["schemas"]["SurveyQuestionResponse"][];
+        };
         /** RefineMetricsResponse */
         RefineMetricsResponse: {
             /** Runs */
@@ -845,6 +936,29 @@ export interface components {
          * @enum {string}
          */
         RunStatus: "running" | "waiting" | "stopped" | "finished" | "abandoned";
+        /** SprintBurndownResponse */
+        SprintBurndownResponse: {
+            /**
+             * Start
+             * Format: date
+             */
+            start: string;
+            /**
+             * End
+             * Format: date
+             */
+            end: string;
+            /** Total Hours */
+            total_hours: number;
+            /** Tasks */
+            tasks: number;
+            /** Completed Tasks */
+            completed_tasks: number;
+            /** Completion Rate */
+            completion_rate: number | null;
+            /** Burndown */
+            burndown: components["schemas"]["BurndownDayResponse"][];
+        };
         /**
          * SprintResponse
          * @description The current sprint with its current planning; a sprint is only saved once a planning starts.
@@ -975,6 +1089,85 @@ export interface components {
             /** Acceptance Rate */
             acceptance_rate: number | null;
         };
+        /**
+         * SurveyAnswerResponse
+         * @description An answer with the scale of its own or the options the question had when it was asked.
+         */
+        SurveyAnswerResponse: {
+            /** Id */
+            id: string;
+            type: components["schemas"]["QuestionType"];
+            /** Text */
+            text: string;
+            /** Answer */
+            answer: number | string | string[] | null;
+            /** Scale */
+            scale: string[] | null;
+            /** Scale Start */
+            scale_start: number;
+            /** Options */
+            options: components["schemas"]["SurveyOptionResponse"][];
+        };
+        /**
+         * SurveyFlow
+         * @enum {string}
+         */
+        SurveyFlow: "development" | "sprint_planning" | "user_stories";
+        /** SurveyOptionResponse */
+        SurveyOptionResponse: {
+            /** Id */
+            id: string;
+            /** Text */
+            text: string;
+        };
+        /**
+         * SurveyQuestionResponse
+         * @description scale is the question's own scale, numbered from scale_start; null when it uses the questionnaire's, from 1.
+         */
+        SurveyQuestionResponse: {
+            /** Id */
+            id: string;
+            type: components["schemas"]["QuestionType"];
+            /** Text */
+            text: string;
+            /** Required */
+            required: boolean;
+            /** Not Applicable */
+            not_applicable: boolean;
+            /** Scale */
+            scale: string[] | null;
+            /** Scale Start */
+            scale_start: number;
+            /** Options */
+            options: components["schemas"]["SurveyOptionResponse"][];
+            /** Section */
+            section: string | null;
+        };
+        /** TaskMetricsResponse */
+        TaskMetricsResponse: {
+            /** Developments */
+            developments: number;
+            /** Tokens */
+            tokens: {
+                [key: string]: number;
+            };
+            /** Total Tokens */
+            total_tokens: number;
+            /** Duration S */
+            duration_s: number;
+            /** Human Clarifications */
+            human_clarifications: number;
+            /** Human Revision Cost */
+            human_revision_cost: number;
+            /** Plan Approved */
+            plan_approved: boolean | null;
+            /** Code Approved */
+            code_approved: boolean | null;
+            /** Rework Ratio */
+            rework_ratio: number | null;
+            /** Files Changed By Commands */
+            files_changed_by_commands: number;
+        };
         /** TaskResponse */
         TaskResponse: {
             /** Key */
@@ -982,6 +1175,31 @@ export interface components {
             /** Done */
             done: boolean;
             development: components["schemas"]["DevelopmentResponse"];
+        };
+        /** TaskSummaryResponse */
+        TaskSummaryResponse: {
+            /** Tasks */
+            tasks: number;
+            /** Developments */
+            developments: number;
+            /** Plans Reviewed */
+            plans_reviewed: number;
+            /** Unapproved Plan Rate */
+            unapproved_plan_rate: number | null;
+            /** Code Reviewed */
+            code_reviewed: number;
+            /** Code Acceptance Rate */
+            code_acceptance_rate: number | null;
+            /** Tokens */
+            tokens: {
+                [key: string]: number;
+            };
+            /** Total Tokens */
+            total_tokens: number;
+            /** Duration S */
+            duration_s: number;
+            /** Human Clarifications */
+            human_clarifications: number;
         };
         /** ValidationError */
         ValidationError: {
@@ -1040,7 +1258,38 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["DevelopmentSummaryResponse"];
+                    "application/json": components["schemas"]["TaskSummaryResponse"];
+                };
+            };
+        };
+    };
+    metrics_api_tasks__key__metrics_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskMetricsResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -1224,37 +1473,6 @@ export interface operations {
                     "application/json": {
                         [key: string]: unknown;
                     }[];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    metrics_api_tasks__key__development_metrics_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                key: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["DevelopmentMetricsResponse"];
                 };
             };
             /** @description Validation Error */
@@ -1767,6 +1985,37 @@ export interface operations {
             };
         };
     };
+    burndown_api_sprint_burndown_get: {
+        parameters: {
+            query?: {
+                sprint?: number | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SprintBurndownResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_project_api_project_get: {
         parameters: {
             query?: never;
@@ -1823,6 +2072,105 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DefinitionOfDoneResponse"];
+                };
+            };
+        };
+    };
+    questionnaire_api_survey__flow__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                flow: components["schemas"]["SurveyFlow"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuestionnaireResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    responses_api_survey__flow__sessions__session_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                flow: components["schemas"]["SurveyFlow"];
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnsweredSurveyResponse"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    answer_api_survey__flow__sessions__session_id__post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                flow: components["schemas"]["SurveyFlow"];
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AnswerSurveyRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnsweredSurveyResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

@@ -34,7 +34,7 @@ export default function Choices({ id, question, choice, problem, disabled, unkno
       </legend>
       <div className="ask__options">
         {question.options.map((option) => (
-          <Row
+          <ChoiceRow
             key={option.label}
             type={type}
             name={id}
@@ -45,7 +45,7 @@ export default function Choices({ id, question, choice, problem, disabled, unkno
           />
         ))}
         {!open && (
-          <Row
+          <ChoiceRow
             type={type}
             name={id}
             checked={choice.writing}
@@ -63,7 +63,7 @@ export default function Choices({ id, question, choice, problem, disabled, unkno
             onChange={(event) => onChange({ ...choice, other: event.target.value, writing: true, unknown: false })}
           />
         )}
-        <Row
+        <ChoiceRow
           type={open ? 'checkbox' : type}
           name={id}
           checked={choice.unknown}
@@ -91,7 +91,7 @@ type RowProps = {
 }
 
 /** A choosable row: the whole row is the control, and its mark fills like a station when chosen. */
-function Row({ type, name, checked, label, description, onChange }: RowProps) {
+export function ChoiceRow({ type, name, checked, label, description, onChange }: RowProps) {
   return (
     <label className={`choice choice--${type}`}>
       <input className="choice__input" type={type} name={name} checked={checked} onChange={onChange} />

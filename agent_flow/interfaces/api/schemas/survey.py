@@ -22,6 +22,7 @@ class SurveyQuestionResponse(BaseModel):
     scale: list[str] | None
     scale_start: int
     options: list[SurveyOptionResponse]
+    section: str | None  # the title it is shown under, with the questions next to it
 
 
 class QuestionnaireResponse(BaseModel):
@@ -48,6 +49,7 @@ class QuestionnaireResponse(BaseModel):
                     scale=_labels(q.scale),
                     scale_start=q.scale_start,
                     options=_options(q.options),
+                    section=q.section,
                 )
                 for q in questionnaire.questions
             ],

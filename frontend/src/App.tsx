@@ -7,7 +7,6 @@ const StoriesPage = lazy(() => import('./stories/StoriesPage.tsx'))
 const PlanningPage = lazy(() => import('./planning/PlanningPage.tsx'))
 const TasksPage = lazy(() => import('./tasks/TasksPage.tsx'))
 const DevelopmentPage = lazy(() => import('./tasks/DevelopmentPage.tsx'))
-const SurveyPage = lazy(() => import('./survey/SurveyPage.tsx'))
 
 export default function App() {
   const { pathname } = useLocation()
@@ -49,8 +48,6 @@ export default function App() {
               <Route path="/planning" element={<PlanningPage />} />
               <Route path="/tasks" element={<TasksPage />} />
               <Route path="/tasks/:key" element={<DevelopmentPage />} />
-              {/* Test route for the survey mockup, left out of the menu on purpose. */}
-              <Route path="/encuesta" element={<SurveyPage />} />
               <Route path="*" element={<Navigate to="/stories" replace />} />
             </Routes>
           </Suspense>

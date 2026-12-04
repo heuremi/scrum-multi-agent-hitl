@@ -2,9 +2,9 @@
   box-sizing: border-box;
   width: min(54rem, calc(100vw - 2rem));
   max-width: none;
-  max-height: calc(100dvh - 10rem);
-  /* A fixed top edge below the page heading, which the shell keeps in one place: sending changes the body, not where the dialog sits. */
-  margin-block: 9rem auto;
+  max-height: calc(100dvh - 4rem);
+  /* A fixed top edge: saving changes the body, not where the dialog sits. */
+  margin-block: 2rem auto;
   padding: 0;
   border: 0;
   border-radius: var(--radius);
@@ -83,7 +83,7 @@
 .survey__head {
   padding: 1.125rem 1.75rem 1rem;
   background: var(--navy);
-  color: #fff;
+  color: var(--on-navy);
 }
 
 .survey__title {
@@ -107,7 +107,7 @@
 
 /* The station sign keeps its line colour; on navy its words turn light. */
 .survey__session .status {
-  color: #fff;
+  color: var(--on-navy);
 }
 
 .survey__session .status__note {
@@ -115,20 +115,30 @@
 }
 
 .survey__key {
-  color: #fff;
+  color: var(--on-navy);
   font: 700 1.0625rem/1.2 var(--font-cond);
   letter-spacing: 0.03em;
 }
 
-.survey__sample {
-  flex: none;
-  margin-left: auto;
-  padding: 0.0625rem 0.625rem;
-  border: 1px solid var(--navy-muted);
-  border-radius: 999px;
-  color: var(--navy-text);
-  font-size: 0.75rem;
-  font-weight: 700;
+/* How to answer every question: it stays in view while the questions scroll. */
+.survey__instruction {
+  max-width: 68ch;
+  margin-top: 0.625rem;
+  color: var(--on-navy);
+  font-weight: 500;
+  line-height: 1.4;
+  text-wrap: pretty;
+}
+
+.survey__instruction--loading {
+  display: grid;
+  align-content: center;
+  gap: 0.5rem;
+  min-height: 2lh;
+}
+
+.survey__instruction--loading .skeleton {
+  background: var(--navy-raised);
 }
 
 .survey__form {
@@ -141,8 +151,28 @@
 .survey__body {
   min-height: 0;
   overflow: auto;
+  /* Reaching the end of the questions must not scroll the page behind the veil. */
+  overscroll-behavior: contain;
   scrollbar-width: thin;
-  scroll-padding-block: 1.25rem;
+  /* At the top, room for the title of the section that waits there. */
+  scroll-padding-block: 3.25rem 1.25rem;
+  transition: opacity 150ms var(--ease-out);
+}
+
+/* While the answers are on their way they cannot change. */
+.survey__body[inert] {
+  opacity: 0.6;
+}
+
+.survey__failed {
+  padding: 1.25rem 1.75rem;
+}
+
+/* Why the answers were not saved, next to the button that sends them again. */
+.survey__error {
+  padding: 0.75rem 1.75rem 0;
+  border-top: 1px solid var(--border-soft);
+  background: var(--surface-sunken);
 }
 
 .survey__foot {
@@ -154,6 +184,14 @@
   padding: 0.75rem 1.75rem;
   border-top: 1px solid var(--border-soft);
   background: var(--surface-sunken);
+}
+
+.survey__error + .survey__foot {
+  border-top: 0;
+}
+
+.survey__foot--end {
+  justify-content: flex-end;
 }
 
 .survey__count {
@@ -168,65 +206,138 @@
   animation: missing-in 150ms var(--ease-out);
 }
 
-/* Statement and its line of stations */
+/* A section of the questionnaire: its title waits at the top while its questions pass */
 
-.likert {
+.survey-section__head {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.5625rem 1.75rem;
+  border-block: 1px solid var(--border);
+  background: var(--surface-sunken);
+}
+
+.survey-section:first-child .survey-section__head {
+  border-top: 0;
+}
+
+.survey-section__title {
+  font: 700 1rem/1.2 var(--font-cond);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.survey-section__count {
+  flex: none;
+  color: var(--muted);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.survey-section__count--done {
+  color: var(--text-completed);
+}
+
+/* A question: its text as a headline, and under it the way to answer */
+
+.question {
   position: relative;
   min-width: 0;
   margin: 0;
-  padding: 1.125rem 1.75rem 1.25rem;
+  padding: 1rem 1.75rem 1.125rem;
   border: 0;
   border-bottom: 1px solid var(--border-soft);
 }
 
-.likert:last-child {
+.question:last-child {
   border-bottom: 0;
 }
 
-.likert__statement {
+.question__text {
+  display: block;
   box-sizing: border-box;
-  float: left;
   width: 100%;
-  margin-bottom: 0.875rem;
+  margin-bottom: 0.75rem;
   padding: 0;
-  font: 700 1.5rem/1.15 var(--font-cond);
+  font: 700 1.25rem/1.2 var(--font-cond);
   letter-spacing: 0.005em;
-  text-wrap: balance;
+  text-wrap: pretty;
 }
 
-/* On the statement's own row, so the dialog keeps its height. */
-.likert__missing {
+/* A legend only sits in the flow of its fieldset when it floats. */
+legend.question__text {
+  float: left;
+}
+
+.question > .likert,
+.question__options {
+  clear: both;
+}
+
+/* On the first row of the question, so the dialog keeps its height. */
+.question__missing,
+.question__optional {
   position: absolute;
-  top: 1.5rem;
+  top: 1.1875rem;
   right: 1.75rem;
   margin: 0;
-  color: var(--text-stopped);
   font-size: 0.875rem;
   font-weight: 600;
+}
+
+.question__missing {
+  color: var(--text-stopped);
   animation: missing-in 150ms var(--ease-out);
 }
 
-.likert--missing .likert__statement {
-  padding-right: 9rem;
+.question__optional {
+  color: var(--muted);
 }
 
-.likert--missing .likert__input:not(:checked) + .likert__station {
-  border-color: var(--text-stopped);
+.question--missing .question__text {
+  padding-right: 10rem;
+}
+
+.question--optional .question__text {
+  padding-right: 5.5rem;
+}
+
+
+.question--loading {
+  display: grid;
+  gap: 0.875rem;
+}
+
+/* The scale as a line of stations; "No aplica" waits apart, off the rail.
+   When a questionnaire has it, every scale keeps its place: the stations line up from one question to the next. */
+
+.likert {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.likert--apart {
+  grid-template-columns: minmax(0, 1fr) 7.5rem;
 }
 
 .likert__line {
-  clear: both;
   position: relative;
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(var(--stops, 5), minmax(0, 1fr));
 }
 
+/* The rail runs from the first station's centre to the last one's. */
 .likert__line::before {
   content: '';
   position: absolute;
   top: calc(1.125rem - 3px);
-  left: 10%;
-  right: 10%;
+  left: calc(50% / var(--stops, 5));
+  right: calc(50% / var(--stops, 5));
   height: 6px;
   border-radius: 3px;
   background: var(--border-strong);
@@ -240,6 +351,10 @@
   gap: 0.375rem;
   text-align: center;
   cursor: pointer;
+}
+
+.likert__stop--apart {
+  border-left: 1px solid var(--border-soft);
 }
 
 .likert__input {
@@ -268,7 +383,8 @@
 }
 
 .likert__label {
-  max-width: 8.5rem;
+  /* Narrower than its column, so long names of neighbouring points do not read as one line. */
+  max-width: 7.5rem;
   color: var(--muted);
   font-size: 0.8125rem;
   font-weight: 600;
@@ -309,10 +425,48 @@
   outline-offset: 4.5px;
 }
 
-/* After sending */
+/* Options to mark: the rows of the app, side by side while there is room */
+
+.question__options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 0.125rem 1rem;
+}
+
+/* An answer in the person's own words */
+
+.question__field {
+  display: block;
+  width: 100%;
+  min-height: 4rem;
+  line-height: 1.5;
+  resize: vertical;
+}
+
+.question--missing .question__field {
+  border-color: var(--text-stopped);
+}
+
+.question__left {
+  margin-top: 0.375rem;
+  color: var(--muted);
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+/* After saving */
 
 .survey__thanks {
-  padding: 0.375rem 1.75rem 1.125rem;
+  padding: 0.875rem 1.75rem 1.125rem;
+}
+
+.survey__note {
+  color: var(--muted);
+  font-size: 0.875rem;
+  font-weight: 500;
+  animation: thanks-in 240ms var(--ease-out) backwards;
 }
 
 .survey__answers {
@@ -325,15 +479,22 @@
   align-items: center;
   justify-content: space-between;
   gap: 0.375rem 1.25rem;
-  padding: 0.875rem 0;
+  padding: 0.75rem 0;
   border-bottom: 1px solid var(--border-soft);
   animation: thanks-in 240ms var(--ease-out) backwards;
-  animation-delay: calc(var(--i, 0) * 50ms);
+  /* The first rows arrive one after another; the ones below the fold do not wait for them. */
+  animation-delay: calc(min(var(--i, 0), 8) * 40ms);
+}
+
+.survey__answer:last-child {
+  border-bottom: 0;
 }
 
 .survey__answer dt {
-  font: 700 1.125rem/1.2 var(--font-cond);
+  flex: 1 1 20rem;
+  font: 700 1.0625rem/1.25 var(--font-cond);
   letter-spacing: 0.005em;
+  text-wrap: pretty;
 }
 
 .survey__answer dd {
@@ -342,6 +503,55 @@
   gap: 0.875rem;
   margin: 0;
   font-weight: 700;
+}
+
+/* A text or a list of options reads under its question. */
+.survey__answer--below {
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.survey__answer--below dt {
+  flex: none;
+}
+
+.survey__answer dd.survey__written {
+  display: block;
+  max-width: 72ch;
+  font-weight: 500;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.survey__answer dd.survey__none {
+  color: var(--muted);
+  font-weight: 500;
+}
+
+.survey__marked {
+  display: grid;
+  gap: 0.25rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-weight: 600;
+}
+
+/* Each marked option keeps the mark it was chosen with, small and still. */
+.survey__marked li {
+  display: grid;
+  grid-template-columns: 0.75rem minmax(0, 1fr);
+  align-items: baseline;
+  gap: 0.5rem;
+}
+
+.survey__marked li::before {
+  content: '';
+  width: 0.625rem;
+  height: 0.625rem;
+  border-radius: 2px;
+  background: var(--navy);
 }
 
 /* The answer's place on the scale: the same line, small and still. */
@@ -384,19 +594,14 @@
   box-shadow: inset 0 0 0 2px var(--surface);
 }
 
-.survey__note {
-  margin-top: 0.875rem;
-  color: var(--muted);
-  font-size: 0.875rem;
-  animation: thanks-in 240ms var(--ease-out) 150ms backwards;
+/* On the page of the session, when its survey was closed without its questions */
+
+.survey-pending {
+  flex-wrap: wrap;
 }
 
-/* The sidebar becomes a top bar here, so the page heading sits lower. */
-@media (max-width: 56rem) and (min-width: 45.01rem) {
-  .survey {
-    max-height: calc(100dvh - 14rem);
-    margin-block: 13rem auto;
-  }
+.survey-pending .button {
+  margin-left: auto;
 }
 
 @media (max-width: 45rem) {
@@ -406,45 +611,61 @@
     margin-block: 0.5rem auto;
   }
 
-  .survey__answer {
-    flex-direction: column;
-    align-items: flex-start;
-  }
-
   .survey__head {
     padding: 1rem 1.125rem 0.875rem;
-  }
-
-  .survey__sample {
-    margin-left: 0;
   }
 
   .survey__title {
     font-size: 1.375rem;
   }
 
+  /* The instruction wraps to one more line here. */
+  .survey__instruction--loading {
+    min-height: 3lh;
+  }
+
   .survey__foot,
   .survey__thanks,
-  .likert {
+  .survey__failed,
+  .survey-section__head,
+  .question {
     padding-left: 1.125rem;
     padding-right: 1.125rem;
   }
 
-  .likert__statement {
-    font-size: 1.25rem;
-    margin-bottom: 0.625rem;
+  .survey__error {
+    padding: 0.75rem 1.125rem 0;
   }
 
-  .likert--missing .likert__statement {
+  .survey__answer {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .survey__answer dt {
+    flex: none;
+  }
+
+  .question__text {
+    margin-bottom: 0.625rem;
+    font-size: 1.125rem;
+  }
+
+  .question--missing .question__text,
+  .question--optional .question__text {
     padding-right: 0;
   }
 
-  .likert__missing {
+  /* Under the question, in the flow: there is no room beside it. */
+  .question__missing,
+  .question__optional {
     position: static;
+    display: block;
     clear: both;
     margin: -0.25rem 0 0.5rem;
   }
 
+  .likert--apart,
   .likert__line {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -468,6 +689,12 @@
     text-align: left;
   }
 
+  .likert__stop--apart {
+    margin-top: 0.25rem;
+    border-top: 1px solid var(--border-soft);
+    border-left: 0;
+  }
+
   .likert__input {
     top: calc(50% - 1.125rem);
   }
@@ -475,6 +702,14 @@
   .likert__label {
     max-width: none;
     font-size: 0.875rem;
+  }
+
+  .question__options {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .survey-pending .button {
+    margin-left: 0;
   }
 }
 
