@@ -383,6 +383,8 @@ Cada pedido prueba las conexiones de verdad, las dos a la vez, así que puede ta
 
 La respuesta siempre es 200: una conexión que falla es un dato, no un error de la API. No se prueban las credenciales de Git de la máquina, que son las que usan el clone y el pull.
 
+En el frontend, la vista /connections («Conexiones» en el menú) muestra el estado de cada conexión, el motivo cuando falla y las variables de `.env` que hay que revisar. Las prueba al abrir el frontend y de nuevo con «Probar de nuevo»; no las vuelve a probar sola. El menú avisa cuántas fallan o están sin configurar.
+
 ### Tests y reglas de capas
 
 ```powershell
