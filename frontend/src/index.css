@@ -290,6 +290,27 @@ p {
   outline-color: var(--on-navy);
 }
 
+/* What is not a flow goes after a line. */
+.nav--system {
+  padding-top: 0.875rem;
+  border-top: 1px solid var(--navy-raised);
+}
+
+.nav__note {
+  margin-left: auto;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--on-navy-soft);
+  white-space: nowrap;
+}
+
+/* A connection fails: the red of a stopped line, here and on every screen. */
+.nav__link--alert::before,
+.nav__link--alert.active::before {
+  border-color: var(--line-stopped);
+  background: var(--line-stopped);
+}
+
 .content {
   min-width: 0;
   padding: 2rem 2.75rem 3rem;
