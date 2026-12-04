@@ -29,6 +29,11 @@ def is_git_root(path):
     return top is not None and Path(top).resolve() == Path(path).resolve()
 
 
+def head(path):
+    """The id of the current commit, or None if the repository has no commits yet."""
+    return run_git(["rev-parse", "--verify", "--quiet", "HEAD"], path)
+
+
 def snapshot(path):
     """The tree of every file of the repository, also the untracked ones, without touching the index.
 

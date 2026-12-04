@@ -1,5 +1,6 @@
 import base64
 import json
+import subprocess
 import sys
 from datetime import date
 from pathlib import Path
@@ -180,6 +181,38 @@ def test_each_development_step_publishes_its_start(monkeypatch, tmp_path):
     developer.commit()
 
     assert [event.title for event in events if event.kind == EventKind.RUN] == ["prepare_repo", "plan", "code", "commit"]
+
+
+def git(path, *args):
+    identity = ["-c", "user.name=Test", "-c", "user.email=test@example.com"]
+    subprocess.run(["git", *identity, *args], cwd=path, check=True, capture_output=True)
+
+
+def repository(path):
+    git(path, "init", "-q")
+    (path / "a.txt").write_text("a", encoding="utf-8")
+    return path
+
+
+def test_a_commit_run_that_creates_no_commit_fails_and_keeps_its_output(monkeypatch, tmp_path):
+    developer = OpenCodeDeveloper(repository(tmp_path), model="model")
+    monkeypatch.setattr(developer.runner, "run", lambda *args, **options: AgentResult(True, "Author identity unknown"))
+
+    result = developer.commit()
+
+    assert not result.success and result.output == "Author identity unknown"
+
+
+def test_a_commit_run_that_creates_a_commit_succeeds(monkeypatch, tmp_path):
+    def commits(*args, **options):
+        git(tmp_path, "add", "-A")
+        git(tmp_path, "commit", "-q", "-m", "feat: add a")
+        return AgentResult(True, "Committed.")
+
+    developer = OpenCodeDeveloper(repository(tmp_path), model="model")
+    monkeypatch.setattr(developer.runner, "run", commits)
+
+    assert developer.commit().success
 
 
 def test_a_start_that_cannot_be_published_does_not_stop_the_step(monkeypatch, tmp_path):

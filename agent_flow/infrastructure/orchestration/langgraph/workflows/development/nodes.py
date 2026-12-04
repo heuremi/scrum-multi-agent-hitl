@@ -1,5 +1,5 @@
 from agent_flow.application.ports import ChatModel, Developer
-from agent_flow.domain.outcomes import CODE_LIMIT_REACHED, COMPLETED, PLAN_LIMIT_REACHED
+from agent_flow.domain.outcomes import CODE_LIMIT_REACHED, COMMIT_FAILED, COMPLETED, PLAN_LIMIT_REACHED
 from agent_flow.infrastructure.orchestration.langgraph.developer_step import developer_step
 from agent_flow.infrastructure.orchestration.langgraph.human_review import make_human_review
 from agent_flow.infrastructure.orchestration.langgraph.records import run_agent
@@ -71,9 +71,13 @@ def make_code_review(classifier: ChatModel):
 def make_completed(developer: Developer):
     def completed(state: DevelopmentState):
         result, record = run_agent(AGENT, "commit", lambda: developer.commit(state["developer_session"]))
+        if result.success:
+            outcome, summary = COMPLETED, "The plan and the code were approved.\n\n"
+        else:
+            outcome, summary = COMMIT_FAILED, "The plan and the code were approved, but no new commit was created.\n\n"
         return {
-            "outcome": COMPLETED,
-            "summary": "The plan and the code were approved.\n\n" + result.output,
+            "outcome": outcome,
+            "summary": summary + result.output,
             "developer_session": result.session,
             "records": [record],
         }

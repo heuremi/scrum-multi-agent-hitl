@@ -3,7 +3,7 @@ from unittest.mock import ANY
 from langgraph.checkpoint.memory import InMemorySaver
 
 from agent_flow.domain.agent_run import AgentResult
-from agent_flow.domain.outcomes import COMPLETED, PLAN_LIMIT_REACHED
+from agent_flow.domain.outcomes import COMMIT_FAILED, COMPLETED, PLAN_LIMIT_REACHED
 from agent_flow.infrastructure.orchestration.langgraph.workflows.development import (
     build_development_graph,
     initial_development_state,
@@ -39,6 +39,16 @@ def test_approved_plan_and_code_are_committed_and_recorded():
         ("human_review", "code"),
         ("agent_run", "commit"),
     ]
+
+
+def test_a_failed_commit_does_not_complete_the_development():
+    developer = FakeDeveloper(commit=AgentResult(False, "Author identity unknown"))
+
+    result, _ = run_with_replies(build(developer), initial_development_state("SCRUM-1"), ["yes", "yes"])
+
+    assert result["outcome"] == COMMIT_FAILED
+    assert "no new commit was created" in result["summary"] and "Author identity unknown" in result["summary"]
+    assert result["records"][-1]["success"] is False
 
 
 def test_plan_feedback_goes_back_to_the_developer():
