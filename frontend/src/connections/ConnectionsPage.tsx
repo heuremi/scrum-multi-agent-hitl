@@ -35,7 +35,10 @@ export default function ConnectionsPage() {
         checking ? (
           <ConnectionsSkeleton />
         ) : (
-          <ErrorAlert>No se pudieron probar las conexiones. {errorMessage(connections.error)}</ErrorAlert>
+          <ErrorAlert>
+            No se pudieron probar las conexiones: revisa que la API esté en marcha y prueba de nuevo.{' '}
+            {errorMessage(connections.error)}
+          </ErrorAlert>
         )
       ) : connections.data ? (
         <ul className="card connection-list">
@@ -77,9 +80,14 @@ function ConnectionRow({ connection, checking }: { connection: Connection; check
           </div>
         )}
         {down && connection.state === 'not_configured' && <p className="notice connection__missing">{connection.reason}</p>}
-        {down && guide && (
+        {down && guide && connection.state === 'not_configured' && (
           <p className="connection__review">
-            {connection.state === 'not_configured' && guide.without && `${guide.without} `}
+            {guide.without && `${guide.without} `}
+            Agrega <Settings names={guide.settings} /> a <code>.env</code> y reinicia la API.
+          </p>
+        )}
+        {down && guide && connection.state === 'failed' && (
+          <p className="connection__review">
             Revisa <Settings names={guide.settings} /> en <code>.env</code> y reinicia la API.
           </p>
         )}

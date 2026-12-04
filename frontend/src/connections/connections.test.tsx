@@ -101,6 +101,18 @@ test('a connection without settings says what is missing and what happens meanwh
   expect(within(github).getByText(/planifica solo con el texto de la tarea/)).toBeTruthy()
 })
 
+test('a connection without settings asks to add them, and a failed one to review them', async () => {
+  answers([JIRA_FAILED, GITHUB_MISSING])
+  renderPage()
+
+  const github = await rowOf('GitHub')
+  expect(within(github).getByText(/Agrega/)).toBeTruthy()
+  expect(within(github).queryByText(/Revisa/)).toBeNull()
+  const jira = await rowOf('Jira')
+  expect(within(jira).getByText(/Revisa/)).toBeTruthy()
+  expect(within(jira).queryByText(/Agrega/)).toBeNull()
+})
+
 test('a connection the frontend does not know still shows its state and reason', async () => {
   answers([{ id: 'postgres', name: 'Postgres', state: 'failed', reason: 'connection refused' }])
   renderPage()
@@ -145,7 +157,9 @@ test('when the API does not answer it says so, and a new check recovers', async 
   renderPage()
 
   const alert = await screen.findByRole('alert')
-  expect(alert.textContent).toBe('No se pudieron probar las conexiones. The API broke')
+  expect(alert.textContent).toBe(
+    'No se pudieron probar las conexiones: revisa que la API esté en marcha y prueba de nuevo. The API broke',
+  )
   expect(screen.queryByRole('heading', { name: 'Jira' })).toBeNull()
 
   fireEvent.click(retryButton())

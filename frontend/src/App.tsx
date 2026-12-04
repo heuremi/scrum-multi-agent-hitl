@@ -14,7 +14,7 @@ const ConnectionsPage = lazy(() => import('./connections/ConnectionsPage.tsx'))
 export default function App() {
   const { pathname } = useLocation()
   // Asked here, once, when the app opens: the menu warns from any screen.
-  const note = menuNote(useConnections().data)
+  const note = menuNote(useConnections())
 
   return (
     <div className="shell">

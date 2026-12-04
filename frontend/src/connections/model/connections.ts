@@ -24,13 +24,23 @@ export function badgeOf(connection: Connection, checking = false): { tone: Tone;
   return { tone: TONES[connection.state], label: LABELS[connection.state] }
 }
 
-/** What the menu says next to «Conexiones»: errors first, then missing settings, nothing when all works. */
-export function menuNote(connections: Connection[] | undefined): { text: string; failed: boolean } | null {
-  const failed = connections?.filter((connection) => connection.state === 'failed').length ?? 0
+/** A check of the connections: its last answer, whether it runs now and whether it broke. */
+export type Check = { data: Connection[] | undefined; isFetching: boolean; isError: boolean }
+
+/** What the menu says next to «Conexiones»: the check under way or broken, then errors, then missing settings. */
+export function menuNote(check: Check): { text: string; failed: boolean } | null {
+  if (check.isFetching) {
+    return { text: 'probando…', failed: false }
+  }
+  if (check.isError) {
+    return { text: 'sin probar', failed: false }
+  }
+  const connections = check.data ?? []
+  const failed = connections.filter((connection) => connection.state === 'failed').length
   if (failed > 0) {
     return { text: `${failed} con error`, failed: true }
   }
-  const missing = connections?.filter((connection) => connection.state === 'not_configured').length ?? 0
+  const missing = connections.filter((connection) => connection.state === 'not_configured').length
   return missing > 0 ? { text: `${missing} sin configurar`, failed: false } : null
 }
 
