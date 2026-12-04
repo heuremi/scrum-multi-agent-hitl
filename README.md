@@ -20,10 +20,10 @@ Clean Architecture: las dependencias apuntan hacia adentro (`interfaces` e `infr
 main.py                            # punto de entrada: python main.py cli|api|planning
 agent_flow/
 ├── config.py                      # lee .env; solo lo importan los puntos de entrada
-├── domain/                        # entidades y reglas puras (Task y Development, Backlog y StoryRun, historias, Sprint y Planning, la encuesta y su cuestionario), tipos de registros, el Product Goal y su revisión (product_goal.py), la Definition of Done del equipo (definition_of_done.md); sin frameworks
+├── domain/                        # entidades y reglas puras (Task y Development, Backlog y StoryRun, historias, Sprint y Planning, la encuesta y su cuestionario, el estado de una conexión), tipos de registros, el Product Goal y su revisión (product_goal.py), la Definition of Done del equipo (definition_of_done.md); sin frameworks
 ├── application/
-│   ├── ports.py                   # interfaces (Protocol): TaskRepository, DevelopmentWorkflow, BacklogRepository, StoryWorkflow, SprintRepository, PlanningWorkflow, Developer, DevelopmentHistory, ProductOwner, ChatModel, ProductBacklog, Workdir, Questionnaires, SurveyRepository
-│   └── use_cases/                 # desarrollo de tareas (TaskDevelopment), historias de usuario (UserStories), sprint planning (SprintPlanning), burndown del sprint (SprintBurndown), encuesta Likert (Surveys), clasificar la respuesta del humano
+│   ├── ports.py                   # interfaces (Protocol): TaskRepository, DevelopmentWorkflow, BacklogRepository, StoryWorkflow, SprintRepository, PlanningWorkflow, Developer, DevelopmentHistory, ProductOwner, ChatModel, ProductBacklog, Workdir, Questionnaires, SurveyRepository, Connection
+│   └── use_cases/                 # desarrollo de tareas (TaskDevelopment), historias de usuario (UserStories), sprint planning (SprintPlanning), burndown del sprint (SprintBurndown), encuesta Likert (Surveys), estado de las conexiones (Connections), clasificar la respuesta del humano
 ├── infrastructure/                # implementaciones: <rol>/<tecnología>
 │   ├── orchestration/langgraph/   # ceremonias, workflows (subgrafos), adaptadores de desarrollo, historias y planning, checkpointer: único lugar con LangGraph
 │   ├── agents/                    # roles del equipo Scrum que cumple la IA
@@ -31,6 +31,7 @@ agent_flow/
 │   │   └── product_owner/langchain/ # LangChainProductOwner: agente con tools de lectura y de Jira (jira_tools.py), schemas y prompts (INVEST/ISO)
 │   ├── chat_model/openrouter.py   # build_openrouter_model (ChatOpenAI) y OpenRouterChatModel
 │   ├── story_tracker/jira_mcp.py  # JiraMcpClient (llama al MCP de Atlassian) y JiraMcpProductBacklog
+│   ├── connections/               # prueba de cada conexión por su servidor MCP: jira_mcp.py y github_mcp.py
 │   ├── repository/                # dónde se guardan los datos; un archivo por puerto: backlog.py, sprint.py, task.py, development_history.py y survey.py
 │   │   ├── memory/                # en diccionarios; se pierden al cerrar el programa
 │   │   └── postgres/              # en la base del equipo; database.py abre la conexión y crea las tablas
@@ -39,7 +40,7 @@ agent_flow/
 │   └── platform/                  # código técnico compartido (git, procesos, id de la máquina)
 └── interfaces/
     ├── cli/                       # terminal: development.py (main.py cli), planning.py (main.py planning) y common.py
-    └── api/                       # FastAPI: desarrollo de tareas (/api/tasks), historias del backlog (/api/backlog), sprint planning (/api/sprint), Definition of Done (/api/definition-of-done), encuesta Likert (/api/survey); /api/project responde 501
+    └── api/                       # FastAPI: desarrollo de tareas (/api/tasks), historias del backlog (/api/backlog), sprint planning (/api/sprint), Definition of Done (/api/definition-of-done), encuesta Likert (/api/survey), estado de las conexiones (/api/connections); /api/project responde 501
 tests/                             # unit/ (dominio y workflows con fakes) e integration/ (API)
 ```
 
@@ -155,7 +156,7 @@ El Developer lee issues, pull requests y código del repo del proyecto a través
    ```
 3. **Agregar el repo** al `AGENTS.md` del repositorio del proyecto (ver arriba).
 
-Si falta el token, OpenCode sigue funcionando sin las tools de GitHub y el Developer planifica solo con el texto de la tarea.
+Si falta el token, OpenCode sigue funcionando sin las tools de GitHub y el Developer planifica solo con el texto de la tarea. `GET /api/connections` lo muestra como `not_configured` (ver [API: conexiones](#api-conexiones)).
 
 ### Git
 
@@ -367,6 +368,20 @@ Los agentes también la reciben:
 
 - **PO**: la DoD va en las reglas de las historias (`generate`, `add` y `refine`) para que no repita sus ítems como criterios de aceptación. La lee al arrancar el programa, así que un cambio le llega después de reiniciar.
 - **Developer**: OpenCode la carga como instrucción (`opencode.json`) en cada ejecución, así que un cambio le llega en la siguiente sin reiniciar. Estima y divide las historias contando el trabajo de la DoD, dice en su plan cómo la cumplirá y termina la implementación con un checklist de la DoD para la revisión humana.
+
+### API: conexiones
+
+| Método y ruta | Qué hace |
+| --- | --- |
+| `GET /api/connections` | Prueba ahora la conexión con Jira y con GitHub y dice el estado de cada una |
+
+Cada pedido prueba las conexiones de verdad, las dos a la vez, así que puede tardar unos segundos. La respuesta es una lista con `id` (`jira`, `github`), `name`, `state` y `reason`:
+
+- `connected`: la prueba pasó. En Jira es una búsqueda de un issue del proyecto `JIRA_PROJECT_KEY` por el servidor MCP de Atlassian, con las mismas credenciales que usan los agentes. En GitHub es abrir una sesión con el servidor MCP que usa el Developer, con el `GITHUB_PAT`; no se revisa ningún repo.
+- `not_configured`: falta su configuración en `.env` (hoy, solo el `GITHUB_PAT`), y `reason` dice cuál.
+- `failed`: el servicio no aceptó la conexión (token vencido, sin acceso al proyecto, sin red), y `reason` trae el mensaje del error.
+
+La respuesta siempre es 200: una conexión que falla es un dato, no un error de la API. No se prueban las credenciales de Git de la máquina, que son las que usan el clone y el pull.
 
 ### Tests y reglas de capas
 
