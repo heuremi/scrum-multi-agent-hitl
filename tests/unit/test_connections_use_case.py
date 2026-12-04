@@ -24,6 +24,12 @@ def test_any_other_error_of_the_check_is_a_failed_connection_with_the_error_as_r
     assert connections.status() == [ConnectionStatus("tracker", "Tracker", ConnectionState.FAILED, "boom")]
 
 
+def test_a_failed_check_whose_error_has_no_words_gives_its_type_as_reason():
+    connections = Connections([FakeConnection("tracker", "Tracker", TimeoutError())])
+
+    assert connections.status() == [ConnectionStatus("tracker", "Tracker", ConnectionState.FAILED, "TimeoutError")]
+
+
 def test_the_statuses_come_in_the_order_of_the_connections():
     connections = Connections(
         [FakeConnection("first", "First", RuntimeError("down")), FakeConnection("second", "Second")]

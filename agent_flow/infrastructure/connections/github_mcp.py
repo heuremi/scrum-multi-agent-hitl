@@ -5,7 +5,8 @@ from mcp import ClientSession
 from mcp.client.streamable_http import create_mcp_http_client, streamable_http_client
 
 from agent_flow.application.ports import Connection, ConnectionNotConfigured
-from agent_flow.infrastructure.story_tracker.jira_mcp import root_cause
+from agent_flow.infrastructure.connections import CHECK_TIMEOUT
+from agent_flow.infrastructure.story_tracker.jira_mcp import answer_within, error_text
 
 MCP_URL = "https://api.githubcopilot.com/mcp/"  # the server the Developer's GitHub tools come from
 
@@ -29,13 +30,13 @@ class GithubMcpConnection(Connection):
             self._open_session(self.token)
         except Exception as error:
             raise RuntimeError(
-                f"Could not connect to GitHub through the MCP server with GITHUB_PAT: {root_cause(error)}"
+                f"Could not connect to GitHub through the MCP server with GITHUB_PAT: {error_text(error)}"
             ) from error
 
 
 def open_mcp_session(token: str) -> None:
     """The server answers the first message with an error when it does not accept the token."""
-    asyncio.run(_list_tools(token))
+    asyncio.run(answer_within(CHECK_TIMEOUT, _list_tools(token)))
 
 
 async def _list_tools(token: str) -> None:

@@ -375,7 +375,7 @@ Los agentes también la reciben:
 | --- | --- |
 | `GET /api/connections` | Prueba ahora la conexión con Jira y con GitHub y dice el estado de cada una |
 
-Cada pedido prueba las conexiones de verdad, las dos a la vez, así que puede tardar unos segundos. La respuesta es una lista con `id` (`jira`, `github`), `name`, `state` y `reason`:
+Cada pedido prueba las conexiones de verdad, las dos a la vez, así que puede tardar unos segundos; una que no responde en 15 segundos queda como `failed`. La respuesta es una lista con `id` (`jira`, `github`), `name`, `state` y `reason`:
 
 - `connected`: la prueba pasó. En Jira es una búsqueda de un issue del proyecto `JIRA_PROJECT_KEY` por el servidor MCP de Atlassian, con las mismas credenciales que usan los agentes. En GitHub es abrir una sesión con el servidor MCP que usa el Developer, con el `GITHUB_PAT`; no se revisa ningún repo.
 - `not_configured`: falta su configuración en `.env` (hoy, solo el `GITHUB_PAT`), y `reason` dice cuál.

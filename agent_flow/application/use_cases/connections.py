@@ -24,5 +24,6 @@ def status_of(connection: Connection) -> ConnectionStatus:
     except ConnectionNotConfigured as error:
         return ConnectionStatus(connection.id, connection.name, ConnectionState.NOT_CONFIGURED, str(error))
     except Exception as error:
-        return ConnectionStatus(connection.id, connection.name, ConnectionState.FAILED, str(error))
+        reason = str(error) or type(error).__name__  # some errors carry no words
+        return ConnectionStatus(connection.id, connection.name, ConnectionState.FAILED, reason)
     return ConnectionStatus(connection.id, connection.name, ConnectionState.CONNECTED)

@@ -1,6 +1,9 @@
+import asyncio
+
 import pytest
 
 from agent_flow.application.ports import ConnectionNotConfigured
+from agent_flow.infrastructure.connections import github_mcp
 from agent_flow.infrastructure.connections.github_mcp import GithubMcpConnection
 
 
@@ -39,4 +42,32 @@ def test_a_session_that_does_not_open_fails_the_check_with_its_cause():
 
     assert str(failure.value) == (
         "Could not connect to GitHub through the MCP server with GITHUB_PAT: Server returned an error response"
+    )
+
+
+def test_an_error_without_words_fails_the_check_with_its_type():
+    class ConnectTimeout(Exception):
+        pass
+
+    def open_session(token):
+        raise ExceptionGroup("unhandled errors", [ConnectTimeout()])
+
+    with pytest.raises(RuntimeError) as failure:
+        GithubMcpConnection("ghp_token", open_session).check()
+
+    assert str(failure.value) == "Could not connect to GitHub through the MCP server with GITHUB_PAT: ConnectTimeout"
+
+
+def test_a_server_that_does_not_answer_fails_the_check_when_the_wait_runs_out(monkeypatch):
+    async def never_answers(token):
+        await asyncio.sleep(1)
+
+    monkeypatch.setattr(github_mcp, "_list_tools", never_answers)
+    monkeypatch.setattr(github_mcp, "CHECK_TIMEOUT", 0.01)
+
+    with pytest.raises(RuntimeError) as failure:
+        GithubMcpConnection("ghp_token").check()
+
+    assert str(failure.value) == (
+        "Could not connect to GitHub through the MCP server with GITHUB_PAT: no answer in 0.01 seconds"
     )

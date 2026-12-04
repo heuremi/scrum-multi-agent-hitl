@@ -37,6 +37,7 @@ from agent_flow.domain.survey import InvalidQuestionnaire
 from agent_flow.infrastructure.agents.developer.opencode.developer import OpenCodeDeveloper
 from agent_flow.infrastructure.agents.product_owner.langchain.product_owner import LangChainProductOwner
 from agent_flow.infrastructure.chat_model.openrouter import OpenRouterChatModel, build_openrouter_model
+from agent_flow.infrastructure.connections import CHECK_TIMEOUT
 from agent_flow.infrastructure.connections.github_mcp import GithubMcpConnection
 from agent_flow.infrastructure.connections.jira_mcp import JiraMcpConnection
 from agent_flow.infrastructure.orchestration.langgraph.ceremonies.implementation import build_implementation_graph
@@ -89,12 +90,13 @@ def build_classifier():
     return OpenRouterChatModel(CLASSIFIER_MODEL, api_key=OPENROUTER_API_KEY)
 
 
-def build_jira():
-    return JiraMcpClient(JIRA_SITE, JIRA_EMAIL, JIRA_API_TOKEN)
+def build_jira(timeout=None):
+    return JiraMcpClient(JIRA_SITE, JIRA_EMAIL, JIRA_API_TOKEN, timeout=timeout)
 
 
 def build_connections():
-    return Connections([JiraMcpConnection(build_jira(), JIRA_PROJECT_KEY), GithubMcpConnection(GITHUB_PAT)])
+    jira = JiraMcpConnection(build_jira(timeout=CHECK_TIMEOUT), JIRA_PROJECT_KEY)
+    return Connections([jira, GithubMcpConnection(GITHUB_PAT)])
 
 
 def build_product_owner():
