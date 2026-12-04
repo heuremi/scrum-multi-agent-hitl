@@ -10,5 +10,7 @@ export function useConnections() {
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
     retry: false,
+    // The API is on this machine: it is asked even when the browser believes it has no network.
+    networkMode: 'always',
   })
 }

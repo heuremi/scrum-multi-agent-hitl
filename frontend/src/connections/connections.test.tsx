@@ -1,5 +1,5 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import ConnectionsPage from './ConnectionsPage'
 import type { Connection } from './model/connections'
@@ -30,6 +30,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  onlineManager.setOnline(true)
   vi.unstubAllGlobals()
 })
 
@@ -150,6 +151,17 @@ test('«Probar de nuevo» checks again and shows no old state meanwhile', async 
 
   expect(await within(jira).findByText('Conectado')).toBeTruthy()
   expect(requests).toEqual([ROUTE, ROUTE])
+})
+
+test('«Probar de nuevo» checks again even when the browser believes it has no network', async () => {
+  answers([JIRA_OK, GITHUB_OK])
+  renderPage()
+  await rowOf('Jira')
+  onlineManager.setOnline(false)
+
+  fireEvent.click(retryButton())
+
+  await waitFor(() => expect(requests).toEqual([ROUTE, ROUTE]))
 })
 
 test('when the API does not answer it says so, and a new check recovers', async () => {
