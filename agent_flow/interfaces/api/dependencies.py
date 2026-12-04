@@ -2,6 +2,7 @@ from typing import Annotated
 
 from fastapi import Depends, Request
 
+from agent_flow.application.use_cases.connections import Connections
 from agent_flow.application.use_cases.sprint_burndown import SprintBurndown
 from agent_flow.application.use_cases.sprint_planning import SprintPlanning
 from agent_flow.application.use_cases.survey import Surveys
@@ -42,3 +43,10 @@ def get_surveys(request: Request) -> Surveys:
 
 
 SurveysDep = Annotated[Surveys, Depends(get_surveys)]
+
+
+def get_connections(request: Request) -> Connections:
+    return request.app.state.connections
+
+
+ConnectionsDep = Annotated[Connections, Depends(get_connections)]

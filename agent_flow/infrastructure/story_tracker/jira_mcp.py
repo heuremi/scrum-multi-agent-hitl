@@ -31,8 +31,9 @@ def backlog_jql(project_key: str) -> str:
 class JiraMcpClient:
     """Calls the tools of the Atlassian MCP server on one Jira site; each call opens its own connection."""
 
-    def __init__(self, site, email, api_token, call_tool: CallTool | None = None):
+    def __init__(self, site, email, api_token, call_tool: CallTool | None = None, timeout: float | None = None):
         self.site = site
+        self.timeout = timeout  # seconds a call waits for its answer; None leaves the MCP client's own wait
         self._auth = base64.b64encode(f"{email}:{api_token}".encode()).decode()
         self._call_tool = call_tool or self._call_mcp
 
@@ -42,11 +43,11 @@ class JiraMcpClient:
 
     def _call_mcp(self, name: str, arguments: dict) -> dict:
         try:
-            return asyncio.run(self._call(name, arguments))
+            return asyncio.run(answer_within(self.timeout, self._call(name, arguments)))
         except StoryTrackerError:
             raise
         except Exception as error:
-            raise StoryTrackerError(f"Could not reach Jira through the MCP server: {root_cause(error)}") from error
+            raise StoryTrackerError(f"Could not reach Jira through the MCP server: {error_text(error)}") from error
 
     async def _call(self, name: str, arguments: dict) -> dict:
         async with create_mcp_http_client(headers={"Authorization": f"Basic {self._auth}"}) as http:
@@ -122,3 +123,21 @@ def root_cause(error: BaseException) -> BaseException:
     while isinstance(error, BaseExceptionGroup) and error.exceptions:
         error = error.exceptions[0]
     return error
+
+
+def error_text(error: BaseException) -> str:
+    """The words of the root cause, or its type when it has none (a timeout of the HTTP client)."""
+    cause = root_cause(error)
+    return str(cause) or type(cause).__name__
+
+
+async def answer_within(seconds: float | None, work):
+    """The work's result; a wait that runs out says how long it was."""
+    wait = asyncio.timeout(seconds)
+    try:
+        async with wait:
+            return await work
+    except TimeoutError as error:
+        if wait.expired():
+            raise TimeoutError(f"no answer in {seconds:g} seconds") from error
+        raise

@@ -1,6 +1,7 @@
 import pytest
 from fastapi.testclient import TestClient
 
+from agent_flow.application.use_cases.connections import Connections
 from agent_flow.application.use_cases.sprint_burndown import SprintBurndown
 from agent_flow.application.use_cases.sprint_planning import SprintPlanning
 from agent_flow.application.use_cases.survey import Surveys
@@ -59,6 +60,7 @@ def build_client(*steps, backlogs=None, machine=MACHINE, run_in_background=run_n
             sprint_planning=sprint_planning,
             sprint_burndown=sprint_burndown,
             surveys=surveys,
+            connections=Connections([]),
         )
     )
 

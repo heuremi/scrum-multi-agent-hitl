@@ -1,5 +1,7 @@
 """The answers follow what the Atlassian MCP returned to a read-only search on 2026-11-25, with made-up data."""
 
+import asyncio
+
 import pytest
 
 from agent_flow.application.ports import StoryTrackerError
@@ -105,3 +107,30 @@ def test_root_cause_opens_the_error_groups_of_the_mcp_client():
     error = ExceptionGroup("task group", [ExceptionGroup("inner", [ConnectionError("401 Unauthorized")])])
 
     assert str(root_cause(error)) == "401 Unauthorized"
+
+
+def test_an_error_without_words_is_told_by_its_type(monkeypatch):
+    class ConnectTimeout(Exception):
+        pass
+
+    async def fails(self, name, arguments):
+        raise ExceptionGroup("task group", [ConnectTimeout()])
+
+    monkeypatch.setattr(JiraMcpClient, "_call", fails)
+    jira = JiraMcpClient("https://example.atlassian.net", "ana@example.com", "token")
+
+    with pytest.raises(StoryTrackerError, match=r"^Could not reach Jira through the MCP server: ConnectTimeout$"):
+        jira.call("anyTool", {})
+
+
+def test_a_call_with_a_wait_stops_when_the_server_does_not_answer_in_time(monkeypatch):
+    async def never_answers(self, name, arguments):
+        await asyncio.sleep(1)
+
+    monkeypatch.setattr(JiraMcpClient, "_call", never_answers)
+    jira = JiraMcpClient("https://example.atlassian.net", "ana@example.com", "token", timeout=0.01)
+
+    with pytest.raises(
+        StoryTrackerError, match=r"^Could not reach Jira through the MCP server: no answer in 0\.01 seconds$"
+    ):
+        jira.call("anyTool", {})

@@ -35,6 +35,22 @@ class ProductBacklog(Protocol):
         ...
 
 
+class ConnectionNotConfigured(Exception):
+    """The settings a connection needs are missing."""
+
+
+class Connection(Protocol):
+    """An outside service the agents use."""
+
+    id: str
+    name: str
+
+    @abstractmethod
+    def check(self) -> None:
+        """Raise ConnectionNotConfigured if its settings are missing, and any other error if the service does not accept it."""
+        ...
+
+
 class BacklogRepository(Protocol):
     """The backlog of the group: there is only one."""
 

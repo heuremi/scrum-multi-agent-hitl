@@ -10,6 +10,7 @@ from agent_flow.config import (
     CLASSIFIER_MODEL,
     DEVELOPER_MAX_QUESTIONS,
     DEVELOPMENT_MAX_ITERATIONS,
+    GITHUB_PAT,
     JIRA_API_TOKEN,
     JIRA_EMAIL,
     JIRA_PROJECT_KEY,
@@ -26,6 +27,7 @@ from agent_flow.config import (
     REPO_PREPARATION_MAX_ITERATIONS,
     WORKDIR,
 )
+from agent_flow.application.use_cases.connections import Connections
 from agent_flow.application.use_cases.sprint_burndown import SprintBurndown
 from agent_flow.application.use_cases.sprint_planning import SprintPlanning
 from agent_flow.application.use_cases.survey import Surveys
@@ -35,6 +37,9 @@ from agent_flow.domain.survey import InvalidQuestionnaire
 from agent_flow.infrastructure.agents.developer.opencode.developer import OpenCodeDeveloper
 from agent_flow.infrastructure.agents.product_owner.langchain.product_owner import LangChainProductOwner
 from agent_flow.infrastructure.chat_model.openrouter import OpenRouterChatModel, build_openrouter_model
+from agent_flow.infrastructure.connections import CHECK_TIMEOUT
+from agent_flow.infrastructure.connections.github_mcp import GithubMcpConnection
+from agent_flow.infrastructure.connections.jira_mcp import JiraMcpConnection
 from agent_flow.infrastructure.orchestration.langgraph.ceremonies.implementation import build_implementation_graph
 from agent_flow.infrastructure.orchestration.langgraph.checkpointer import open_checkpointer
 from agent_flow.infrastructure.orchestration.langgraph.development_workflow import LangGraphDevelopmentWorkflow
@@ -85,8 +90,13 @@ def build_classifier():
     return OpenRouterChatModel(CLASSIFIER_MODEL, api_key=OPENROUTER_API_KEY)
 
 
-def build_jira():
-    return JiraMcpClient(JIRA_SITE, JIRA_EMAIL, JIRA_API_TOKEN)
+def build_jira(timeout=None):
+    return JiraMcpClient(JIRA_SITE, JIRA_EMAIL, JIRA_API_TOKEN, timeout=timeout)
+
+
+def build_connections():
+    jira = JiraMcpConnection(build_jira(timeout=CHECK_TIMEOUT), JIRA_PROJECT_KEY)
+    return Connections([jira, GithubMcpConnection(GITHUB_PAT)])
 
 
 def build_product_owner():
@@ -258,6 +268,7 @@ def main(argv=None):
                     sprint_planning=build_sprint_planning(sprints, planning_workflow, run_in_thread, backlogs),
                     sprint_burndown=SprintBurndown(sprints, planning_workflow, tasks, development_workflow),
                     surveys=surveys,
+                    connections=build_connections(),
                 )
                 uvicorn.run(app, host=API_HOST, port=API_PORT, timeout_graceful_shutdown=API_SHUTDOWN_SECONDS)
             else:

@@ -10,6 +10,8 @@ JIRA_SITE = os.getenv("JIRA_SITE", "")  # https://<site>.atlassian.net
 JIRA_PROJECT_KEY = os.getenv("JIRA_PROJECT_KEY", "")
 JIRA_STORY_POINTS_FIELD = os.getenv("JIRA_STORY_POINTS_FIELD", "customfield_10016")  # "Story point estimate"
 
+GITHUB_PAT = os.getenv("GITHUB_PAT", "")  # read-only token of the Developer's GitHub tools
+
 OPENCODE_MODEL = "opencode/deepseek-v4.1-flash-free"
 CLASSIFIER_MODEL = "nvidia/nemotron-3-ultra-550b-a55b:free"
 PO_MODEL = "nvidia/nemotron-3-ultra-550b-a55b:free"

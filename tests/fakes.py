@@ -2,6 +2,7 @@ import json
 
 from agent_flow.application.ports import (
     ChatModel,
+    Connection,
     Developer,
     DevelopmentWorkflow,
     Finished,
@@ -243,6 +244,19 @@ class FakeProductBacklog(ProductBacklog):
 
     def items(self):
         return list(self.stories)
+
+
+class FakeConnection(Connection):
+    """Passes its check, or raises the given error."""
+
+    def __init__(self, id, name, error=None):
+        self.id = id
+        self.name = name
+        self.error = error
+
+    def check(self):
+        if self.error:
+            raise self.error
 
 
 class FakeWorkdir(Workdir):
