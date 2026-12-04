@@ -57,8 +57,18 @@ class FakeDeveloper(Developer):
     Without scripted publications, publish_sprint answers as if it published the whole plan.
     """
 
-    def __init__(self, fail_once=None, estimates=(), breakdowns=(), publications=(), plan="The plan.", code="The code."):
+    def __init__(
+        self,
+        fail_once=None,
+        estimates=(),
+        breakdowns=(),
+        publications=(),
+        plan="The plan.",
+        code="The code.",
+        commit="Committed.",
+    ):
         self.calls = []
+        self.commit_output = commit
         self.continued = []
         self.fail_once = fail_once  # name of a method that raises the first time it is called
         self.plan_outputs = list(plan) if isinstance(plan, list) else [plan]
@@ -92,7 +102,7 @@ class FakeDeveloper(Developer):
 
     def commit(self, session=None):
         self.calls.append(("commit",))
-        return self._result("Committed.")
+        return self._scripted(self.commit_output)
 
     def estimate(self, goal, candidates, capacity, feedback="", session=None, answers=None, questions_left=0):
         self.calls.append(("estimate", goal, [item["key"] for item in candidates], capacity, feedback, session))

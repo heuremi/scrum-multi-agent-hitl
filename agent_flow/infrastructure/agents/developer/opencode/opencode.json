@@ -106,6 +106,7 @@
     },
     "build": {
       "permissions": [
+        { "action": "shell", "resource": "git branch --show-current", "effect": "allow" },
         { "action": "shell", "resource": "git add *", "effect": "allow" },
         { "action": "shell", "resource": "git commit *", "effect": "allow" }
       ]

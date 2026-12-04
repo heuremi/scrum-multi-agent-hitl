@@ -171,7 +171,7 @@ El repo está listo cuando la carpeta es la raíz de un repositorio y la rama ac
 
 El clone y el pull usan las credenciales de Git de la máquina, así que esa cuenta necesita acceso al repo del proyecto. El `GITHUB_PAT` solo lo usa el servidor MCP.
 
-**Commit.** Cuando el humano aprueba el código, el Developer hace un commit en la rama de la tarea con Conventional Commits (por ejemplo `feat: add sumar function`). Usa la identidad de Git configurada en la máquina y no hace push.
+**Commit.** Cuando el humano aprueba el código, el Developer hace un commit en la rama de la tarea con Conventional Commits (por ejemplo `feat: add sumar function`). Usa la identidad de Git configurada en la máquina y no hace push. Si al terminar no hay un commit nuevo (por ejemplo, porque Git no tiene `user.name` y `user.email`), el desarrollo termina en `commit_failed` en vez de `completed`: la tarea no queda cerrada y se puede iniciar otro desarrollo.
 
 Los permisos de git de cada agente de OpenCode están en `agent_flow/infrastructure/agents/developer/opencode/opencode.json`. El agente `repo`, que prepara el repositorio, no puede editar archivos ni salir de la carpeta de trabajo, y solo puede usar `git status`, `fetch`, `pull --ff-only`, `switch` y `branch`. Las opciones que fuerzan, borran o descartan están bloqueadas en cualquier posición del comando.
 

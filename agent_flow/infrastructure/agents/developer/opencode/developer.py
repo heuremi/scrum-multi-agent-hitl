@@ -1,6 +1,7 @@
 import base64
 import logging
 import sys
+from dataclasses import replace
 from pathlib import Path
 
 import agent_flow
@@ -11,7 +12,7 @@ from agent_flow.domain.development import DevelopmentEvent, EventKind
 from agent_flow.infrastructure.agents.developer.opencode import prompts
 from agent_flow.infrastructure.agents.developer.opencode.events import to_development_event
 from agent_flow.infrastructure.agents.developer.opencode.runner import OpenCodeRunner
-from agent_flow.infrastructure.platform.git import is_git_root
+from agent_flow.infrastructure.platform.git import head, is_git_root
 
 logger = logging.getLogger(__name__)
 
@@ -75,8 +76,9 @@ class OpenCodeDeveloper(Developer):
         if not is_git_root(self.runner.workdir):
             output = f"{self.runner.workdir} is not the root of a Git repository. Nothing was committed."
             return AgentResult(success=False, output=output, session=session, model=self.runner.model)
-        message = prompts.commit_message()
-        return self.runner.run("build", message, COMMIT_TIMEOUT, session)
+        before = head(self.runner.workdir)
+        result = self.runner.run("build", prompts.commit_message(), COMMIT_TIMEOUT, session)
+        return replace(result, success=head(self.runner.workdir) != before)
 
     def estimate(self, goal, candidates, capacity, feedback="", session=None, answers=None, questions_left=0):
         if answers:
