@@ -36,6 +36,7 @@ class AgentResult[T]:
     questions are the Developer's doubts in its text; asked, the questions the Product Owner asked while it
     worked, with the answers. An agent that paused to ask gives started_at and duration_s itself,
     without the time it waited for the human; pending_questions are the ones it ended its run to wait for.
+    pull_request is the address of the pull request a delivery opened.
     """
 
     success: bool
@@ -49,3 +50,4 @@ class AgentResult[T]:
     started_at: str | None = None
     duration_s: float | None = None
     pending_questions: list[Question] = field(default_factory=list)
+    pull_request: str | None = None

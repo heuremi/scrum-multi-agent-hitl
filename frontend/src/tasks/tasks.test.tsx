@@ -144,6 +144,29 @@ test('the list shows each task with its development', async () => {
   expect(within(finished.closest('tr')!).queryByText(/Etapa:/)).toBeNull()
 })
 
+test('a development that could not open its pull request says so in the list', async () => {
+  replies['GET /api/tasks'] = {
+    body: [
+      {
+        key: 'SCRUM-40',
+        done: false,
+        development: development({
+          task_key: 'SCRUM-40',
+          status: 'finished',
+          stage: 'code',
+          question: null,
+          outcome: 'commit_failed',
+        }),
+      },
+    ],
+  }
+
+  renderAt('/tasks')
+
+  const row = (await screen.findByRole('link', { name: 'SCRUM-40' })).closest('tr')!
+  expect(within(row).getByText('Pull request no abierto')).toBeTruthy()
+})
+
 test('the details show the stage the development is in', async () => {
   replies['GET /api/tasks/SCRUM-25/development'] = { body: development({ stage: 'code' }) }
 

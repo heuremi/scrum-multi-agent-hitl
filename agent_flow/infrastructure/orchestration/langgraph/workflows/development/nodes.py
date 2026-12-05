@@ -72,12 +72,14 @@ def make_completed(developer: Developer):
     def completed(state: DevelopmentState):
         result, record = run_agent(AGENT, "commit", lambda: developer.commit(state["developer_session"]))
         if result.success:
-            outcome, summary = COMPLETED, "The plan and the code were approved.\n\n"
+            outcome, summary = COMPLETED, f"The plan and the code were approved. Pull request: {result.pull_request}\n\n"
         else:
-            outcome, summary = COMMIT_FAILED, "The plan and the code were approved, but no new commit was created.\n\n"
+            outcome = COMMIT_FAILED
+            summary = "The plan and the code were approved, but they were not delivered in a pull request.\n\n"
         return {
             "outcome": outcome,
             "summary": summary + result.output,
+            "pull_request": result.pull_request,
             "developer_session": result.session,
             "records": [record],
         }

@@ -3,7 +3,7 @@ import subprocess
 
 import pytest
 
-from agent_flow.infrastructure.platform.git import added_lines, file_at, ignored, snapshot
+from agent_flow.infrastructure.platform.git import added_lines, default_branch, file_at, ignored, snapshot
 
 pytestmark = pytest.mark.skipif(shutil.which("git") is None, reason="needs git")
 
@@ -57,3 +57,18 @@ def test_no_snapshot_of_a_folder_that_is_not_the_root_of_a_repository(tmp_path):
     (repository / "src").mkdir()
 
     assert snapshot(repository / "src") is None
+
+
+def test_the_default_branch_of_the_remote(tmp_path):
+    source = tmp_path / "source"
+    source.mkdir()
+    subprocess.run(["git", "init", "-q", "-b", "trunk"], cwd=source, check=True)
+    identity = ["-c", "user.name=Test", "-c", "user.email=test@example.com"]
+    subprocess.run(["git", *identity, "commit", "-q", "--allow-empty", "-m", "init"], cwd=source, check=True)
+    subprocess.run(["git", "clone", "-q", str(source), "clone"], cwd=tmp_path, check=True)
+
+    assert default_branch(tmp_path / "clone") == "trunk"
+
+
+def test_no_default_branch_without_a_remote(tmp_path):
+    assert default_branch(git_repository(tmp_path)) is None

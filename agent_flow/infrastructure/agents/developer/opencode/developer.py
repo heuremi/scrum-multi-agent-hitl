@@ -1,5 +1,6 @@
 import base64
 import logging
+import re
 import sys
 from dataclasses import replace
 from pathlib import Path
@@ -12,7 +13,7 @@ from agent_flow.domain.development import DevelopmentEvent, EventKind
 from agent_flow.infrastructure.agents.developer.opencode import prompts
 from agent_flow.infrastructure.agents.developer.opencode.events import to_development_event
 from agent_flow.infrastructure.agents.developer.opencode.runner import OpenCodeRunner
-from agent_flow.infrastructure.platform.git import head, is_git_root
+from agent_flow.infrastructure.platform.git import current_branch, default_branch, is_git_root
 
 logger = logging.getLogger(__name__)
 
@@ -32,6 +33,20 @@ def jira_mcp_env(email, api_token):
     return {"JIRA_MCP_AUTH": base64.b64encode(f"{email}:{api_token}".encode()).decode()}
 
 
+# "Pull request: <address of an opened pull request>", allowing Markdown around it: bullets, bold, code, <...>, [..](..).
+PULL_REQUEST_LINE = re.compile(
+    r"[\s>*_`-]*pull request:[\s*_`<\[]*(https?://[^\s<>`()\[\]]+/pull/\d+)(?:\]\([^)]*\))?[\s>*_`.,;:]*",
+    re.IGNORECASE,
+)
+
+
+def pull_request_from(reply):
+    """The address in the "Pull request: <address>" line that ends a delivery's reply; None without that line."""
+    lines = [line.strip() for line in reply.splitlines() if line.strip().strip("`")]
+    found = PULL_REQUEST_LINE.fullmatch(lines[-1]) if lines else None
+    return found.group(1) if found else None
+
+
 class OpenCodeDeveloper(Developer):
     def __init__(
         self,
@@ -48,6 +63,8 @@ class OpenCodeDeveloper(Developer):
             "AGENT_FLOW_DEFINITION_OF_DONE": DEFINITION_OF_DONE_FILE.as_posix(),
             "AGENT_FLOW_PYTHON": Path(sys.executable).as_posix(),
             "AGENT_FLOW_ROOT": Path(agent_flow.__file__).resolve().parents[1].as_posix(),
+            "GIT_TERMINAL_PROMPT": "0",  # a push without credentials fails instead of waiting for a password
+            "GCM_INTERACTIVE": "never",  # the same for Git Credential Manager's window
         }
         self.on_event = on_event  # receives a DevelopmentEvent when a step starts and for each thing OpenCode does
         publish = self._publish if on_event else None
@@ -76,9 +93,13 @@ class OpenCodeDeveloper(Developer):
         if not is_git_root(self.runner.workdir):
             output = f"{self.runner.workdir} is not the root of a Git repository. Nothing was committed."
             return AgentResult(success=False, output=output, session=session, model=self.runner.model)
-        before = head(self.runner.workdir)
-        result = self.runner.run("build", prompts.commit_message(), COMMIT_TIMEOUT, session)
-        return replace(result, success=head(self.runner.workdir) != before)
+        branch, base = current_branch(self.runner.workdir), default_branch(self.runner.workdir)
+        if not branch or branch == base:
+            output = f"The working directory is on {branch or 'no branch'}, not on the task's branch. Nothing was delivered."
+            return AgentResult(success=False, output=output, session=session, model=self.runner.model)
+        result = self.runner.run("deliver", prompts.commit_message(base), COMMIT_TIMEOUT, session)
+        address = pull_request_from(result.output) if result.success else None
+        return replace(result, success=address is not None, pull_request=address)
 
     def estimate(self, goal, candidates, capacity, feedback="", session=None, answers=None, questions_left=0):
         if answers:
