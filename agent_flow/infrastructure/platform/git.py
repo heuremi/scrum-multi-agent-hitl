@@ -29,9 +29,15 @@ def is_git_root(path):
     return top is not None and Path(top).resolve() == Path(path).resolve()
 
 
-def head(path):
-    """The id of the current commit, or None if the repository has no commits yet."""
-    return run_git(["rev-parse", "--verify", "--quiet", "HEAD"], path)
+def current_branch(path):
+    """The name of the branch checked out; "" when HEAD is detached or git fails."""
+    return run_git(["branch", "--show-current"], path) or ""
+
+
+def default_branch(path):
+    """The name of the remote's default branch, such as main; None if the clone does not know it."""
+    remote_head = run_git(["symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD"], path)
+    return remote_head.removeprefix("origin/") if remote_head else None
 
 
 def snapshot(path):

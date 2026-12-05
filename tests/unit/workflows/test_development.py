@@ -8,7 +8,7 @@ from agent_flow.infrastructure.orchestration.langgraph.workflows.development imp
     build_development_graph,
     initial_development_state,
 )
-from tests.fakes import FakeChatModel, FakeDeveloper
+from tests.fakes import PULL_REQUEST, FakeChatModel, FakeDeveloper
 from tests.helpers import run_with_replies
 
 LANGUAGE = {"header": "Language", "question": "Which language?", "multi_select": False,
@@ -41,14 +41,22 @@ def test_approved_plan_and_code_are_committed_and_recorded():
     ]
 
 
-def test_a_failed_commit_does_not_complete_the_development():
-    developer = FakeDeveloper(commit=AgentResult(False, "Author identity unknown"))
+def test_a_delivery_without_pull_request_does_not_complete_the_development():
+    developer = FakeDeveloper(commit=AgentResult(False, "git push: Authentication failed"))
 
     result, _ = run_with_replies(build(developer), initial_development_state("SCRUM-1"), ["yes", "yes"])
 
     assert result["outcome"] == COMMIT_FAILED
-    assert "no new commit was created" in result["summary"] and "Author identity unknown" in result["summary"]
+    assert "not delivered in a pull request" in result["summary"] and "Authentication failed" in result["summary"]
+    assert result["pull_request"] is None
     assert result["records"][-1]["success"] is False
+
+
+def test_the_pull_request_is_kept_and_shown_first_in_the_summary():
+    result, _ = run_with_replies(build(FakeDeveloper()), initial_development_state("SCRUM-1"), ["yes", "yes"])
+
+    assert result["outcome"] == COMPLETED and result["pull_request"] == PULL_REQUEST
+    assert result["summary"].startswith(f"The plan and the code were approved. Pull request: {PULL_REQUEST}\n\n")
 
 
 def test_plan_feedback_goes_back_to_the_developer():

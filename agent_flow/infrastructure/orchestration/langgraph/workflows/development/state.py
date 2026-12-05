@@ -17,6 +17,7 @@ class DevelopmentState(Recorded):
     code_iterations: int
     code_approved: bool
 
+    pull_request: str | None
     outcome: str
     summary: str
 
@@ -35,6 +36,7 @@ def initial_development_state(task):
         "code_feedback": "",
         "code_iterations": 0,
         "code_approved": False,
+        "pull_request": None,
         "outcome": "",
         "summary": "",
         "records": [],

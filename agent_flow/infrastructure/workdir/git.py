@@ -2,7 +2,7 @@ import os
 import subprocess
 
 from agent_flow.application.ports import Workdir
-from agent_flow.infrastructure.platform.git import is_git_root, run_git
+from agent_flow.infrastructure.platform.git import current_branch, is_git_root, run_git
 from agent_flow.infrastructure.platform.process import kill_process_tree
 
 CLONE_TIMEOUT = 300
@@ -21,7 +21,7 @@ class GitWorkdir(Workdir):
         return is_git_root(self.path)
 
     def current_branch(self):
-        return run_git(["branch", "--show-current"], self.path) or ""
+        return current_branch(self.path)
 
     def uncommitted_changes(self):
         """Return the modified, deleted and untracked files, one per line ("" if none)."""

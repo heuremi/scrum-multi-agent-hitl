@@ -1,4 +1,5 @@
 import json
+from dataclasses import replace
 
 from agent_flow.application.ports import (
     ChatModel,
@@ -19,6 +20,8 @@ from agent_flow.domain.agent_run import AgentResult
 from agent_flow.domain.question import answered
 from agent_flow.domain.survey import Questionnaire, QuestionType, SurveyQuestion
 from agent_flow.infrastructure.orchestration.langgraph.interrupts import ask_human
+
+PULL_REQUEST = "https://github.com/acme/app/pull/1"  # the pull request a successful FakeDeveloper.commit opens
 
 SURVEY_SCALE = ("Muy en desacuerdo", "En desacuerdo", "Ni de acuerdo ni en desacuerdo", "De acuerdo", "Muy de acuerdo")
 QUESTIONNAIRE = Questionnaire(
@@ -103,7 +106,9 @@ class FakeDeveloper(Developer):
 
     def commit(self, session=None):
         self.calls.append(("commit",))
-        return self._scripted(self.commit_output)
+        if isinstance(self.commit_output, AgentResult):
+            return self.commit_output
+        return replace(self._result(self.commit_output), pull_request=PULL_REQUEST)
 
     def estimate(self, goal, candidates, capacity, feedback="", session=None, answers=None, questions_left=0):
         self.calls.append(("estimate", goal, [item["key"] for item in candidates], capacity, feedback, session))

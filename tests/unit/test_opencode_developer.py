@@ -5,12 +5,19 @@ import sys
 from datetime import date
 from pathlib import Path
 
+import pytest
+
 from agent_flow.domain.agent_run import AgentResult
 from agent_flow.domain.definition_of_done import DEFINITION_OF_DONE_FILE
 from agent_flow.domain.development import EventKind
 from agent_flow.domain.sprint_plan import MAX_TASK_HOURS
 from agent_flow.infrastructure.agents.developer.opencode import prompts
-from agent_flow.infrastructure.agents.developer.opencode.developer import CONFIG, OpenCodeDeveloper, jira_mcp_env
+from agent_flow.infrastructure.agents.developer.opencode.developer import (
+    CONFIG,
+    OpenCodeDeveloper,
+    jira_mcp_env,
+    pull_request_from,
+)
 from agent_flow.infrastructure.agents.developer.opencode.prompts import SCOPE_REMINDER, answers_message
 
 
@@ -194,25 +201,134 @@ def repository(path):
     return path
 
 
-def test_a_commit_run_that_creates_no_commit_fails_and_keeps_its_output(monkeypatch, tmp_path):
+PR = "https://github.com/acme/app/pull/7"
+
+
+def clone_of_a_remote(path, branch):
+    source = path / "source"
+    source.mkdir()
+    git(source, "init", "-q", "-b", branch)
+    git(source, "commit", "-q", "--allow-empty", "-m", "init")
+    git(path, "clone", "-q", str(source), "clone")
+    return path / "clone"
+
+
+def test_a_delivery_that_ends_with_the_pull_request_line_succeeds(monkeypatch, tmp_path):
     developer = OpenCodeDeveloper(repository(tmp_path), model="model")
-    monkeypatch.setattr(developer.runner, "run", lambda *args, **options: AgentResult(True, "Author identity unknown"))
+    recording_runner(monkeypatch, developer, f"Committed abc123: feat: add a\nPull request: {PR}\n")
 
     result = developer.commit()
 
-    assert not result.success and result.output == "Author identity unknown"
+    assert result.success and result.pull_request == PR
 
 
-def test_a_commit_run_that_creates_a_commit_succeeds(monkeypatch, tmp_path):
-    def commits(*args, **options):
-        git(tmp_path, "add", "-A")
-        git(tmp_path, "commit", "-q", "-m", "feat: add a")
-        return AgentResult(True, "Committed.")
-
+def test_a_delivery_without_the_pull_request_line_fails_and_keeps_its_output(monkeypatch, tmp_path):
     developer = OpenCodeDeveloper(repository(tmp_path), model="model")
-    monkeypatch.setattr(developer.runner, "run", commits)
+    recording_runner(monkeypatch, developer, "The push failed: Authentication failed")
+
+    result = developer.commit()
+
+    assert not result.success and result.pull_request is None
+    assert result.output == "The push failed: Authentication failed"
+
+
+def test_a_pull_request_mentioned_before_the_end_of_the_reply_is_not_a_delivery(monkeypatch, tmp_path):
+    developer = OpenCodeDeveloper(repository(tmp_path), model="model")
+    recording_runner(monkeypatch, developer, f"Pull request: {PR}\nBut the push of the last commit was rejected.")
+
+    assert not developer.commit().success
+
+
+@pytest.mark.parametrize("line", [
+    f"Pull request: <{PR}>",
+    f"Pull request: `{PR}`",
+    f"**Pull request:** {PR}",
+    f"- Pull request: {PR}",
+    f"Pull request: [{PR}]({PR})",
+    f"pull request: {PR}",
+    f"Pull request: {PR}.",
+])
+def test_the_pull_request_line_may_carry_simple_formatting(line):
+    assert pull_request_from(f"Pushed the branch.\n{line}\n") == PR
+
+
+def test_the_pull_request_line_may_close_a_code_block():
+    assert pull_request_from(f"Pushed the branch.\n```\nPull request: {PR}\n```") == PR
+
+
+@pytest.mark.parametrize("line", [
+    "Pull request: https://github.com/acme/app/pull/new/feat/SCRUM-1-add-a",
+    "Pull request: https://example.com",
+    f"Pull request: could not open it, see {PR}",
+])
+def test_only_the_address_of_an_opened_pull_request_counts(line):
+    assert pull_request_from(f"Pushed the branch.\n{line}") is None
+
+
+def test_a_delivery_that_opencode_did_not_finish_fails_even_with_the_line(monkeypatch, tmp_path):
+    developer = OpenCodeDeveloper(repository(tmp_path), model="model")
+    monkeypatch.setattr(developer.runner, "run", lambda *args, **options: AgentResult(False, f"Pull request: {PR}"))
+
+    result = developer.commit()
+
+    assert not result.success and result.pull_request is None
+
+
+def test_a_delivery_of_an_already_committed_task_succeeds_without_a_new_commit(monkeypatch, tmp_path):
+    repo = repository(tmp_path)
+    git(repo, "add", "-A")
+    git(repo, "commit", "-q", "-m", "feat: add a")
+    developer = OpenCodeDeveloper(repo, model="model")
+    recording_runner(monkeypatch, developer, f"Nothing to commit; pushed the branch.\nPull request: {PR}")
 
     assert developer.commit().success
+
+
+def test_a_delivery_on_the_default_branch_is_refused_without_running_the_agent(monkeypatch, tmp_path):
+    developer = OpenCodeDeveloper(clone_of_a_remote(tmp_path, "trunk"), model="model")
+    calls = recording_runner(monkeypatch, developer, f"Pull request: {PR}")
+
+    result = developer.commit()
+
+    assert not result.success and result.pull_request is None and calls == []
+    assert "trunk" in result.output
+
+
+def test_a_delivery_without_a_branch_is_refused_without_running_the_agent(monkeypatch, tmp_path):
+    clone = clone_of_a_remote(tmp_path, "trunk")
+    git(clone, "switch", "-q", "--detach")
+    developer = OpenCodeDeveloper(clone, model="model")
+    calls = recording_runner(monkeypatch, developer, f"Pull request: {PR}")
+
+    assert not developer.commit().success and calls == []
+
+
+def test_the_delivery_runs_the_deliver_agent_and_names_the_base_branch(monkeypatch, tmp_path):
+    clone = clone_of_a_remote(tmp_path, "trunk")
+    git(clone, "switch", "-q", "--create", "feat/SCRUM-1-add-a")
+    developer = OpenCodeDeveloper(clone, model="model")
+    calls = recording_runner(monkeypatch, developer, f"Pull request: {PR}")
+
+    developer.commit("ses-1")
+
+    (agent, message, _timeout, session), _options = calls[0]
+    assert (agent, session) == ("deliver", "ses-1")
+    assert message == prompts.commit_message("trunk") and "into `trunk`" in message
+
+
+def test_without_a_known_default_branch_the_delivery_names_none(monkeypatch, tmp_path):
+    developer = OpenCodeDeveloper(repository(tmp_path), model="model")
+    calls = recording_runner(monkeypatch, developer, f"Pull request: {PR}")
+
+    developer.commit()
+
+    assert "into the repository's default branch" in calls[0][0][1]
+
+
+def test_opencode_never_waits_for_a_git_password(tmp_path):
+    env = OpenCodeDeveloper(tmp_path, model="model").runner.extra_env
+
+    assert (env["GIT_TERMINAL_PROMPT"], env["GCM_INTERACTIVE"]) == ("0", "never")
 
 
 def test_a_start_that_cannot_be_published_does_not_stop_the_step(monkeypatch, tmp_path):
@@ -223,3 +339,38 @@ def test_a_start_that_cannot_be_published_does_not_stop_the_step(monkeypatch, tm
     monkeypatch.setattr(developer.runner, "run", lambda *args, **options: AgentResult(True, "Done."))
 
     assert developer.plan("SCRUM-1").output == "Done."
+
+
+def opencode_config():
+    return json.loads(CONFIG.read_text(encoding="utf-8"))
+
+
+def allowed(rules):
+    return {(rule["action"], rule["resource"]) for rule in rules if rule["effect"] == "allow"}
+
+
+def test_only_the_deliver_agent_can_commit_push_and_open_a_pull_request():
+    agents = opencode_config()["agents"]
+    assert {("shell", "git add *"), ("shell", "git commit *"), ("shell", "git push -u origin HEAD"),
+            ("github_write_create_pull_request", "*")} <= allowed(agents["deliver"]["permissions"])
+    for name, agent in agents.items():
+        if name != "deliver":
+            writes = {(action, resource) for action, resource in allowed(agent["permissions"])
+                      if action.startswith("github_write") or resource.startswith(("git add", "git commit", "git push"))}
+            assert not writes, name
+
+
+def test_the_github_write_tools_are_denied_unless_an_agent_allows_them():
+    config = opencode_config()
+    assert {"action": "github_write_*", "resource": "*", "effect": "deny"} in config["permissions"]
+    servers = config["mcp"]["servers"]
+    assert servers["github_write"]["headers"]["X-MCP-Tools"] == "create_pull_request"
+    assert "X-MCP-Readonly" not in servers["github_write"]["headers"]
+    assert servers["github"]["headers"]["X-MCP-Readonly"] == "true"
+
+
+def test_the_deliver_agent_cannot_edit_files_or_run_other_commands():
+    rules = opencode_config()["agents"]["deliver"]["permissions"]
+    assert {"action": "edit", "resource": "*", "effect": "deny"} in rules
+    deny_all = rules.index({"action": "shell", "resource": "*", "effect": "deny"})
+    assert deny_all < rules.index({"action": "shell", "resource": "git push -u origin HEAD", "effect": "allow"})

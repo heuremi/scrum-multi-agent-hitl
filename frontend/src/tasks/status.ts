@@ -29,6 +29,7 @@ const OUTCOMES: Record<string, string> = {
   completed: 'Completado',
   plan_limit_reached: 'Plan no aprobado',
   code_limit_reached: 'Código no aprobado',
+  commit_failed: 'Pull request no abierto',
   repo_not_ready: 'Repositorio no preparado',
 }
 

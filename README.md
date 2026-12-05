@@ -3,7 +3,7 @@
 Equipo Scrum multi-agente construido con LangGraph, donde se crea un trabajo colaborativo entre agentes y humanos (human in the loop). Al iniciar, el programa pide la key del issue de Jira a realizar (por ejemplo `PROJ-123`). El flujo principal ejecuta dos workflows:
 
 1. **Repo Preparation**: el agente **Developer** deja la carpeta de trabajo como un clon actualizado del repo del proyecto, en la rama de la tarea. Si la carpeta está vacía, el sistema primero pide la URL del repo y lo clona. Al terminar, el humano confirma la rama.
-2. **Development**: el Developer lee el issue en Jira y planifica la tarea, el humano revisa el plan, el Developer implementa el código con OpenCode y el humano revisa el resultado. Cuando el humano aprueba el código, el Developer hace un commit con los cambios.
+2. **Development**: el Developer lee el issue en Jira y planifica la tarea, el humano revisa el plan, el Developer implementa el código con OpenCode y el humano revisa el resultado. Cuando el humano aprueba el código, el Developer hace commit, sube la rama y abre un pull request.
 
 ```
 START → prepare_repo ──repo listo y confirmado──→ development → END
@@ -55,7 +55,7 @@ Las reglas de capas se verifican con `lint-imports` (contratos en `pyproject.tom
 Los workflows guardan en su sesión una lista `records` con lo que pasa en cada paso, para calcular métricas después:
 
 - **`agent_run`**: cada ejecución de un agente, con su hora de inicio, duración, modelo, si terminó bien y sus tokens.
-  - Del Developer: `prepare_repo` en la preparación del repositorio; `plan`, `code` y `commit` en Development; `estimate`, `break_down` y `publish` en el sprint planning.
+  - Del Developer: `prepare_repo` en la preparación del repositorio; `plan`, `code` y `commit` (commit, push y pull request) en Development; `estimate`, `break_down` y `publish` en el sprint planning.
   - Del PO: `propose_goal` y `propose_candidates` en el sprint planning; `analyze_context`, `propose_product_goal`, `generate_stories`, `add_story`, `refine_story` y `publish_stories` en las historias.
   - Los dos agentes cuentan cada token una sola vez, así que se pueden sumar: `input_tokens` no incluye los leídos ni los escritos en caché (`cache_read_tokens`, `cache_write_tokens`) y `output_tokens` no incluye los de razonamiento (`reasoning_tokens`). OpenCode ya los informa así; los del PO, que LangChain informa juntos, se separan al leerlos.
   - Una ejecución que corta el paso (el PO sin respuesta, o el Developer con error en el sprint planning) no deja registro.
@@ -144,11 +144,11 @@ GitHub repository: <owner>/<repositorio>
 
 ### GitHub
 
-El Developer lee issues, pull requests y código del repo del proyecto a través del [servidor MCP remoto de GitHub](https://github.com/github/github-mcp-server), en modo solo lectura. No requiere instalar nada ni tener Copilot.
+El Developer lee issues, pull requests y código del repo del proyecto a través del [servidor MCP remoto de GitHub](https://github.com/github/github-mcp-server), en modo solo lectura. Al terminar una tarea abre su pull request con una entrada aparte del mismo servidor (`github_write` en `opencode.json`) que solo expone la tool `create_pull_request`, y solo en el paso de entrega (ver [Git](#git)). No requiere instalar nada ni tener Copilot.
 
 1. **Crear un fine-grained token** en [github.com/settings/personal-access-tokens](https://github.com/settings/personal-access-tokens/new):
    - *Repository access → Only select repositories →* solo el repo del proyecto.
-   - *Permissions →* **Read-only** en Contents, Issues y Pull requests (Metadata se agrega solo).
+   - *Permissions →* **Read and write** en Pull requests y **Read-only** en Contents e Issues (Metadata se agrega solo). Sin escritura en Contents, el agente no puede cambiar código ni mergear por la API.
    - Si el repo es de una organización, puede que un admin tenga que aprobar el token.
 2. **Completar `.env`:**
    ```
@@ -170,11 +170,17 @@ Si la carpeta tiene cambios sin commitear, el sistema los detecta con git antes 
 
 El repo está listo cuando la carpeta es la raíz de un repositorio y la rama activa contiene la key del issue. En ese momento el sistema le muestra al humano la rama y lo que hizo el Developer, y le pide confirmar: con `yes` empieza el desarrollo; con cualquier otra respuesta, el Developer la recibe como feedback y hace otro intento (por ejemplo, renombrar la rama). Si no se logra en `REPO_PREPARATION_MAX_ITERATIONS` intentos (`agent_flow/config.py`), la sesión termina sin desarrollar y el resumen lo indica.
 
-El clone y el pull usan las credenciales de Git de la máquina, así que esa cuenta necesita acceso al repo del proyecto. El `GITHUB_PAT` solo lo usa el servidor MCP.
+El clone, el pull y el push usan las credenciales de Git de la máquina, así que esa cuenta necesita acceso de escritura al repo del proyecto. Si Git pidiera una contraseña, el push falla en vez de quedarse esperando. El `GITHUB_PAT` solo lo usa el servidor MCP.
 
-**Commit.** Cuando el humano aprueba el código, el Developer hace un commit en la rama de la tarea con Conventional Commits (por ejemplo `feat: add sumar function`). Usa la identidad de Git configurada en la máquina y no hace push. Si al terminar no hay un commit nuevo (por ejemplo, porque Git no tiene `user.name` y `user.email`), el desarrollo termina en `commit_failed` en vez de `completed`: la tarea no queda cerrada y se puede iniciar otro desarrollo.
+**Entrega.** Cuando el humano aprueba el código, el Developer:
 
-Los permisos de git de cada agente de OpenCode están en `agent_flow/infrastructure/agents/developer/opencode/opencode.json`. El agente `repo`, que prepara el repositorio, no puede editar archivos ni salir de la carpeta de trabajo, y solo puede usar `git status`, `fetch`, `pull --ff-only`, `switch` y `branch`. Las opciones que fuerzan, borran o descartan están bloqueadas en cualquier posición del comando.
+1. Hace un commit en la rama de la tarea con Conventional Commits (por ejemplo `feat: add sumar function`), con la identidad de Git configurada en la máquina.
+2. Sube la rama con `git push -u origin HEAD`.
+3. Abre un pull request hacia la rama por defecto del repo, que el sistema le indica. En la descripción van la key del issue, lo que hizo, cómo cumple la Definition of Done y una línea que dice que lo abrió el agente. Si la rama ya tiene un pull request abierto, no abre otro.
+
+Antes de llamarlo, el sistema solo revisa que la carpeta esté en una rama que no sea la rama por defecto; si no, el desarrollo termina en `commit_failed` sin hacer nada, para no subir código sin revisar directamente a la rama por defecto. El Developer revisa su propio trabajo y termina su respuesta con la línea `Pull request: <dirección>` (se aceptan formatos simples de Markdown alrededor). Con esa línea el desarrollo termina en `completed` y la dirección queda al principio del resumen. Sin ella (porque el commit, el push o el pull request fallaron), termina en `commit_failed`: la tarea no queda cerrada y se puede iniciar otro desarrollo, que no vuelve a commitear lo que ya estaba commiteado. La revisión del pull request la hace otro miembro del equipo en GitHub.
+
+Los permisos de git de cada agente de OpenCode están en `agent_flow/infrastructure/agents/developer/opencode/opencode.json`. El agente `repo`, que prepara el repositorio, no puede editar archivos ni salir de la carpeta de trabajo, y solo puede usar `git status`, `fetch`, `pull --ff-only`, `switch` y `branch`. Las opciones que fuerzan, borran o descartan están bloqueadas en cualquier posición del comando. El agente `deliver`, que hace la entrega, es el único que puede usar `git add`, `git commit` y `git push -u origin HEAD` (ningún otro push), y el único que puede abrir el pull request. No puede editar archivos ni correr otros comandos. Así, mientras implementa (agente `build`), el Developer no puede commitear ni subir nada antes de la aprobación.
 
 ### Persistencia de sesiones (opcional)
 

@@ -72,8 +72,12 @@ def answers_message(step, answers, answer_format=""):
     )
 
 
-def commit_message():
-    return "The human approved your implementation. Commit your changes now, as your instructions say. Do not change any file."
+def commit_message(base_branch):
+    base = f"`{base_branch}`" if base_branch else "the repository's default branch"
+    return (
+        "The human approved your implementation. Deliver it now, as your instructions say: commit, push the branch"
+        f" and open a pull request into {base}. Do not change any file."
+    )
 
 
 def estimate_message(goal, candidates, capacity, feedback=""):
