@@ -194,6 +194,8 @@ Las tablas se crean solas al iniciar el programa. El sprint planning usa tres: `
 
 Una sesión solo se puede retomar en la misma máquina, porque la sesión de OpenCode y la carpeta de trabajo son locales.
 
+Un flujo puede esperar a una persona el tiempo que haga falta: si el servidor cierra la conexión mientras tanto (una base en la nube que se apaga tras unos minutos sin consultas), el checkpointer lo nota antes de usarla y abre otra.
+
 ## Ejecución
 
 Requisitos: Python 3.12 y [OpenCode](https://opencode.ai) instalado.
@@ -389,4 +391,11 @@ La respuesta siempre es 200: una conexión que falla es un dato, no un error de 
 pip install -r requirements-dev.txt
 python -m pytest     # tests con implementaciones falsas: no llaman a OpenCode ni al LLM
 lint-imports         # verifica que las capas solo importen lo permitido
+```
+
+Un test necesita un Postgres real y se salta si no lo tiene: el que cierra la conexión del checkpointer a mitad de un flujo. Para correrlo con la base de Docker:
+
+```powershell
+$env:TEST_POSTGRES_URI = "postgresql://agent_flow:agent_flow@127.0.0.1:5432/agent_flow"
+python -m pytest tests/integration/test_postgres_checkpointer.py
 ```
