@@ -9,7 +9,6 @@ from agent_flow.application.use_cases.user_stories import UserStories
 from agent_flow.config import (
     CHECKPOINT_BACKEND,
     JIRA_API_TOKEN,
-    JIRA_EMAIL,
     JIRA_PROJECT_KEY,
     JIRA_SITE,
     OPENROUTER_API_KEY,
@@ -74,7 +73,7 @@ def open_backends():
 
 
 def check_jira():
-    settings = {"JIRA_EMAIL": JIRA_EMAIL, "JIRA_API_TOKEN": JIRA_API_TOKEN, "JIRA_SITE": JIRA_SITE, "JIRA_PROJECT_KEY": JIRA_PROJECT_KEY}
+    settings = {"JIRA_API_TOKEN": JIRA_API_TOKEN, "JIRA_SITE": JIRA_SITE, "JIRA_PROJECT_KEY": JIRA_PROJECT_KEY}
     missing = [name for name, value in settings.items() if not value]
     if missing:
         sys.exit("The Product Owner publishes the approved stories in Jira: set " + ", ".join(missing) + " in .env.")
@@ -82,7 +81,7 @@ def check_jira():
 
 def build_user_stories(backlogs, checkpointer) -> UserStories:
     model = build_openrouter_model(PO_MODEL, api_key=OPENROUTER_API_KEY)
-    jira = JiraMcpClient(JIRA_SITE, JIRA_EMAIL, JIRA_API_TOKEN)
+    jira = JiraMcpClient(JIRA_SITE, JIRA_API_TOKEN)
     product_owner = LangChainProductOwner(
         model, ask=ask_human, max_questions=PO_MAX_QUESTIONS, jira=jira, project_key=JIRA_PROJECT_KEY
     )

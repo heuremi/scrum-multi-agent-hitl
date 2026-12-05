@@ -8,7 +8,7 @@
         "oauth": false,
         "codemode": false,
         "headers": {
-          "Authorization": "Basic {env:JIRA_MCP_AUTH}"
+          "Authorization": "Bearer {env:JIRA_MCP_AUTH}"
         }
       },
       "github": {

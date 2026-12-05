@@ -538,7 +538,7 @@ def test_the_product_owner_publishes_the_stories_with_its_jira_tools():
         call("create_story", "1", summary="to book a room", description="[US-1]..."),
         call("PublishAnswer", "2", stories=[{"id": "US-1", "key": "SCRUM-9"}, {"id": "US-2", "key": "SCRUM-4"}]),
     )
-    jira = JiraMcpClient("https://example.atlassian.net", "ana@example.com", "token", call_tool)
+    jira = JiraMcpClient("https://example.atlassian.net", "token", call_tool)
     new = {**new_story(1, DRAFT), "status": "approved"}
     refined = {**new_story(2, DRAFT), "status": "approved", "tracker_key": "SCRUM-4"}
 

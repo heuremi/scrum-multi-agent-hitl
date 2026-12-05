@@ -1,7 +1,6 @@
 """Jira through the Atlassian MCP server: a client that calls its tools by code, and the product backlog read with it."""
 
 import asyncio
-import base64
 import json
 from collections.abc import Callable
 
@@ -31,10 +30,10 @@ def backlog_jql(project_key: str) -> str:
 class JiraMcpClient:
     """Calls the tools of the Atlassian MCP server on one Jira site; each call opens its own connection."""
 
-    def __init__(self, site, email, api_token, call_tool: CallTool | None = None, timeout: float | None = None):
+    def __init__(self, site, api_token, call_tool: CallTool | None = None, timeout: float | None = None):
         self.site = site
         self.timeout = timeout  # seconds a call waits for its answer; None leaves the MCP client's own wait
-        self._auth = base64.b64encode(f"{email}:{api_token}".encode()).decode()
+        self._headers = {"Authorization": f"Bearer {api_token}"}
         self._call_tool = call_tool or self._call_mcp
 
     def call(self, name: str, arguments: dict) -> dict:
@@ -50,7 +49,7 @@ class JiraMcpClient:
             raise StoryTrackerError(f"Could not reach Jira through the MCP server: {error_text(error)}") from error
 
     async def _call(self, name: str, arguments: dict) -> dict:
-        async with create_mcp_http_client(headers={"Authorization": f"Basic {self._auth}"}) as http:
+        async with create_mcp_http_client(headers=self._headers) as http:
             async with streamable_http_client(MCP_URL, http_client=http) as (read, write, *_):
                 async with ClientSession(read, write) as session:
                     await session.initialize()
