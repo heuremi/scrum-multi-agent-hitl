@@ -7,3 +7,4 @@ __pycache__/
 # Superpowers: specs and plans (docs/superpowers) and execution ledgers (.superpowers) stay local
 /docs/superpowers/
 /.superpowers/
+.neon
