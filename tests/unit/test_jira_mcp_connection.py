@@ -6,7 +6,7 @@ from agent_flow.infrastructure.story_tracker.jira_mcp import JiraMcpClient
 
 
 def connection(call_tool):
-    jira = JiraMcpClient("https://example.atlassian.net", "ana@example.com", "token", call_tool)
+    jira = JiraMcpClient("https://example.atlassian.net", "token", call_tool)
     return JiraMcpConnection(jira, "SCRUM")
 
 

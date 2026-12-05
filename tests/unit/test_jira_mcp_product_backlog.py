@@ -33,7 +33,7 @@ def reader(pages):
         calls.append((name, arguments))
         return pages[len(calls) - 1]
 
-    jira = JiraMcpClient("https://example.atlassian.net", "ana@example.com", "token", call_tool)
+    jira = JiraMcpClient("https://example.atlassian.net", "token", call_tool)
     return JiraMcpProductBacklog(jira, "SCRUM", POINTS), calls
 
 
@@ -109,6 +109,12 @@ def test_root_cause_opens_the_error_groups_of_the_mcp_client():
     assert str(root_cause(error)) == "401 Unauthorized"
 
 
+def test_the_client_sends_the_service_account_key_as_bearer():
+    jira = JiraMcpClient("https://example.atlassian.net", "key")
+
+    assert jira.headers == {"Authorization": "Bearer key"}
+
+
 def test_an_error_without_words_is_told_by_its_type(monkeypatch):
     class ConnectTimeout(Exception):
         pass
@@ -117,7 +123,7 @@ def test_an_error_without_words_is_told_by_its_type(monkeypatch):
         raise ExceptionGroup("task group", [ConnectTimeout()])
 
     monkeypatch.setattr(JiraMcpClient, "_call", fails)
-    jira = JiraMcpClient("https://example.atlassian.net", "ana@example.com", "token")
+    jira = JiraMcpClient("https://example.atlassian.net", "token")
 
     with pytest.raises(StoryTrackerError, match=r"^Could not reach Jira through the MCP server: ConnectTimeout$"):
         jira.call("anyTool", {})
@@ -128,7 +134,7 @@ def test_a_call_with_a_wait_stops_when_the_server_does_not_answer_in_time(monkey
         await asyncio.sleep(1)
 
     monkeypatch.setattr(JiraMcpClient, "_call", never_answers)
-    jira = JiraMcpClient("https://example.atlassian.net", "ana@example.com", "token", timeout=0.01)
+    jira = JiraMcpClient("https://example.atlassian.net", "token", timeout=0.01)
 
     with pytest.raises(
         StoryTrackerError, match=r"^Could not reach Jira through the MCP server: no answer in 0\.01 seconds$"

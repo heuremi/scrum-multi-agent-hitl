@@ -12,7 +12,6 @@ from agent_flow.config import (
     DEVELOPMENT_MAX_ITERATIONS,
     GITHUB_PAT,
     JIRA_API_TOKEN,
-    JIRA_EMAIL,
     JIRA_PROJECT_KEY,
     JIRA_SITE,
     JIRA_STORY_POINTS_FIELD,
@@ -78,7 +77,6 @@ def build_developer(on_event=None):
     return OpenCodeDeveloper(
         WORKDIR,
         model=OPENCODE_MODEL,
-        jira_email=JIRA_EMAIL,
         jira_api_token=JIRA_API_TOKEN,
         jira_site=JIRA_SITE,
         jira_project_key=JIRA_PROJECT_KEY,
@@ -91,7 +89,7 @@ def build_classifier():
 
 
 def build_jira(timeout=None):
-    return JiraMcpClient(JIRA_SITE, JIRA_EMAIL, JIRA_API_TOKEN, timeout=timeout)
+    return JiraMcpClient(JIRA_SITE, JIRA_API_TOKEN, timeout=timeout)
 
 
 def build_connections():
@@ -217,7 +215,6 @@ def check_config(workdir, mode):
         sys.exit("POSTGRES_URI is not set in .env.")
     if mode in ("planning", "api"):
         jira_settings = {
-            "JIRA_EMAIL": JIRA_EMAIL,
             "JIRA_API_TOKEN": JIRA_API_TOKEN,
             "JIRA_SITE": JIRA_SITE,
             "JIRA_PROJECT_KEY": JIRA_PROJECT_KEY,

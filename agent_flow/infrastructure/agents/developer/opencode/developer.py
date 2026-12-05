@@ -1,4 +1,3 @@
-import base64
 import logging
 import sys
 from dataclasses import replace
@@ -25,11 +24,9 @@ PLANNING_TIMEOUT = 600
 PUBLISH_TIMEOUT = 900
 
 
-def jira_mcp_env(email, api_token):
-    """Environment for the Jira MCP header in opencode.json; empty when the credentials are missing."""
-    if not (email and api_token):
-        return {}
-    return {"JIRA_MCP_AUTH": base64.b64encode(f"{email}:{api_token}".encode()).decode()}
+def jira_mcp_env(api_token):
+    """Environment for the Jira MCP header in opencode.json; empty without the key."""
+    return {"JIRA_MCP_AUTH": api_token} if api_token else {}
 
 
 class OpenCodeDeveloper(Developer):
@@ -37,14 +34,13 @@ class OpenCodeDeveloper(Developer):
         self,
         workdir,
         model,
-        jira_email=None,
         jira_api_token=None,
         jira_site=None,
         jira_project_key=None,
         on_event=None,
     ):
         env = {
-            **jira_mcp_env(jira_email, jira_api_token),
+            **jira_mcp_env(jira_api_token),
             "AGENT_FLOW_DEFINITION_OF_DONE": DEFINITION_OF_DONE_FILE.as_posix(),
             "AGENT_FLOW_PYTHON": Path(sys.executable).as_posix(),
             "AGENT_FLOW_ROOT": Path(agent_flow.__file__).resolve().parents[1].as_posix(),

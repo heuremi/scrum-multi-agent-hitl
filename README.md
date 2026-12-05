@@ -129,13 +129,14 @@ GitHub repository: <owner>/<repositorio>
 
 ### Jira
 
-1. **Activar la autenticación por API token** en [admin.atlassian.com](https://admin.atlassian.com): *Apps → Atlassian MCP server → Authentication → Allow API token authentication*.
-2. **Crear un API token personal con scopes** en [id.atlassian.com](https://id.atlassian.com/manage-profile/security/api-tokens): *Create API token with scopes → Atlassian MCP V2 →* scopes `read:jira-work` y `write:jira-work`. La escritura la usan el PO, para publicar las historias aprobadas, y el Developer, para publicar el sprint.
-   - No sirven las *API keys* de admin.atlassian.com, que son para las Admin APIs.
+Los agentes entran a Jira con la **clave (API key) de una cuenta de servicio** del sitio, que se manda como `Authorization: Bearer <clave>`: no hay que autorizar nada en el navegador y la clave solo ve los sitios donde la cuenta tiene acceso. Si participas en el piloto, el equipo docente te entrega el `.env` de tu equipo con estas variables ya completas; salta al paso 3.
+
+1. **Activar el API token del MCP** en la organización del sitio, en [admin.atlassian.com](https://admin.atlassian.com): *organización → Connectors → Atlassian MCP server → Authentication → API token*.
+2. **Crear una cuenta de servicio** (*Directory → Service accounts*), darle acceso a Jira en el sitio y crearle una **API key** con los scopes de Jira del MCP (`read:jira:agent-interface`, `write:jira:agent-interface`, `search:jira:agent-interface`) y además `read:me` y `read:account`. La escritura la usan el PO, para publicar las historias aprobadas, y el Developer, para publicar el sprint.
+   - No sirven las *API keys* de la organización (las de las Admin APIs) ni los API tokens personales.
 3. **Completar `.env`:**
    ```
-   JIRA_EMAIL=<email de la cuenta dueña del token>
-   JIRA_API_TOKEN=<token>
+   JIRA_API_TOKEN=<API key de la cuenta de servicio>
    JIRA_SITE=https://<tu-sitio>.atlassian.net
    JIRA_PROJECT_KEY=<key del proyecto, por ejemplo SCRUM>
    ```

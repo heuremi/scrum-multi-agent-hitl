@@ -4,8 +4,7 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
-JIRA_EMAIL = os.getenv("JIRA_EMAIL")
-JIRA_API_TOKEN = os.getenv("JIRA_API_TOKEN")
+JIRA_API_TOKEN = os.getenv("JIRA_API_TOKEN")  # API key of the site's service account
 JIRA_SITE = os.getenv("JIRA_SITE", "")  # https://<site>.atlassian.net
 JIRA_PROJECT_KEY = os.getenv("JIRA_PROJECT_KEY", "")
 JIRA_STORY_POINTS_FIELD = os.getenv("JIRA_STORY_POINTS_FIELD", "customfield_10016")  # "Story point estimate"

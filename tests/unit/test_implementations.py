@@ -23,7 +23,7 @@ def test_real_implementations_have_every_port_method():
     """A port method missing in its implementation raises TypeError when the object is created."""
     OpenCodeDeveloper("workdir", model="model")
     OpenRouterChatModel("model", api_key="key")
-    jira = JiraMcpClient("https://example.atlassian.net", "email", "token")
+    jira = JiraMcpClient("https://example.atlassian.net", "token")
     LangChainProductOwner(build_openrouter_model("model", api_key="key"), max_questions=10, jira=jira, project_key="SCRUM")
     JiraMcpProductBacklog(jira, "SCRUM", "customfield_10016")
     GitWorkdir("workdir")

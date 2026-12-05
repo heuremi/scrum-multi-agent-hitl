@@ -1,4 +1,3 @@
-import base64
 import json
 import subprocess
 import sys
@@ -14,14 +13,25 @@ from agent_flow.infrastructure.agents.developer.opencode.developer import CONFIG
 from agent_flow.infrastructure.agents.developer.opencode.prompts import SCOPE_REMINDER, answers_message
 
 
-def test_jira_mcp_env_encodes_the_credentials():
-    env = jira_mcp_env("ana@example.com", "token")
-    assert base64.b64decode(env["JIRA_MCP_AUTH"]).decode() == "ana@example.com:token"
+def test_jira_mcp_env_passes_the_key():
+    assert jira_mcp_env("key") == {"JIRA_MCP_AUTH": "key"}
 
 
-def test_jira_mcp_env_is_empty_without_credentials():
-    assert jira_mcp_env(None, "token") == {}
-    assert jira_mcp_env("ana@example.com", "") == {}
+def test_jira_mcp_env_is_empty_without_a_key():
+    assert jira_mcp_env(None) == {}
+    assert jira_mcp_env("") == {}
+
+
+def test_opencode_sends_the_jira_key_as_bearer():
+    server = json.loads(CONFIG.read_text(encoding="utf-8"))["mcp"]["servers"]["jira"]
+
+    assert server["headers"]["Authorization"] == "Bearer {env:JIRA_MCP_AUTH}"
+
+
+def test_the_developer_gives_opencode_the_jira_key(tmp_path):
+    developer = OpenCodeDeveloper(tmp_path, model="model", jira_api_token="key")
+
+    assert developer.runner.extra_env["JIRA_MCP_AUTH"] == "key"
 
 
 def test_opencode_gets_the_definition_of_done_as_an_instruction(tmp_path):

@@ -15,7 +15,7 @@ def tools(*answers):
             raise answer
         return answer
 
-    jira = JiraMcpClient("https://example.atlassian.net", "ana@example.com", "token", call_tool)
+    jira = JiraMcpClient("https://example.atlassian.net", "token", call_tool)
     return {tool.name: tool for tool in make_jira_tools(jira, "SCRUM")}, calls
 
 
