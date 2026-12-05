@@ -129,7 +129,7 @@ GitHub repository: <owner>/<repositorio>
 
 ### Jira
 
-Los agentes entran a Jira con la **clave (API key) de una cuenta de servicio** del sitio, que se manda como `Authorization: Bearer <clave>`: no hay que autorizar nada en el navegador y la clave solo ve los sitios donde la cuenta tiene acceso. Si participas en el piloto, el equipo docente te entrega el `.env` de tu equipo con estas variables ya completas; salta al paso 3.
+Los agentes entran a Jira con la **clave (API key) de una cuenta de servicio** del sitio, que se manda como `Authorization: Bearer <clave>`: no hay que autorizar nada en el navegador y la clave solo ve los sitios donde la cuenta tiene acceso. Si participas en el piloto, el equipo docente te entrega el `.env` de tu equipo con estas variables ya completas; revisa el paso 3 y sigue con el 4.
 
 1. **Activar el API token del MCP** en la organización del sitio, en [admin.atlassian.com](https://admin.atlassian.com): *organización → Connectors → Atlassian MCP server → Authentication → API token*.
 2. **Crear una cuenta de servicio** (*Directory → Service accounts*), darle acceso a Jira en el sitio y crearle una **API key** con los scopes de Jira del MCP (`read:jira:agent-interface`, `write:jira:agent-interface`, `search:jira:agent-interface`) y además `read:me` y `read:account`. La escritura la usan el PO, para publicar las historias aprobadas, y el Developer, para publicar el sprint.

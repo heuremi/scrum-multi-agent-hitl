@@ -109,10 +109,19 @@ def test_root_cause_opens_the_error_groups_of_the_mcp_client():
     assert str(root_cause(error)) == "401 Unauthorized"
 
 
-def test_the_client_sends_the_service_account_key_as_bearer():
-    jira = JiraMcpClient("https://example.atlassian.net", "key")
+def test_the_client_sends_the_service_account_key_as_bearer(monkeypatch):
+    sent = {}
 
-    assert jira.headers == {"Authorization": "Bearer key"}
+    def http_client(headers=None, **kwargs):
+        sent.update(headers or {})
+        raise ConnectionError("stop before the network")
+
+    monkeypatch.setattr("agent_flow.infrastructure.story_tracker.jira_mcp.create_mcp_http_client", http_client)
+
+    with pytest.raises(StoryTrackerError):
+        JiraMcpClient("https://example.atlassian.net", "key").call("anyTool", {})
+
+    assert sent == {"Authorization": "Bearer key"}
 
 
 def test_an_error_without_words_is_told_by_its_type(monkeypatch):
