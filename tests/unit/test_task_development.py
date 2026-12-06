@@ -7,7 +7,7 @@ from agent_flow.domain.question import InvalidReply
 from agent_flow.domain.task import InvalidIssueKeyError, NoDevelopment, TaskAlreadyDone, TaskInProgress
 from agent_flow.infrastructure.repository.memory.development_history import MemoryDevelopmentHistory
 from agent_flow.infrastructure.repository.memory.task import MemoryTaskRepository
-from tests.fakes import FakeDevelopmentWorkflow, finished, waiting
+from tests.fakes import PULL_REQUEST, FakeDevelopmentWorkflow, finished, waiting
 
 MACHINE = "this-machine"
 LANGUAGE = {"header": "Language", "question": "Which language?", "multi_select": False,
@@ -19,8 +19,8 @@ def run_now(job):
     job()
 
 
-def build(*results, tasks=None, machine=MACHINE, stages=()):
-    workflow = FakeDevelopmentWorkflow(results, records=[{"kind": "agent_run"}], stages=stages)
+def build(*results, tasks=None, machine=MACHINE, stages=(), pull_requests=()):
+    workflow = FakeDevelopmentWorkflow(results, records=[{"kind": "agent_run"}], stages=stages, pull_requests=pull_requests)
     return TaskDevelopment(tasks or MemoryTaskRepository(), workflow, MemoryDevelopmentHistory(), machine, run_now), workflow
 
 
@@ -105,6 +105,28 @@ def test_a_step_that_fails_keeps_the_stage_where_it_was_cut():
     current = service.current("SCRUM-1")
     assert current.status == Status.STOPPED
     assert current.stage == Stage.CODE
+
+
+def test_the_development_keeps_the_pull_request_the_workflow_opened():
+    service, _ = build(waiting("Is the code OK?"), waiting("Reply when it is reviewed."), pull_requests=[None, PULL_REQUEST])
+
+    service.start("SCRUM-1")
+    assert service.current("SCRUM-1").pull_request is None
+    service.answer("SCRUM-1", "yes")
+    assert service.current("SCRUM-1").pull_request == PULL_REQUEST
+
+
+class UnreadablePullRequest(FakeDevelopmentWorkflow):
+    def pull_request(self, development_id):
+        raise RuntimeError("The database is down")
+
+
+def test_a_pull_request_that_cannot_be_read_does_not_stop_the_development():
+    service = TaskDevelopment(MemoryTaskRepository(), UnreadablePullRequest([waiting()]), MemoryDevelopmentHistory(), MACHINE, run_now)
+
+    service.start("SCRUM-1")
+
+    assert service.current("SCRUM-1").status == Status.WAITING
 
 
 class BrokenHistory(MemoryDevelopmentHistory):

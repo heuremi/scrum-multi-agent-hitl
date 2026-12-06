@@ -11,6 +11,7 @@ export const STAGES: { id: Stage; label: string }[] = [
   { id: 'prepare_repo', label: 'Preparar repositorio' },
   { id: 'plan', label: 'Plan' },
   { id: 'code', label: 'Código' },
+  { id: 'pull_request_review', label: 'Revisión del PR' },
 ]
 
 export function stageIndex(development: Development): number {
@@ -31,6 +32,7 @@ const OUTCOMES: Record<string, string> = {
   code_limit_reached: 'Código no aprobado',
   commit_failed: 'Pull request no abierto',
   repo_not_ready: 'Repositorio no preparado',
+  pull_request_closed: 'PR cerrado sin mergear',
 }
 
 export function statusLabel(development: Development): string {
@@ -54,6 +56,12 @@ export const DEVELOPER_ASKS = 'The Developer needs your answers to go on.'
 /** The question as the human reads it: the pause for the Developer's questions in Spanish, any other as the API wrote it. */
 export function questionText(text: string): string {
   return text === DEVELOPER_ASKS ? 'El Developer necesita tus respuestas para seguir.' : text
+}
+
+/** A pull request as GitHub shortens it, repository and number; any other address as it is. */
+export function pullRequestLabel(address: string): string {
+  const found = address.match(/github\.com\/[^/]+\/([^/]+)\/pull\/(\d+)/)
+  return found ? `${found[1]} #${found[2]}` : address
 }
 
 export function outcomeLabel(outcome: string | null): string | null {

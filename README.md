@@ -260,6 +260,8 @@ Para planear y para programar, el Developer le pregunta al humano lo que la tare
 
 `stage` dice en qué parte del flujo va el desarrollo: `prepare_repo` (preparar el repositorio y la rama, con sus preguntas), `plan` (el plan y su revisión), `code` (el código, su revisión y la entrega) o `pull_request_review` (la espera y la lectura de la revisión del pull request; si se piden cambios, vuelve a `code`). Cambia apenas empieza cada parte, también mientras el Developer trabaja; si el desarrollo se corta, termina o se abandona, queda la etapa donde pasó. Vale `null` solo antes de que empiece el primer paso.
 
+`pull_request` es la dirección del pull request que abrió el desarrollo; vale `null` hasta que lo abre. Se guarda al terminar cada paso, y la pantalla de tareas la enlaza en «Detalles».
+
 `/events` es un stream SSE (`text/event-stream`): envía el historial del desarrollo hasta ahora y después los eventos nuevos mientras el paso está `running`; cuando el paso termina envía `event: end` con el estado y cierra. Cada evento trae `{"kind": "...", "title": "...", "detail": "..."}` y su posición como `id`; al reconectarse, el navegador manda `Last-Event-ID` y el stream sigue desde ahí. Los tipos (`kind`), en el orden en que pasan:
 
 | `kind` | Qué es | `title` | `detail` |

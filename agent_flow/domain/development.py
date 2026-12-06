@@ -71,6 +71,7 @@ class Development:
     questions: list[Question] = field(default_factory=list)
     outcome: str | None = None
     summary: str | None = None
+    pull_request: str | None = None  # the address of the pull request it opened
 
     def is_open(self) -> bool:
         return self.status in OPEN

@@ -738,6 +738,8 @@ export interface components {
             outcome: string | null;
             /** Summary */
             summary: string | null;
+            /** Pull Request */
+            pull_request: string | null;
             /** Mine */
             mine: boolean;
         };
@@ -979,7 +981,7 @@ export interface components {
          * @description The part of the flow a development is in, in order.
          * @enum {string}
          */
-        Stage: "prepare_repo" | "plan" | "code";
+        Stage: "prepare_repo" | "plan" | "code" | "pull_request_review";
         /**
          * StartPlanningRequest
          * @description Plain ints: the domain checks they are positive (NotPositive), so the rule lives in one place.

@@ -305,19 +305,23 @@ class FakeDevelopmentWorkflow(DevelopmentWorkflow):
     """Returns the scripted step results in order; a scripted exception is raised instead.
 
     Each step first reports the next scripted stage, if there is one. records_by_development gives each development
-    its own records; without it, every development has the same ones.
+    its own records; without it, every development has the same ones. pull_requests is the address each step leaves.
     """
 
-    def __init__(self, results=(), records=(), stages=(), records_by_development=None):
+    def __init__(self, results=(), records=(), stages=(), records_by_development=None, pull_requests=()):
         self.results = list(results)
         self.recorded = list(records)
         self.stages = list(stages)
         self.records_by_development = records_by_development
+        self.pull_requests = list(pull_requests)
+        self.opened = None
         self.calls = []
 
     def _next(self, on_stage):
         if self.stages:
             on_stage(self.stages.pop(0))
+        if self.pull_requests:
+            self.opened = self.pull_requests.pop(0)
         result = self.results.pop(0)
         if isinstance(result, Exception):
             raise result
@@ -340,6 +344,9 @@ class FakeDevelopmentWorkflow(DevelopmentWorkflow):
         if self.records_by_development is not None:
             return self.records_by_development.get(development_id, [])
         return self.recorded
+
+    def pull_request(self, development_id):
+        return self.opened
 
 
 class FakePlanningWorkflow(PlanningWorkflow):

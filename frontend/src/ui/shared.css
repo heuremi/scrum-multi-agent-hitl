@@ -355,6 +355,11 @@
   font-weight: 600;
 }
 
+/* an address that is not shortened has no spaces to break at */
+.details__address {
+  overflow-wrap: anywhere;
+}
+
 .details__note {
   margin-top: 1rem;
   padding-top: 0.875rem;

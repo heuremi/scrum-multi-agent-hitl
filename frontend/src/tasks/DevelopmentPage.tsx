@@ -21,6 +21,7 @@ import {
   badgeOf,
   isOpen,
   outcomeLabel,
+  pullRequestLabel,
   questionText,
   statusLabel,
   type Action,
@@ -444,6 +445,17 @@ function Details({ development }: { development: Development }) {
           <>
             <dt>Resultado</dt>
             <dd>{outcomeLabel(development.outcome)}</dd>
+          </>
+        )}
+        {development.pull_request && (
+          <>
+            <dt>Pull request</dt>
+            <dd className="details__address">
+              <a href={development.pull_request} target="_blank" rel="noreferrer">
+                {pullRequestLabel(development.pull_request)}
+                <span className="visually-hidden"> (se abre en otra pestaña)</span>
+              </a>
+            </dd>
           </>
         )}
         <dt>Máquina</dt>
