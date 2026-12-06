@@ -12,6 +12,11 @@ def code_approved(day):
     return {**review("code", True), "at": datetime(day.year, day.month, day.day, 12).astimezone().isoformat()}
 
 
+def pull_request_checked(day, verdict):
+    at = datetime(day.year, day.month, day.day, 12).astimezone().isoformat()
+    return {"kind": "pull_request_check", "at": at, "pull_request": "https://github.com/acme/app/pull/1", "verdict": verdict}
+
+
 SPRINT_PLANNING = [
     tasks(1, "S-1", [4, 3]),
     review("tasks", False),
@@ -36,6 +41,32 @@ def test_the_burndown_burns_the_hours_of_each_task_on_the_day_its_code_was_appro
     assert [day.day for day in metrics.burndown] == [date(2026, 12, 2) + timedelta(days=offset) for offset in range(8)]
     assert [day.ideal for day in metrics.burndown] == [11.5, 9.857, 8.214, 6.571, 4.929, 3.286, 1.643, 0.0]
     assert [day.remaining for day in metrics.burndown] == [11.5, 7.5, 7.5, 7.5, None, None, None, None]
+
+
+def test_a_task_burns_on_the_day_a_check_found_its_pull_request_merged():
+    developments = {"T-1": [code_approved(date(2026, 12, 3)), pull_request_checked(date(2026, 12, 4), "pending"),
+                            pull_request_checked(date(2026, 12, 6), "approved")]}
+
+    metrics = sprint_burndown_metrics(SPRINT_PLANNING, developments, date(2026, 12, 2), date(2026, 12, 9), date(2026, 12, 9))
+
+    assert [day.remaining for day in metrics.burndown] == [11.5, 11.5, 11.5, 11.5, 7.5, 7.5, 7.5, 7.5]
+    assert metrics.completed_tasks == 1
+
+
+def test_a_pull_request_merged_without_approval_burns_too():
+    developments = {"T-3": [code_approved(date(2026, 12, 3)), pull_request_checked(date(2026, 12, 5), "merged_without_approval")]}
+
+    metrics = sprint_burndown_metrics(SPRINT_PLANNING, developments, date(2026, 12, 2), date(2026, 12, 6), date(2026, 12, 6))
+
+    assert [day.remaining for day in metrics.burndown] == [11.5, 11.5, 11.5, 9.0, 9.0]
+
+
+def test_a_pull_request_found_merged_after_the_sprint_does_not_complete_the_task():
+    developments = {"T-1": [code_approved(date(2026, 12, 3)), pull_request_checked(date(2026, 12, 10), "approved")]}
+
+    metrics = sprint_burndown_metrics(SPRINT_PLANNING, developments, date(2026, 12, 2), date(2026, 12, 9), date(2026, 12, 9))
+
+    assert (metrics.completed_tasks, metrics.burndown[-1].remaining) == (0, 11.5)
 
 
 def test_a_story_whose_keys_do_not_match_its_tasks_splits_its_hours_evenly():

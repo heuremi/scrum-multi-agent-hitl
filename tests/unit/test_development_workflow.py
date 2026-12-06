@@ -1,3 +1,5 @@
+from unittest.mock import ANY
+
 import pytest
 from langgraph.checkpoint.memory import InMemorySaver
 
@@ -42,17 +44,20 @@ def test_a_development_runs_step_by_step_until_it_finishes():
     while isinstance(results[-1], WaitingForAnswer):
         results.append(workflow.answer("d1", "yes", ignore))
 
-    assert len(results) == 4  # branch, plan and code reviews, then the end
+    assert len(results) == 5  # branch, plan and code reviews, the pull request review, then the end
     assert isinstance(results[-1], Finished)
     assert results[-1].outcome == COMPLETED
     records = workflow.records("d1")
-    assert [(record["workflow"], record.get("action") or record.get("stage")) for record in records] == [
+    steps = [(record["workflow"], record.get("action") or record.get("stage") or record["kind"]) for record in records]
+    assert steps == [
         ("repo_preparation", "prepare_repo"),
         ("development", "plan"),
         ("development", "plan"),
         ("development", "code"),
         ("development", "code"),
         ("development", "commit"),
+        ("development", "check_pull_request"),
+        ("development", "pull_request_check"),
     ]
 
 
@@ -71,6 +76,9 @@ def test_each_stage_is_reported_before_the_developer_works_in_it():
         Stage.PLAN, "plan",
         Stage.CODE, "code",
         "commit",
+        Stage.PULL_REQUEST_REVIEW,
+        Stage.PULL_REQUEST_REVIEW,  # answering the review question runs the pause again
+        "check_pull_request",
     ]
 
 
@@ -98,6 +106,22 @@ def test_retry_repeats_the_step_that_failed():
 
     assert isinstance(result, WaitingForAnswer)
     assert "plan" in result.question.lower()
+
+
+def test_retrying_a_failed_check_runs_only_the_check():
+    developer = FakeDeveloper(fail_once="check_pull_request")
+    workflow = build_workflow(developer)
+    workflow.start("d1", "SCRUM-1", ignore)
+    for _ in range(3):  # branch, plan, code
+        workflow.answer("d1", "yes", ignore)
+    with pytest.raises(RuntimeError, match="check_pull_request failed"):
+        workflow.answer("d1", "reviewed", ignore)
+
+    result = workflow.retry("d1", ignore)
+
+    assert result == Finished(outcome=COMPLETED, summary=ANY)
+    calls = [call[0] for call in developer.calls]
+    assert (calls.count("commit"), calls.count("check_pull_request")) == (1, 2)
 
 
 def test_two_developments_do_not_mix():

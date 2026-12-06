@@ -1,9 +1,10 @@
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 
-from agent_flow.domain.metrics.common import proposals, rate, reviews
+from agent_flow.domain.metrics.common import of_kind, proposals, rate, reviews
 from agent_flow.domain.metrics.planning import PUBLISH, reviewed_task_proposals
-from agent_flow.domain.records import Record
+from agent_flow.domain.pull_request import MERGED
+from agent_flow.domain.records import PULL_REQUEST_CHECK, Record
 
 
 @dataclass(frozen=True)
@@ -86,6 +87,7 @@ def published_task_hours(records: list[Record]) -> dict[str, float]:
 
 
 def completed_on(records: list[Record]) -> date | None:
-    """The local day the human approved the code of a development; None for one older than the records."""
-    approvals = [review["at"] for review in reviews(records, "code") if review["approved"]]
-    return datetime.fromisoformat(approvals[-1]).astimezone().date() if approvals else None
+    """The local day a check found the development's pull request merged; without such a check, the day of the code approval."""
+    merged = [check["at"] for check in of_kind(records, PULL_REQUEST_CHECK) if check["verdict"] in MERGED]
+    days = merged or [review["at"] for review in reviews(records, "code") if review["approved"]]
+    return datetime.fromisoformat(days[-1]).astimezone().date() if days else None

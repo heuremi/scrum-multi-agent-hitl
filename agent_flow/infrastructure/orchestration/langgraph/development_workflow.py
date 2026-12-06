@@ -12,7 +12,12 @@ from agent_flow.infrastructure.orchestration.langgraph.interrupts import asked_q
 from agent_flow.infrastructure.orchestration.langgraph.workflows.development.prompts import DEVELOPER_ASKS
 
 # The nodes that begin a stage; the other nodes stay in the current one.
-STAGE_NODES = {"prepare_repo": Stage.PREPARE_REPO, "planner": Stage.PLAN, "coder": Stage.CODE}
+STAGE_NODES = {
+    "prepare_repo": Stage.PREPARE_REPO,
+    "planner": Stage.PLAN,
+    "coder": Stage.CODE,
+    "pull_request_review": Stage.PULL_REQUEST_REVIEW,
+}
 
 
 class StageWatcher(BaseCallbackHandler):

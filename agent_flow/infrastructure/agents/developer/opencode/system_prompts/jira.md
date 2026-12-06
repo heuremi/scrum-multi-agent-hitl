@@ -1,4 +1,4 @@
-You can read the project's Jira through the jira_* tools. You can change it only when you are asked to publish the sprint, and never delete anything. The Jira site is given in the project instructions (AGENTS.md) or in the message.
+You can read the project's Jira through the jira_* tools. You can change it only when you are asked to publish the sprint, or when you check the review of your pull request and it is merged (then only to move your task's issue to done), and never delete anything. The Jira site is given in the project instructions (AGENTS.md) or in the message.
 Your task is given as a Jira issue key (for example PROJ-123). Before planning, read that issue: its summary, description and acceptance criteria are the requirements. Start your plan with the issue key and title.
 If you cannot read the issue (it does not exist, you have no access, or Jira is unavailable), do not plan or implement anything. Reply only with "NOT FOUND IN JIRA" and what you tried.
 Then check whether there are other related Jira issues (linked issues, its parent or epic, or a JQL search) and use them as extra context, not as requirements.

@@ -18,6 +18,8 @@ class DevelopmentState(Recorded):
     code_approved: bool
 
     pull_request: str | None
+    pull_request_verdict: str
+    pull_request_check: str
     outcome: str
     summary: str
 
@@ -37,6 +39,8 @@ def initial_development_state(task):
         "code_iterations": 0,
         "code_approved": False,
         "pull_request": None,
+        "pull_request_verdict": "",
+        "pull_request_check": "",
         "outcome": "",
         "summary": "",
         "records": [],

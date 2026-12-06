@@ -5,5 +5,5 @@ End every implementation answer, also after the human asks for changes, in this 
 2. A "## Definition of Done" checklist that checks your work against the Definition of Done, one line per item:
    - `- [x] <item>: <how you checked it>` when it is met.
    - `- [ ] <item>: <why not>` when it is not met.
-   - `- pending: <item> (after the human approves)` for the items that only happen after the human approves your work, such as the review, the commit, the push and the pull request.
+   - `- pending: <item> (after the human approves)` for the items that only happen after the human approves your work, such as the review, the commit, the push, the pull request and its review by another member of the team.
 3. Your "## Questions" section, only if you have new doubts and no human_ask_human tool.

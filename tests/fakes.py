@@ -17,6 +17,7 @@ from agent_flow.application.ports import (
     Workdir,
 )
 from agent_flow.domain.agent_run import AgentResult
+from agent_flow.domain.pull_request import PullRequestVerdict
 from agent_flow.domain.question import answered
 from agent_flow.domain.survey import Questionnaire, QuestionType, SurveyQuestion
 from agent_flow.infrastructure.orchestration.langgraph.interrupts import ask_human
@@ -56,7 +57,7 @@ def published(plan, sprint_id="42"):
 class FakeDeveloper(Developer):
     """estimates, breakdowns and publications are the scripted outputs of their methods, used in order.
 
-    plan and code are one output or a list used in order, repeating the last; continued keeps the session,
+    plan, code and check (a verdict or an AgentResult) are one output or a list used in order, repeating the last; continued keeps the session,
     the answers and the questions left of each plan, code, estimate and break_down call.
     Without scripted publications, publish_sprint answers as if it published the whole plan.
     """
@@ -70,9 +71,11 @@ class FakeDeveloper(Developer):
         plan="The plan.",
         code="The code.",
         commit="Committed.",
+        check=PullRequestVerdict.APPROVED,
     ):
         self.calls = []
         self.commit_output = commit
+        self.check_outputs = list(check) if isinstance(check, list) else [check]
         self.continued = []
         self.fail_once = fail_once  # name of a method that raises the first time it is called
         self.plan_outputs = list(plan) if isinstance(plan, list) else [plan]
@@ -109,6 +112,14 @@ class FakeDeveloper(Developer):
         if isinstance(self.commit_output, AgentResult):
             return self.commit_output
         return replace(self._result(self.commit_output), pull_request=PULL_REQUEST)
+
+    def check_pull_request(self, task, pull_request, session=None):
+        self.calls.append(("check_pull_request", task, pull_request))
+        self._maybe_fail("check_pull_request")
+        output = self._next(self.check_outputs)
+        if isinstance(output, AgentResult):
+            return output
+        return replace(self._result(f"Checked: {output}."), verdict=output)
 
     def estimate(self, goal, candidates, capacity, feedback="", session=None, answers=None, questions_left=0):
         self.calls.append(("estimate", goal, [item["key"] for item in candidates], capacity, feedback, session))
