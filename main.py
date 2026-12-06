@@ -16,7 +16,6 @@ from agent_flow.config import (
     JIRA_SITE,
     JIRA_STORY_POINTS_FIELD,
     OPENCODE_MODEL,
-    OPENROUTER_API_KEY,
     PLANNING_DEVELOPER_MAX_QUESTIONS,
     PLANNING_MAX_ITERATIONS,
     PO_MAX_QUESTIONS,
@@ -25,6 +24,7 @@ from agent_flow.config import (
     POSTGRES_URI,
     REPO_PREPARATION_MAX_ITERATIONS,
     WORKDIR,
+    ZAI_API_KEY,
 )
 from agent_flow.application.use_cases.connections import Connections
 from agent_flow.application.use_cases.sprint_burndown import SprintBurndown
@@ -35,7 +35,7 @@ from agent_flow.application.use_cases.user_stories import UserStories
 from agent_flow.domain.survey import InvalidQuestionnaire
 from agent_flow.infrastructure.agents.developer.opencode.developer import OpenCodeDeveloper
 from agent_flow.infrastructure.agents.product_owner.langchain.product_owner import LangChainProductOwner
-from agent_flow.infrastructure.chat_model.openrouter import OpenRouterChatModel, build_openrouter_model
+from agent_flow.infrastructure.chat_model.zai import ZaiChatModel, build_zai_model
 from agent_flow.infrastructure.connections import CHECK_TIMEOUT
 from agent_flow.infrastructure.connections.github_mcp import GithubMcpConnection
 from agent_flow.infrastructure.connections.jira_mcp import JiraMcpConnection
@@ -85,7 +85,7 @@ def build_developer(on_event=None):
 
 
 def build_classifier():
-    return OpenRouterChatModel(CLASSIFIER_MODEL, api_key=OPENROUTER_API_KEY)
+    return ZaiChatModel(CLASSIFIER_MODEL, api_key=ZAI_API_KEY)
 
 
 def build_jira(timeout=None):
@@ -98,7 +98,7 @@ def build_connections():
 
 
 def build_product_owner():
-    model = build_openrouter_model(PO_MODEL, api_key=OPENROUTER_API_KEY)
+    model = build_zai_model(PO_MODEL, api_key=ZAI_API_KEY)
     return LangChainProductOwner(
         model, ask=ask_human, max_questions=PO_MAX_QUESTIONS, jira=build_jira(), project_key=JIRA_PROJECT_KEY
     )

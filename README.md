@@ -29,7 +29,7 @@ agent_flow/
 │   ├── agents/                    # roles del equipo Scrum que cumple la IA
 │   │   ├── developer/opencode/    # OpenCodeDeveloper; events.py convierte los eventos de OpenCode en DevelopmentEvent
 │   │   └── product_owner/langchain/ # LangChainProductOwner: agente con tools de lectura y de Jira (jira_tools.py), schemas y prompts (INVEST/ISO)
-│   ├── chat_model/openrouter.py   # build_openrouter_model (ChatOpenAI) y OpenRouterChatModel
+│   ├── chat_model/zai.py          # build_zai_model (ChatOpenAI) y ZaiChatModel
 │   ├── story_tracker/jira_mcp.py  # JiraMcpClient (llama al MCP de Atlassian) y JiraMcpProductBacklog
 │   ├── connections/               # prueba de cada conexión por su servidor MCP: jira_mcp.py y github_mcp.py
 │   ├── repository/                # dónde se guardan los datos; un archivo por puerto: backlog.py, sprint.py, task.py, development_history.py y survey.py
@@ -222,7 +222,7 @@ Requisitos: Python 3.12 y [OpenCode](https://opencode.ai) instalado.
 py -m venv .venv
 .\.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
-Copy-Item .env.example .env      # agregar OPENROUTER_API_KEY, WORKDIR y credenciales de Jira y GitHub
+Copy-Item .env.example .env      # agregar ZAI_API_KEY, WORKDIR y credenciales de Jira y GitHub
 ```
 
 ```powershell
