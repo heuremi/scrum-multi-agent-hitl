@@ -11,7 +11,7 @@ JIRA_STORY_POINTS_FIELD = os.getenv("JIRA_STORY_POINTS_FIELD", "customfield_1001
 
 GITHUB_PAT = os.getenv("GITHUB_PAT", "") 
 
-OPENCODE_MODEL = "opencode/deepseek-v4.1-flash-free"
+OPENCODE_MODEL = "zai/glm-5.3-flash"
 CLASSIFIER_MODEL = "glm-5.3-flash"
 PO_MODEL = "glm-5.3-flash"
 

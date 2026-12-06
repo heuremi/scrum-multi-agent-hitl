@@ -18,6 +18,7 @@ from agent_flow.infrastructure.agents.developer.opencode.developer import (
     jira_mcp_env,
     pull_request_from,
     verdict_from,
+    zai_env,
 )
 from agent_flow.infrastructure.agents.developer.opencode.prompts import SCOPE_REMINDER, answers_message
 
@@ -41,6 +42,21 @@ def test_the_developer_gives_opencode_the_jira_key(tmp_path):
     developer = OpenCodeDeveloper(tmp_path, model="model", jira_api_token="key")
 
     assert developer.runner.extra_env["JIRA_MCP_AUTH"] == "key"
+
+
+def test_zai_env_passes_the_key_where_opencode_reads_it():
+    assert zai_env("key") == {"ZHIPU_API_KEY": "key"}
+
+
+def test_zai_env_is_empty_without_a_key():
+    assert zai_env(None) == {}
+    assert zai_env("") == {}
+
+
+def test_the_developer_gives_opencode_the_zai_key(tmp_path):
+    developer = OpenCodeDeveloper(tmp_path, model="model", zai_api_key="key")
+
+    assert developer.runner.extra_env["ZHIPU_API_KEY"] == "key"
 
 
 def test_opencode_gets_the_definition_of_done_as_an_instruction(tmp_path):

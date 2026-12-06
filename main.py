@@ -77,6 +77,7 @@ def build_developer(on_event=None):
     return OpenCodeDeveloper(
         WORKDIR,
         model=OPENCODE_MODEL,
+        zai_api_key=ZAI_API_KEY,
         jira_api_token=JIRA_API_TOKEN,
         jira_site=JIRA_SITE,
         jira_project_key=JIRA_PROJECT_KEY,

@@ -225,6 +225,8 @@ pip install -r requirements.txt
 Copy-Item .env.example .env      # agregar ZAI_API_KEY, WORKDIR y credenciales de Jira y GitHub
 ```
 
+`ZAI_API_KEY` es la key de Z.AI (modelo `glm-5.3-flash`). La usan el PO, el clasificador y OpenCode, que la recibe como `ZHIPU_API_KEY`, la variable de su proveedor `zai`.
+
 ```powershell
 python main.py cli                   # pide la key del issue de Jira
 python main.py cli <key>             # empieza la tarea, o la sigue si tiene un desarrollo abierto en esta máquina
