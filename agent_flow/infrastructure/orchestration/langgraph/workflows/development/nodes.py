@@ -1,5 +1,15 @@
+from langgraph.types import interrupt
+
 from agent_flow.application.ports import ChatModel, Developer
-from agent_flow.domain.outcomes import CODE_LIMIT_REACHED, COMMIT_FAILED, COMPLETED, PLAN_LIMIT_REACHED
+from agent_flow.domain.outcomes import (
+    CODE_LIMIT_REACHED,
+    COMMIT_FAILED,
+    COMPLETED,
+    PLAN_LIMIT_REACHED,
+    PULL_REQUEST_CLOSED,
+)
+from agent_flow.domain.pull_request import MERGED, PullRequestVerdict
+from agent_flow.domain.records import pull_request_check_record
 from agent_flow.infrastructure.orchestration.langgraph.developer_step import developer_step
 from agent_flow.infrastructure.orchestration.langgraph.human_review import make_human_review
 from agent_flow.infrastructure.orchestration.langgraph.records import run_agent
@@ -68,23 +78,60 @@ def make_code_review(classifier: ChatModel):
     )
 
 
-def make_completed(developer: Developer):
-    def completed(state: DevelopmentState):
+def make_deliver(developer: Developer):
+    def deliver(state: DevelopmentState):
         result, record = run_agent(AGENT, "commit", lambda: developer.commit(state["developer_session"]))
-        if result.success:
-            outcome, summary = COMPLETED, f"The plan and the code were approved. Pull request: {result.pull_request}\n\n"
-        else:
-            outcome = COMMIT_FAILED
-            summary = "The plan and the code were approved, but they were not delivered in a pull request.\n\n"
-        return {
-            "outcome": outcome,
-            "summary": summary + result.output,
-            "pull_request": result.pull_request,
+        update = {
+            "pull_request": result.pull_request or state.get("pull_request"),  # get: states saved before it existed
             "developer_session": result.session,
             "records": [record],
         }
+        if not result.success:
+            summary = "The plan and the code were approved, but they were not delivered in a pull request.\n\n"
+            update |= {"outcome": COMMIT_FAILED, "summary": summary + result.output}
+        return update
 
-    return completed
+    return deliver
+
+
+def make_pull_request_review():
+    def pull_request_review(state: DevelopmentState):
+        """Wait until the author says the pull request was reviewed; the reply itself is not used."""
+        # get: a development saved before the pull request review has no verdict nor check yet
+        interrupt(
+            prompts.pull_request_review_question(
+                state["pull_request"], state.get("pull_request_verdict", ""), state.get("pull_request_check", "")
+            )
+        )
+        return {}
+
+    return pull_request_review
+
+
+def make_check_pull_request(developer: Developer):
+    def check_pull_request(state: DevelopmentState):
+        result, run = run_agent(
+            AGENT,
+            "check_pull_request",
+            lambda: developer.check_pull_request(state["task"], state["pull_request"], state["developer_session"]),
+        )
+        verdict = result.verdict or PullRequestVerdict.PENDING
+        update = {
+            "pull_request_verdict": verdict.value,
+            "pull_request_check": result.output,
+            "developer_session": result.session or state["developer_session"],
+            "records": [run, pull_request_check_record(run["at"], state["pull_request"], verdict)],
+        }
+        if verdict == PullRequestVerdict.CHANGES_REQUESTED:
+            update |= {"code_feedback": result.output, "code_iterations": 0, "code_approved": False}
+        elif verdict in MERGED:
+            update |= {"outcome": COMPLETED, "summary": prompts.pull_request_summary(verdict, state["pull_request"], result.output)}
+        elif verdict == PullRequestVerdict.CLOSED:
+            summary = prompts.pull_request_summary(verdict, state["pull_request"], result.output)
+            update |= {"outcome": PULL_REQUEST_CLOSED, "summary": summary}
+        return update
+
+    return check_pull_request
 
 
 def make_badly_specified(max_iterations):

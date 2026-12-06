@@ -140,6 +140,20 @@
         { "action": "shell", "resource": "git push -u origin HEAD", "effect": "allow" },
         { "action": "github_write_create_pull_request", "resource": "*", "effect": "allow" }
       ]
+    },
+    "review_check": {
+      "description": "Reads the review of the task's pull request and, once it is merged, moves the Jira issue to done, without changing files or running commands",
+      "mode": "primary",
+      "permissions": [
+        { "action": "edit", "resource": "*", "effect": "deny" },
+        { "action": "external_directory", "resource": "*", "effect": "deny" },
+        { "action": "websearch", "resource": "*", "effect": "deny" },
+        { "action": "webfetch", "resource": "*", "effect": "deny" },
+        { "action": "question", "resource": "*", "effect": "deny" },
+        { "action": "subagent", "resource": "*", "effect": "deny" },
+        { "action": "shell", "resource": "*", "effect": "deny" },
+        { "action": "jira_transitionJiraIssue", "resource": "*", "effect": "allow" }
+      ]
     }
   }
 }

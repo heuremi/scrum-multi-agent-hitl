@@ -1,6 +1,7 @@
 from dataclasses import dataclass, field
 from typing import NotRequired, TypedDict
 
+from agent_flow.domain.pull_request import PullRequestVerdict
 from agent_flow.domain.question import AskedQuestion, Question
 
 
@@ -36,7 +37,7 @@ class AgentResult[T]:
     questions are the Developer's doubts in its text; asked, the questions the Product Owner asked while it
     worked, with the answers. An agent that paused to ask gives started_at and duration_s itself,
     without the time it waited for the human; pending_questions are the ones it ended its run to wait for.
-    pull_request is the address of the pull request a delivery opened.
+    pull_request is the address of the pull request a delivery opened; verdict is what a check of a pull request found.
     """
 
     success: bool
@@ -51,3 +52,4 @@ class AgentResult[T]:
     duration_s: float | None = None
     pending_questions: list[Question] = field(default_factory=list)
     pull_request: str | None = None
+    verdict: PullRequestVerdict | None = None

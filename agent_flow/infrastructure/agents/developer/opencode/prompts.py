@@ -80,6 +80,13 @@ def commit_message(base_branch):
     )
 
 
+def check_pull_request_message(task, pull_request):
+    return (
+        f"Check the review of your pull request {pull_request} for the Jira issue {task}, as your instructions say."
+        " Do not change any file."
+    )
+
+
 def estimate_message(goal, candidates, capacity, feedback=""):
     answer_format = selection_format([item["key"] for item in candidates])
     if feedback != "":

@@ -95,6 +95,11 @@ class Developer(Protocol):
     def commit(self, session: str | None = None) -> AgentResult[str]: ...
 
     @abstractmethod
+    def check_pull_request(self, task: str, pull_request: str, session: str | None = None) -> AgentResult[str]:
+        """Read the review of the task's pull request; the result's verdict says what was found."""
+        ...
+
+    @abstractmethod
     def estimate(
         self,
         goal: str,

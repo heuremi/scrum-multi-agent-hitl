@@ -1,6 +1,7 @@
 from typing import NotRequired, TypedDict
 
 from agent_flow.domain.agent_run import CodeChanges, Usage
+from agent_flow.domain.pull_request import PullRequestVerdict
 from agent_flow.domain.question import AskedQuestion
 from agent_flow.domain.story import APPROVED, REJECTED
 
@@ -9,6 +10,7 @@ AGENT_RUN = "agent_run"
 HUMAN_REVIEW = "human_review"
 AGENT_PROPOSAL = "agent_proposal"
 HUMAN_ANSWER = "human_answer"
+PULL_REQUEST_CHECK = "pull_request_check"
 
 
 class Record(TypedDict):
@@ -68,8 +70,19 @@ class AgentProposal(Record):
     problems: list[str]
 
 
+class PullRequestCheck(Record):
+    """One reading of the task's pull request and the verdict it found."""
+
+    pull_request: str
+    verdict: str
+
+
 def review_record(stage: str, at: str, approved: bool, feedback: str) -> HumanReview:
     return {"kind": HUMAN_REVIEW, "at": at, "stage": stage, "approved": approved, "feedback": feedback}
+
+
+def pull_request_check_record(at: str, pull_request: str, verdict: PullRequestVerdict) -> PullRequestCheck:
+    return {"kind": PULL_REQUEST_CHECK, "at": at, "pull_request": pull_request, "verdict": verdict.value}
 
 
 def story_review_record(story: str, status: str | None, reply: str, at: str) -> StoryReview:

@@ -22,6 +22,7 @@ class Stage(StrEnum):
     PREPARE_REPO = "prepare_repo"
     PLAN = "plan"
     CODE = "code"
+    PULL_REQUEST_REVIEW = "pull_request_review"
 
 
 class EventKind(StrEnum):

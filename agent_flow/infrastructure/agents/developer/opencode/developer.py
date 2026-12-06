@@ -9,6 +9,7 @@ from agent_flow.application.ports import Developer
 from agent_flow.domain.agent_run import AgentResult
 from agent_flow.domain.definition_of_done import DEFINITION_OF_DONE_FILE
 from agent_flow.domain.development import DevelopmentEvent, EventKind
+from agent_flow.domain.pull_request import PullRequestVerdict
 from agent_flow.infrastructure.agents.developer.opencode import prompts
 from agent_flow.infrastructure.agents.developer.opencode.events import to_development_event
 from agent_flow.infrastructure.agents.developer.opencode.runner import OpenCodeRunner
@@ -21,6 +22,7 @@ PREPARE_REPO_TIMEOUT = 300
 PLAN_TIMEOUT = 600
 CODE_TIMEOUT = 600
 COMMIT_TIMEOUT = 300
+CHECK_TIMEOUT = 300
 PLANNING_TIMEOUT = 600
 PUBLISH_TIMEOUT = 900
 
@@ -39,9 +41,25 @@ PULL_REQUEST_LINE = re.compile(
 
 def pull_request_from(reply):
     """The address in the "Pull request: <address>" line that ends a delivery's reply; None without that line."""
-    lines = [line.strip() for line in reply.splitlines() if line.strip().strip("`")]
-    found = PULL_REQUEST_LINE.fullmatch(lines[-1]) if lines else None
+    found = PULL_REQUEST_LINE.fullmatch(last_line(reply))
     return found.group(1) if found else None
+
+
+# "Pull request review: <verdict in words>", allowing Markdown around it: bullets, bold, code and a final period.
+REVIEW_LINE = re.compile(r"[\s>*_`-]*pull request review:[\s*_`]*([a-z ]+?)[\s*_`.]*", re.IGNORECASE)
+VERDICTS = {verdict.value.replace("_", " "): verdict for verdict in PullRequestVerdict}
+
+
+def verdict_from(reply):
+    """The verdict in the "Pull request review: <verdict>" line that ends a check's reply; pending without that line."""
+    found = REVIEW_LINE.fullmatch(last_line(reply))
+    return VERDICTS.get(found.group(1).lower(), PullRequestVerdict.PENDING) if found else PullRequestVerdict.PENDING
+
+
+def last_line(reply):
+    """The last line with text, also when it only closes a code block."""
+    lines = [line.strip() for line in reply.splitlines() if line.strip().strip("`")]
+    return lines[-1] if lines else ""
 
 
 class OpenCodeDeveloper(Developer):
@@ -96,6 +114,12 @@ class OpenCodeDeveloper(Developer):
         result = self.runner.run("deliver", prompts.commit_message(base), COMMIT_TIMEOUT, session)
         address = pull_request_from(result.output) if result.success else None
         return replace(result, success=address is not None, pull_request=address)
+
+    def check_pull_request(self, task, pull_request, session=None):
+        self._started("check_pull_request")
+        message = prompts.check_pull_request_message(task, pull_request)
+        result = self.runner.run("review_check", message, CHECK_TIMEOUT, session)
+        return replace(result, verdict=verdict_from(result.output) if result.success else PullRequestVerdict.PENDING)
 
     def estimate(self, goal, candidates, capacity, feedback="", session=None, answers=None, questions_left=0):
         if answers:
