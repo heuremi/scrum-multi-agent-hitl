@@ -11,11 +11,11 @@ JIRA_STORY_POINTS_FIELD = os.getenv("JIRA_STORY_POINTS_FIELD", "customfield_1001
 
 GITHUB_PAT = os.getenv("GITHUB_PAT", "") 
 
-OPENCODE_MODEL = "opencode/deepseek-v4.1-flash-free"
-CLASSIFIER_MODEL = "nvidia/nemotron-3-ultra-550b-a55b:free"
-PO_MODEL = "nvidia/nemotron-3-ultra-550b-a55b:free"
+OPENCODE_MODEL = "zai/glm-5.3-flash"
+CLASSIFIER_MODEL = "glm-5.3-flash"
+PO_MODEL = "glm-5.3-flash"
 
-OPENROUTER_API_KEY = os.getenv("OPENROUTER_API_KEY")
+ZAI_API_KEY = os.getenv("ZAI_API_KEY")
 
 WORKDIR = os.getenv("WORKDIR", "")
 REPO_PREPARATION_MAX_ITERATIONS = 5

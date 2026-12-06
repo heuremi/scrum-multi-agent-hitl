@@ -1,6 +1,6 @@
 from agent_flow.infrastructure.agents.developer.opencode.developer import OpenCodeDeveloper
 from agent_flow.infrastructure.agents.product_owner.langchain.product_owner import LangChainProductOwner
-from agent_flow.infrastructure.chat_model.openrouter import OpenRouterChatModel, build_openrouter_model
+from agent_flow.infrastructure.chat_model.zai import ZaiChatModel, build_zai_model
 from agent_flow.infrastructure.orchestration.langgraph.development_workflow import LangGraphDevelopmentWorkflow
 from agent_flow.infrastructure.orchestration.langgraph.planning_workflow import LangGraphPlanningWorkflow
 from agent_flow.infrastructure.orchestration.langgraph.user_stories_workflow import LangGraphStoryWorkflow
@@ -22,9 +22,9 @@ from agent_flow.infrastructure.workdir.git import GitWorkdir
 def test_real_implementations_have_every_port_method():
     """A port method missing in its implementation raises TypeError when the object is created."""
     OpenCodeDeveloper("workdir", model="model")
-    OpenRouterChatModel("model", api_key="key")
+    ZaiChatModel("model", api_key="key")
     jira = JiraMcpClient("https://example.atlassian.net", "token")
-    LangChainProductOwner(build_openrouter_model("model", api_key="key"), max_questions=10, jira=jira, project_key="SCRUM")
+    LangChainProductOwner(build_zai_model("model", api_key="key"), max_questions=10, jira=jira, project_key="SCRUM")
     JiraMcpProductBacklog(jira, "SCRUM", "customfield_10016")
     GitWorkdir("workdir")
     LangGraphDevelopmentWorkflow(graph=None)

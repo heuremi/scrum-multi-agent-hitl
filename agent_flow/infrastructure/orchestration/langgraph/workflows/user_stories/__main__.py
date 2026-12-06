@@ -11,18 +11,18 @@ from agent_flow.config import (
     JIRA_API_TOKEN,
     JIRA_PROJECT_KEY,
     JIRA_SITE,
-    OPENROUTER_API_KEY,
     PO_MAX_QUESTIONS,
     PO_MAX_REFINEMENTS,
     PO_MODEL,
     POSTGRES_URI,
+    ZAI_API_KEY,
 )
 from agent_flow.domain.backlog import Backlog, BacklogExists, NoBacklog, NoRun, RunInProgress, StoryNotFound
 from agent_flow.domain.question import Answer, Question, answer_problem
 from agent_flow.domain.story import format_story
 from agent_flow.domain.story_run import NotRunOwner, RunStatus, StoriesAlreadySaved, StoryRun, WrongRunStatus
 from agent_flow.infrastructure.agents.product_owner.langchain.product_owner import LangChainProductOwner
-from agent_flow.infrastructure.chat_model.openrouter import build_openrouter_model
+from agent_flow.infrastructure.chat_model.zai import build_zai_model
 from agent_flow.infrastructure.orchestration.langgraph.checkpointer import open_checkpointer
 from agent_flow.infrastructure.orchestration.langgraph.interrupts import ask_human
 from agent_flow.infrastructure.orchestration.langgraph.user_stories_workflow import LangGraphStoryWorkflow
@@ -80,7 +80,7 @@ def check_jira():
 
 
 def build_user_stories(backlogs, checkpointer) -> UserStories:
-    model = build_openrouter_model(PO_MODEL, api_key=OPENROUTER_API_KEY)
+    model = build_zai_model(PO_MODEL, api_key=ZAI_API_KEY)
     jira = JiraMcpClient(JIRA_SITE, JIRA_API_TOKEN)
     product_owner = LangChainProductOwner(
         model, ask=ask_human, max_questions=PO_MAX_QUESTIONS, jira=jira, project_key=JIRA_PROJECT_KEY

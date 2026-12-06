@@ -32,6 +32,11 @@ def jira_mcp_env(api_token):
     return {"JIRA_MCP_AUTH": api_token} if api_token else {}
 
 
+def zai_env(api_key):
+    """Environment for OpenCode's built-in zai provider, which reads its key from ZHIPU_API_KEY; empty without the key."""
+    return {"ZHIPU_API_KEY": api_key} if api_key else {}
+
+
 # "Pull request: <address of an opened pull request>", allowing Markdown around it: bullets, bold, code, <...>, [..](..).
 PULL_REQUEST_LINE = re.compile(
     r"[\s>*_`-]*pull request:[\s*_`<\[]*(https?://[^\s<>`()\[\]]+/pull/\d+)(?:\]\([^)]*\))?[\s>*_`.,;:]*",
@@ -67,12 +72,14 @@ class OpenCodeDeveloper(Developer):
         self,
         workdir,
         model,
+        zai_api_key=None,
         jira_api_token=None,
         jira_site=None,
         jira_project_key=None,
         on_event=None,
     ):
         env = {
+            **zai_env(zai_api_key),
             **jira_mcp_env(jira_api_token),
             "AGENT_FLOW_DEFINITION_OF_DONE": DEFINITION_OF_DONE_FILE.as_posix(),
             "AGENT_FLOW_PYTHON": Path(sys.executable).as_posix(),
