@@ -175,8 +175,8 @@ def run_now(job):
     job()
 
 
-def build_task_development(tasks, workflow, history, run_in_background):
-    task_development = TaskDevelopment(tasks, workflow, history, machine_id(), run_in_background)
+def build_task_development(tasks, sprints, workflow, history, run_in_background):
+    task_development = TaskDevelopment(tasks, sprints, workflow, history, machine_id(), run_in_background)
     task_development.recover()
     return task_development
 
@@ -254,14 +254,14 @@ def main(argv=None):
                 return
             history = open_development_history()
             tasks = open_task_repository()
+            sprints = open_sprint_repository()
             development_workflow = LangGraphDevelopmentWorkflow(build_graph(checkpointer, workdir, history))
             if args.mode == "api":
-                sprints = open_sprint_repository()
                 planning_workflow = build_planning_workflow(checkpointer)
                 # The surveys look up sessions in the same repositories as the flows: in memory, they are the only copy.
                 surveys = Surveys(questionnaires, open_survey_repository(), tasks, sprints, backlogs, machine_id())
                 app = create_app(
-                    task_development=build_task_development(tasks, development_workflow, history, run_in_thread),
+                    task_development=build_task_development(tasks, sprints, development_workflow, history, run_in_thread),
                     user_stories=build_user_stories(checkpointer, run_in_thread, backlogs),
                     sprint_planning=build_sprint_planning(sprints, planning_workflow, run_in_thread, backlogs),
                     sprint_burndown=SprintBurndown(sprints, planning_workflow, tasks, development_workflow),
@@ -271,7 +271,7 @@ def main(argv=None):
                 uvicorn.run(app, host=API_HOST, port=API_PORT, timeout_graceful_shutdown=API_SHUTDOWN_SECONDS)
             else:
                 development_cli.run(
-                    build_task_development(tasks, development_workflow, history, run_now), args.options
+                    build_task_development(tasks, sprints, development_workflow, history, run_now), args.options
                 )
     except psycopg.OperationalError as error:
         sys.exit(f"Could not connect to Postgres: {error}Is the database running (docker compose up -d)?")

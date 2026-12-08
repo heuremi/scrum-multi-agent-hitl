@@ -44,6 +44,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/tasks/sprint": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Sprint In Progress
+         * @description The last planned sprint, whose tasks can be developed.
+         */
+        get: operations["sprint_in_progress_api_tasks_sprint_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/tasks/{key}/metrics": {
         parameters: {
             query?: never;
@@ -997,6 +1017,13 @@ export interface components {
          * @enum {string}
          */
         Status: "running" | "waiting" | "stopped" | "finished" | "abandoned";
+        /** SprintInProgressResponse */
+        SprintInProgressResponse: {
+            /** Number */
+            number: number | null;
+            /** Tasks */
+            tasks: string[];
+        };
         /** StoriesMetricsResponse */
         StoriesMetricsResponse: {
             /** Runs */
@@ -1261,6 +1288,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TaskSummaryResponse"];
+                };
+            };
+        };
+    };
+    sprint_in_progress_api_tasks_sprint_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SprintInProgressResponse"];
                 };
             };
         };

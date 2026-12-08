@@ -5,9 +5,10 @@ from agent_flow.domain.development import Development, Status
 from agent_flow.domain.outcomes import COMPLETED
 from agent_flow.domain.task import Task
 from agent_flow.infrastructure.repository.memory.development_history import MemoryDevelopmentHistory
+from agent_flow.infrastructure.repository.memory.sprint import MemorySprintRepository
 from agent_flow.infrastructure.repository.memory.task import MemoryTaskRepository
 from agent_flow.interfaces.cli import development as cli
-from tests.fakes import FakeDevelopmentWorkflow, finished, waiting
+from tests.fakes import FakeDevelopmentWorkflow, finished, planned_sprints, waiting
 
 MACHINE = "this-machine"
 LANGUAGE = {"header": "Language", "question": "Which language?", "multi_select": False,
@@ -19,12 +20,13 @@ def run_now(job):
     job()
 
 
-def build(*results, developments=(), records=()):
+def build(*results, developments=(), records=(), sprints=None):
     tasks = MemoryTaskRepository()
     for development in developments:
         tasks.save(Task(development.task_key, [development]))
     workflow = FakeDevelopmentWorkflow(results, records)
-    return TaskDevelopment(tasks, workflow, MemoryDevelopmentHistory(), MACHINE, run_now), workflow
+    sprints = sprints if sprints is not None else planned_sprints("SCRUM-1", "SCRUM-2")
+    return TaskDevelopment(tasks, sprints, workflow, MemoryDevelopmentHistory(), MACHINE, run_now), workflow
 
 
 def existing(status, machine=MACHINE, **fields):
@@ -157,3 +159,32 @@ def test_questions_with_options_are_answered_by_number(replies, capsys):
     cli.run(service, ["scrum-1"])
     assert "[Language] Which language?" in capsys.readouterr().out
     assert workflow.calls[-1][2] == [PYTHON]
+
+
+def test_without_a_planned_sprint_the_cli_says_so(capsys):
+    service, workflow = build(sprints=MemorySprintRepository())
+
+    cli.run(service, ["SCRUM-1"])
+
+    assert "No sprint has been planned" in capsys.readouterr().out
+    assert workflow.calls == []
+
+
+def test_a_task_outside_the_sprint_is_not_started(capsys):
+    service, workflow = build(sprints=planned_sprints("SCRUM-2"))
+
+    cli.run(service, ["SCRUM-1"])
+
+    assert "SCRUM-1 is not a task of sprint 1" in capsys.readouterr().out
+    assert workflow.calls == []
+
+
+def test_an_open_development_continues_after_its_task_left_the_sprint(replies):
+    service, workflow = build(
+        finished(), developments=[existing(Status.WAITING, question="Is the plan OK?")], sprints=planned_sprints("SCRUM-2")
+    )
+    replies.append("yes")
+
+    cli.run(service, ["SCRUM-1"])
+
+    assert workflow.calls == [("answer", "d1", "yes")]

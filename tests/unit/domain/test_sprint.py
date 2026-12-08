@@ -8,6 +8,8 @@ from agent_flow.domain.planning import NotOwner, WrongStatus
 from agent_flow.domain.question import InvalidReply
 from agent_flow.domain.sprint import (
     NoPlanning,
+    NoSprintPlanned,
+    NotInSprint,
     NotPlanned,
     NotPositive,
     NotPublished,
@@ -15,6 +17,7 @@ from agent_flow.domain.sprint import (
     PlanningInProgress,
     Sprint,
     SprintAlreadyPlanned,
+    last_planned_number,
     sprint_dates,
     sprint_to_plan,
 )
@@ -163,6 +166,55 @@ def test_tasks_are_added_per_story_in_order():
 
     assert sprint.tasks_of("SCRUM-1") == ["SCRUM-10", "SCRUM-11"]
     assert sprint.tasks_of("SCRUM-2") == []
+
+
+def test_the_tasks_of_a_sprint_are_listed_story_by_story():
+    sprint = Sprint(1, "42", {"US-1": ["T-1", "T-2"], "US-2": ["T-3"]})
+
+    assert sprint.task_keys() == ["T-1", "T-2", "T-3"]
+
+
+def test_there_is_no_planned_sprint_before_the_first_planning():
+    assert last_planned_number(None) is None
+
+
+def test_the_first_sprint_being_planned_leaves_no_planned_sprint():
+    sprint = Sprint(1)
+    start(sprint)
+
+    assert last_planned_number(sprint) is None
+
+
+def test_a_planned_sprint_is_the_last_planned_one():
+    assert last_planned_number(planned_sprint(1)) == 1
+
+
+def test_while_the_next_sprint_is_planned_the_previous_one_is_the_last_planned():
+    sprint = Sprint(2)
+    start(sprint, "p2")
+
+    assert last_planned_number(sprint) == 1
+
+
+def test_an_abandoned_planning_of_the_next_sprint_keeps_the_previous_one():
+    sprint = Sprint(2)
+    planning = start(sprint, "p2")
+    planning.stop()
+    planning.abandon(MACHINE)
+
+    assert last_planned_number(sprint) == 1
+
+
+def test_a_first_sprint_partly_published_is_not_planned_yet():
+    sprint = Sprint(1, "42", {"US-1": ["T-1"]})
+    start(sprint)
+
+    assert last_planned_number(sprint) is None
+
+
+def test_the_messages_say_what_is_missing():
+    assert str(NoSprintPlanned()) == "No sprint has been planned: plan a sprint before developing its tasks"
+    assert str(NotInSprint("SCRUM-99", 1)) == "SCRUM-99 is not a task of sprint 1"
 
 
 def test_a_sprint_lasts_the_given_weeks():

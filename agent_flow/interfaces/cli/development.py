@@ -3,6 +3,7 @@ import argparse
 from agent_flow.application.use_cases.task_development import TaskDevelopment
 from agent_flow.domain.development import Development, MachineBusy, NotOwner, Status, WrongStatus
 from agent_flow.domain.question import InvalidReply
+from agent_flow.domain.sprint import NoSprintPlanned, NotInSprint
 from agent_flow.domain.task import (
     InvalidIssueKeyError,
     NoDevelopment,
@@ -12,7 +13,18 @@ from agent_flow.domain.task import (
 )
 from agent_flow.interfaces.cli.common import answer_question, confirm, print_record
 
-RULE_ERRORS = (InvalidIssueKeyError, TaskAlreadyDone, TaskInProgress, NoDevelopment, MachineBusy, NotOwner, WrongStatus, InvalidReply)
+RULE_ERRORS = (
+    InvalidIssueKeyError,
+    NoSprintPlanned,
+    NotInSprint,
+    TaskAlreadyDone,
+    TaskInProgress,
+    NoDevelopment,
+    MachineBusy,
+    NotOwner,
+    WrongStatus,
+    InvalidReply,
+)
 
 
 def parse_args(argv=None):
