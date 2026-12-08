@@ -35,6 +35,19 @@ class ProductBacklog(Protocol):
         ...
 
 
+class UnreadableDocument(Exception):
+    """The document has no text to read, or it is damaged."""
+
+
+class DocumentReader(Protocol):
+    """Reads the text of a document a person uploads."""
+
+    @abstractmethod
+    def text(self, content: bytes) -> str:
+        """The document's text; raises UnreadableDocument when it has none."""
+        ...
+
+
 class ConnectionNotConfigured(Exception):
     """The settings a connection needs are missing."""
 

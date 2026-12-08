@@ -1,5 +1,9 @@
-from pydantic import BaseModel, ConfigDict
+import base64
+import binascii
 
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+from agent_flow.application.ports import UnreadableDocument
 from agent_flow.domain.backlog import Backlog
 from agent_flow.domain.question import Question
 from agent_flow.domain.story import UserStory
@@ -68,9 +72,30 @@ class BacklogResponse(BaseModel):
         )
 
 
+MAX_DOCUMENT_BYTES = 10 * 1024 * 1024
+MAX_DOCUMENT_BASE64 = 4 * -(-MAX_DOCUMENT_BYTES // 3)
+
+
 class GenerateRequest(BaseModel):
+    """context is the pasted text; document is a PDF in base64 whose text becomes the context. One or the other."""
+
     instruction: str
-    context: str
+    context: str | None = None
+    document: str | None = Field(default=None, max_length=MAX_DOCUMENT_BASE64)
+
+    @model_validator(mode="after")
+    def one_source(self) -> "GenerateRequest":
+        if (self.context is None) == (self.document is None):
+            raise ValueError("Send the context or a document, one of the two")
+        return self
+
+    def document_bytes(self) -> bytes | None:
+        if self.document is None:
+            return None
+        try:
+            return base64.b64decode(self.document, validate=True)
+        except binascii.Error as error:
+            raise UnreadableDocument("The document is not valid base64") from error
 
 
 class AddStoryRequest(BaseModel):

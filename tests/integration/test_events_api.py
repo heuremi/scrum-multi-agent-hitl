@@ -18,7 +18,7 @@ from agent_flow.infrastructure.repository.memory.survey import MemorySurveyRepos
 from agent_flow.infrastructure.repository.memory.task import MemoryTaskRepository
 from agent_flow.interfaces.api.app import create_app
 from agent_flow.interfaces.api.routers import tasks as tasks_router
-from tests.fakes import FakeDevelopmentWorkflow, FakePlanningWorkflow, FakeProductBacklog, FakeQuestionnaires, FakeStoryWorkflow, waiting
+from tests.fakes import FakeDevelopmentWorkflow, FakeDocumentReader,FakePlanningWorkflow, FakeProductBacklog, FakeQuestionnaires, FakeStoryWorkflow, waiting
 
 MACHINE = "this-machine"
 DEVELOPMENT = "/api/tasks/SCRUM-1/development"
@@ -68,6 +68,7 @@ def build_client(workflow=None, history=None, tasks=None, run_in_background=run_
             sprint_burndown=sprint_burndown,
             surveys=surveys,
             connections=Connections([]),
+            document_reader=FakeDocumentReader(),
         )
     )
 

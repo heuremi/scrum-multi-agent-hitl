@@ -39,6 +39,7 @@ from agent_flow.infrastructure.chat_model.zai import ZaiChatModel, build_zai_mod
 from agent_flow.infrastructure.connections import CHECK_TIMEOUT
 from agent_flow.infrastructure.connections.github_mcp import GithubMcpConnection
 from agent_flow.infrastructure.connections.jira_mcp import JiraMcpConnection
+from agent_flow.infrastructure.documents.pdf import PdfDocumentReader
 from agent_flow.infrastructure.orchestration.langgraph.ceremonies.implementation import build_implementation_graph
 from agent_flow.infrastructure.orchestration.langgraph.checkpointer import open_checkpointer
 from agent_flow.infrastructure.orchestration.langgraph.development_workflow import LangGraphDevelopmentWorkflow
@@ -267,6 +268,7 @@ def main(argv=None):
                     sprint_burndown=SprintBurndown(sprints, planning_workflow, tasks, development_workflow),
                     surveys=surveys,
                     connections=build_connections(),
+                    document_reader=PdfDocumentReader(),
                 )
                 uvicorn.run(app, host=API_HOST, port=API_PORT, timeout_graceful_shutdown=API_SHUTDOWN_SECONDS)
             else:

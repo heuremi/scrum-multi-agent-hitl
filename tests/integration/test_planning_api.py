@@ -19,6 +19,7 @@ from agent_flow.infrastructure.repository.memory.survey import MemorySurveyRepos
 from agent_flow.infrastructure.repository.memory.task import MemoryTaskRepository
 from agent_flow.interfaces.api.app import create_app
 from tests.fakes import (
+    FakeDocumentReader,
     FakeDevelopmentWorkflow,
     FakePlanningWorkflow,
     FakeProductBacklog,
@@ -107,6 +108,7 @@ def build_client(
             sprint_burndown=sprint_burndown,
             surveys=surveys,
             connections=Connections([]),
+            document_reader=FakeDocumentReader(),
         )
     )
 
