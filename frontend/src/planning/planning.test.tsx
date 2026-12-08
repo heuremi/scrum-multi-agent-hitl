@@ -1,5 +1,6 @@
 import { focusManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, fireEvent, render, screen } from '@testing-library/react'
+import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { Planning, Sprint } from './model/planning'
 import { QUESTIONS } from './model/questions.fixture'
@@ -64,14 +65,59 @@ function sprint(changes: Partial<Planning> = {}): Sprint {
   return { number: 1, tracker_id: null, sprint_backlog: {}, planning: planning(changes) }
 }
 
-function renderPage() {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+/** retryDelay: the wait between the retries a query asks for itself; the library's default when not given. */
+function renderPage(retryDelay?: number) {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false, retryDelay }, mutations: { retry: false } },
+  })
   render(
     <QueryClientProvider client={client}>
-      <PlanningPage />
+      <MemoryRouter>
+        <PlanningPage />
+      </MemoryRouter>
     </QueryClientProvider>,
   )
 }
+
+const NO_SPRINT = { status: 404, body: { detail: 'No sprint planning has been started' } }
+const BACKLOG = { instruction: 'Historias', context: '', product_goal: '', stories: [], run: null }
+
+test('without the kickoff the planning cannot start and leads to the user stories', async () => {
+  replies['GET /api/sprint'] = NO_SPRINT
+  replies['GET /api/backlog'] = { status: 404, body: { detail: 'There is no backlog yet: generate it first' } }
+  renderPage()
+
+  expect(await screen.findByText('Primero, la ceremonia de inicio')).toBeTruthy()
+  expect(screen.getByRole('link', { name: 'Ir a Historias de usuario' }).getAttribute('href')).toBe('/stories')
+  expect(screen.queryByRole('button', { name: 'Empezar el planning' })).toBeNull()
+})
+
+test('a backlog whose kickoff did not finish also leads to the user stories', async () => {
+  replies['GET /api/sprint'] = NO_SPRINT
+  replies['GET /api/backlog'] = { body: { ...BACKLOG, kickoff_done: false } }
+  renderPage()
+
+  expect(await screen.findByRole('link', { name: 'Ir a Historias de usuario' })).toBeTruthy()
+  expect(screen.queryByRole('button', { name: 'Empezar el planning' })).toBeNull()
+})
+
+test('after the kickoff the first planning starts with the form', async () => {
+  replies['GET /api/sprint'] = NO_SPRINT
+  replies['GET /api/backlog'] = { body: { ...BACKLOG, kickoff_done: true } }
+  renderPage()
+
+  expect(await screen.findByRole('button', { name: 'Empezar el planning' })).toBeTruthy()
+  expect(screen.queryByText('Primero, la ceremonia de inicio')).toBeNull()
+})
+
+test('when the backlog cannot be read the form stays and the server has the last word', async () => {
+  replies['GET /api/sprint'] = NO_SPRINT
+  replies['GET /api/backlog'] = { status: 500, body: { detail: 'boom' } }
+  renderPage(0) // useBacklog retries a 500 twice; without waiting between them
+
+  expect(await screen.findByRole('button', { name: 'Empezar el planning' })).toBeTruthy()
+  expect(requests.filter((request) => request.route === 'GET /api/backlog')).toHaveLength(3)
+})
 
 test('pointing at Aprobar lights the rail only while its question stands', async () => {
   replies['GET /api/sprint'] = [{ body: sprint({ question: QUESTIONS.goal }) }, { body: sprint({ question: QUESTIONS.candidates }) }]

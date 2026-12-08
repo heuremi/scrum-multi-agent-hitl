@@ -17,12 +17,15 @@ from agent_flow.application.ports import (
     Workdir,
 )
 from agent_flow.domain.agent_run import AgentResult
+from agent_flow.domain.backlog import Backlog
 from agent_flow.domain.outcomes import COMPLETED
 from agent_flow.domain.pull_request import PullRequestVerdict
 from agent_flow.domain.question import answered
 from agent_flow.domain.sprint import Sprint
+from agent_flow.domain.story_run import Flow, RunStatus, StoryRun
 from agent_flow.domain.survey import Questionnaire, QuestionType, SurveyQuestion
 from agent_flow.infrastructure.orchestration.langgraph.interrupts import ask_human
+from agent_flow.infrastructure.repository.memory.backlog import MemoryBacklogRepository
 from agent_flow.infrastructure.repository.memory.sprint import MemorySprintRepository
 
 PULL_REQUEST = "https://github.com/acme/app/pull/1"  # the pull request a successful FakeDeveloper.commit opens
@@ -437,6 +440,14 @@ class FakeStoryWorkflow(StoryWorkflow):
 
 def reviewed(new=(), refined=(), context="Context", published=None, product_goal=""):
     return StoriesReviewed(context, list(new), list(refined), dict(published or {}), product_goal)
+
+
+def backlogs_after_kickoff(product_goal=""):
+    """A backlog repository whose backlog finished its generate run: the kickoff is done."""
+    run = StoryRun("kickoff", "b1", Flow.GENERATE, "this-machine", status=RunStatus.FINISHED)
+    backlogs = MemoryBacklogRepository()
+    backlogs.save(Backlog("b1", "Write the stories", "Context", runs=[run], product_goal=product_goal))
+    return backlogs
 
 
 QUESTION = {

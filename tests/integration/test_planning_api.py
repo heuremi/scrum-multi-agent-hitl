@@ -24,6 +24,7 @@ from tests.fakes import (
     FakeProductBacklog,
     FakeQuestionnaires,
     FakeStoryWorkflow,
+    backlogs_after_kickoff,
     finished,
     waiting,
 )
@@ -88,13 +89,15 @@ def build_client(
     records=({"kind": "agent_proposal"},),
     tasks=None,
     development_records=None,
+    backlogs=None,
 ):
     workflow = FakePlanningWorkflow(results, published=PUBLISHED, records=records)
     backlog = FakeProductBacklog(BACKLOG) if backlog is None else backlog
     sprints = sprints or MemorySprintRepository()
     tasks = tasks or MemoryTaskRepository()
     development_workflow = FakeDevelopmentWorkflow(records_by_development=development_records)
-    sprint_planning = SprintPlanning(sprints, backlog, MemoryBacklogRepository(), workflow, machine, run_in_background)
+    backlogs = backlogs or backlogs_after_kickoff()
+    sprint_planning = SprintPlanning(sprints, backlog, backlogs, workflow, machine, run_in_background)
     task_development = TaskDevelopment(tasks, sprints, development_workflow, MemoryDevelopmentHistory(), machine, run_now)
     user_stories = UserStories(MemoryBacklogRepository(), FakeStoryWorkflow(), machine, run_now)
     sprint_burndown = SprintBurndown(sprints, workflow, tasks, development_workflow, today=lambda: TODAY)
@@ -292,6 +295,24 @@ def test_start_errors_of_the_product_backlog(backlog, status_code):
 
     assert response.status_code == status_code
     assert "detail" in response.json()
+
+
+KICKOFF_MISSING = "The kickoff is not done: generate the backlog and finish it before planning a sprint"
+
+
+def test_start_without_the_kickoff_answers_409_and_saves_no_sprint():
+    client = build_client(waiting(), backlogs=MemoryBacklogRepository())
+
+    response = client.post("/api/sprint/planning", json=START)
+
+    assert (response.status_code, response.json()["detail"]) == (409, KICKOFF_MISSING)
+    assert client.get("/api/sprint").status_code == 404
+
+
+def test_the_kickoff_is_checked_before_reading_the_product_backlog():
+    client = build_client(waiting(), backlog=UnreachableJira(), backlogs=MemoryBacklogRepository())
+
+    assert client.post("/api/sprint/planning", json=START).status_code == 409
 
 
 @pytest.mark.parametrize(

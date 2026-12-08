@@ -2,7 +2,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
 from agent_flow.application.ports import StoryTrackerError
-from agent_flow.domain.backlog import BacklogExists, NoBacklog, NoRun, RunInProgress, StoryNotFound
+from agent_flow.domain.backlog import BacklogExists, NoBacklog, NoKickoff, NoRun, RunInProgress, StoryNotFound
 from agent_flow.domain.development import MachineBusy, NotOwner, WrongStatus
 from agent_flow.domain.planning import NotOwner as NotPlanningOwner
 from agent_flow.domain.planning import WrongStatus as WrongPlanningStatus
@@ -51,6 +51,7 @@ STATUS_CODES = {
     PlanningInProgress: 409,
     PartlyPublished: 409,
     EmptyBacklog: 409,
+    NoKickoff: 409,
     WrongPlanningStatus: 409,
     StoryTrackerError: 502,
     InvalidSurveyAnswer: 422,
