@@ -62,7 +62,7 @@ function planning(changes: Partial<Planning> = {}): Planning {
 }
 
 function sprint(changes: Partial<Planning> = {}): Sprint {
-  return { number: 1, tracker_id: null, sprint_backlog: {}, planning: planning(changes) }
+  return { number: 1, tracker_id: null, sprint_backlog: {}, pending_tasks: [], planning: planning(changes) }
 }
 
 /** retryDelay: the wait between the retries a query asks for itself; the library's default when not given. */
@@ -117,6 +117,34 @@ test('when the backlog cannot be read the form stays and the server has the last
 
   expect(await screen.findByRole('button', { name: 'Empezar el planning' })).toBeTruthy()
   expect(requests.filter((request) => request.route === 'GET /api/backlog')).toHaveLength(3)
+})
+
+const PUBLISHED_ELSEWHERE: Partial<Planning> = { status: 'finished', outcome: 'completed', mine: false }
+
+test('with tasks of the sprint still pending the next sprint waits and leads to the tasks', async () => {
+  replies['GET /api/sprint'] = { body: { ...sprint(PUBLISHED_ELSEWHERE), pending_tasks: ['SCRUM-12', 'SCRUM-14'] } }
+  renderPage()
+
+  expect(await screen.findByText('Primero, termina el sprint en curso')).toBeTruthy()
+  expect(screen.getByText(/SCRUM-12, SCRUM-14/)).toBeTruthy()
+  expect(screen.getByRole('link', { name: 'Ir a Desarrollo de tareas' }).getAttribute('href')).toBe('/tasks')
+  expect(screen.queryByRole('button', { name: 'Empezar planning' })).toBeNull()
+})
+
+test('with every task completed the next sprint starts with the form', async () => {
+  replies['GET /api/sprint'] = { body: sprint(PUBLISHED_ELSEWHERE) }
+  renderPage()
+
+  expect(await screen.findByRole('button', { name: 'Empezar planning' })).toBeTruthy()
+  expect(screen.queryByText('Primero, termina el sprint en curso')).toBeNull()
+})
+
+test('an open planning shows no notice about pending tasks', async () => {
+  replies['GET /api/sprint'] = { body: { ...sprint({ status: 'waiting', mine: false }), pending_tasks: ['SCRUM-12'] } }
+  renderPage()
+
+  await screen.findByRole('heading', { name: 'Sprint 1' })
+  expect(screen.queryByText('Primero, termina el sprint en curso')).toBeNull()
 })
 
 test('pointing at Aprobar lights the rail only while its question stands', async () => {

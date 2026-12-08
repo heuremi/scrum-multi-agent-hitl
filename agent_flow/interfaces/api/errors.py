@@ -17,6 +17,7 @@ from agent_flow.domain.sprint import (
     PartlyPublished,
     PlanningInProgress,
     SprintAlreadyPlanned,
+    SprintNotFinished,
 )
 from agent_flow.domain.question import InvalidReply
 from agent_flow.domain.story_run import NotRunOwner, StoriesAlreadySaved, WrongRunStatus
@@ -48,6 +49,7 @@ STATUS_CODES = {
     NotPlanningOwner: 403,
     NotPositive: 422,
     SprintAlreadyPlanned: 409,
+    SprintNotFinished: 409,
     PlanningInProgress: 409,
     PartlyPublished: 409,
     EmptyBacklog: 409,

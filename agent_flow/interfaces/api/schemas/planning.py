@@ -40,14 +40,16 @@ class SprintResponse(BaseModel):
     number: int
     tracker_id: str | None
     sprint_backlog: dict[str, list[str]]
+    pending_tasks: list[str]  # of the sprint en curso: the next sprint is planned once it is empty
     planning: PlanningResponse
 
     @classmethod
-    def from_sprint(cls, sprint: Sprint, machine: str) -> "SprintResponse":
+    def from_sprint(cls, sprint: Sprint, machine: str, pending_tasks: list[str]) -> "SprintResponse":
         return cls(
             number=sprint.number,
             tracker_id=sprint.tracker_id,
             sprint_backlog=sprint.sprint_backlog,
+            pending_tasks=pending_tasks,
             planning=PlanningResponse.from_planning(sprint.current_planning(), machine),
         )
 

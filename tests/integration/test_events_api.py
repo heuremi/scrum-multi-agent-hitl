@@ -66,7 +66,9 @@ def build_client(workflow=None, history=None, tasks=None, run_in_background=run_
     workflow = workflow or FakeDevelopmentWorkflow([waiting()])
     service = TaskDevelopment(tasks or MemoryTaskRepository(), planned_sprints("SCRUM-1", "SCRUM-2"), workflow, history, MACHINE, run_in_background)
     user_stories = UserStories(MemoryBacklogRepository(), FakeStoryWorkflow(), MACHINE, run_now)
-    sprint_planning = SprintPlanning(MemorySprintRepository(), FakeProductBacklog(), MemoryBacklogRepository(), FakePlanningWorkflow(), MACHINE, run_now)
+    sprint_planning = SprintPlanning(
+        MemorySprintRepository(), MemoryTaskRepository(), FakeProductBacklog(), MemoryBacklogRepository(), FakePlanningWorkflow(), MACHINE, run_now
+    )
     sprint_burndown = SprintBurndown(MemorySprintRepository(), FakePlanningWorkflow(), MemoryTaskRepository(), FakeDevelopmentWorkflow())
     surveys = Surveys(FakeQuestionnaires(), MemorySurveyRepository(), MemoryTaskRepository(), MemorySprintRepository(), MemoryBacklogRepository(), MACHINE)
     return TestClient(

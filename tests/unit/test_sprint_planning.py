@@ -9,11 +9,13 @@ from agent_flow.domain.development import Status
 from agent_flow.domain.outcomes import COMPLETED, PLANNING_LIMIT_REACHED
 from agent_flow.domain.planning import NotOwner, WrongStatus
 from agent_flow.domain.question import InvalidReply
-from agent_flow.domain.sprint import EmptyBacklog, NoPlanning, PlanningInProgress
+from agent_flow.domain.sprint import EmptyBacklog, NoPlanning, PlanningInProgress, SprintNotFinished
 from agent_flow.domain.story_run import Flow, RunStatus, StoryRun
+from agent_flow.domain.task import Task
 from agent_flow.infrastructure.repository.memory.backlog import MemoryBacklogRepository
 from agent_flow.infrastructure.repository.memory.sprint import MemorySprintRepository
-from tests.fakes import FakePlanningWorkflow, FakeProductBacklog, backlogs_after_kickoff, finished, waiting
+from agent_flow.infrastructure.repository.memory.task import MemoryTaskRepository
+from tests.fakes import FakePlanningWorkflow, FakeProductBacklog, backlogs_after_kickoff, done_tasks, finished, waiting
 
 MACHINE = "this-machine"
 TODAY = date(2026, 11, 24)
@@ -31,6 +33,7 @@ BACKLOG = [item("SCRUM-1"), item("SCRUM-2")]
 PUBLISHED = PublishedSprint(
     "42", {"SCRUM-1": ["SCRUM-10", "SCRUM-11"], "SCRUM-2": ["SCRUM-12"]}, TODAY, date(2026, 12, 8)
 )
+PUBLISHED_TASKS = ("SCRUM-10", "SCRUM-11", "SCRUM-12")
 
 
 def run_now(job):
@@ -45,12 +48,14 @@ def build(
     run_in_background=run_now,
     published=PUBLISHED,
     backlogs=None,
+    tasks=None,
 ):
     workflow = FakePlanningWorkflow(results, published=published, records=[{"kind": "agent_proposal"}])
     sprints = sprints or MemorySprintRepository()
     backlogs = backlogs or backlogs_after_kickoff()
+    tasks = tasks or MemoryTaskRepository()
     service = SprintPlanning(
-        sprints, FakeProductBacklog(backlog), backlogs, workflow, machine, run_in_background, today=lambda: TODAY
+        sprints, tasks, FakeProductBacklog(backlog), backlogs, workflow, machine, run_in_background, today=lambda: TODAY
     )
     return service, workflow
 
@@ -153,12 +158,68 @@ def test_a_planning_that_reached_the_limit_publishes_nothing_and_allows_a_new_on
 
 
 def test_after_a_completed_planning_the_next_one_is_for_the_next_sprint():
-    service, _ = build(finished(), waiting())
+    service, _ = build(finished(), waiting(), tasks=done_tasks(*PUBLISHED_TASKS))
     service.start(capacity=20, weeks=2)
 
     planning = service.start(capacity=20, weeks=2)
 
     assert planning.sprint_number == 2
+
+
+def test_the_next_sprint_waits_until_every_task_of_the_sprint_is_completed():
+    service, workflow = build(finished(), waiting(), tasks=done_tasks("SCRUM-10"))
+    service.start(capacity=20, weeks=2)
+
+    with pytest.raises(SprintNotFinished) as error:
+        service.start(capacity=20, weeks=2)
+
+    assert str(error.value) == "Sprint 1 still has tasks to complete: SCRUM-11, SCRUM-12"
+    assert service.current_sprint().number == 1
+    assert service.pending_tasks(service.current_sprint()) == ["SCRUM-11", "SCRUM-12"]
+    assert [call[0] for call in workflow.calls] == ["start", "publication"]
+
+
+def test_a_task_whose_development_did_not_complete_is_pending():
+    tasks = done_tasks("SCRUM-10", "SCRUM-11")
+    task = Task("SCRUM-12")
+    development = task.start_development("d-12", MACHINE)
+    development.stop()
+    development.abandon(MACHINE)
+    tasks.save(task)
+    service, _ = build(finished(), tasks=tasks)
+    service.start(capacity=20, weeks=2)
+
+    assert service.pending_tasks(service.current_sprint()) == ["SCRUM-12"]
+    with pytest.raises(SprintNotFinished):
+        service.start(capacity=20, weeks=2)
+
+
+def test_the_next_sprint_can_be_planned_again_after_its_planning_was_abandoned():
+    service, _ = build(finished(), waiting(), waiting(), tasks=done_tasks(*PUBLISHED_TASKS))
+    service.start(capacity=20, weeks=2)
+    service.start(capacity=20, weeks=2)
+    service.abandon()
+
+    planning = service.start(capacity=20, weeks=2)
+
+    assert planning.sprint_number == 2
+
+
+def test_an_open_planning_of_the_next_sprint_still_answers_planning_in_progress():
+    service, _ = build(finished(), waiting(), tasks=done_tasks(*PUBLISHED_TASKS))
+    service.start(capacity=20, weeks=2)
+    service.start(capacity=20, weeks=2)
+
+    with pytest.raises(PlanningInProgress):
+        service.start(capacity=20, weeks=2)
+
+
+def test_without_a_planned_sprint_nothing_is_pending():
+    service, _ = build(waiting())
+
+    assert service.pending_tasks(None) == []
+    service.start(capacity=20, weeks=2)
+    assert service.pending_tasks(service.current_sprint()) == []
 
 
 def test_a_step_that_fails_stops_the_planning():
@@ -182,7 +243,7 @@ def test_records_are_only_shown_for_a_finished_planning():
 
 
 def test_the_records_of_an_earlier_sprint_stay_available():
-    service, _ = build(finished(), waiting())
+    service, _ = build(finished(), waiting(), tasks=done_tasks(*PUBLISHED_TASKS))
     service.start(capacity=20, weeks=2)
     service.start(capacity=20, weeks=2)
 

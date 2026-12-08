@@ -55,7 +55,9 @@ def build_client(*steps, backlogs=None, machine=MACHINE, run_in_background=run_n
     workflow = FakeStoryWorkflow(steps, records)
     user_stories = UserStories(backlogs or MemoryBacklogRepository(), workflow, machine, run_in_background)
     task_development = TaskDevelopment(MemoryTaskRepository(), MemorySprintRepository(), FakeDevelopmentWorkflow(), MemoryDevelopmentHistory(), machine, run_now)
-    sprint_planning = SprintPlanning(MemorySprintRepository(), FakeProductBacklog(), MemoryBacklogRepository(), FakePlanningWorkflow(), machine, run_now)
+    sprint_planning = SprintPlanning(
+        MemorySprintRepository(), MemoryTaskRepository(), FakeProductBacklog(), MemoryBacklogRepository(), FakePlanningWorkflow(), machine, run_now
+    )
     sprint_burndown = SprintBurndown(MemorySprintRepository(), FakePlanningWorkflow(), MemoryTaskRepository(), FakeDevelopmentWorkflow())
     surveys = Surveys(FakeQuestionnaires(), MemorySurveyRepository(), MemoryTaskRepository(), MemorySprintRepository(), MemoryBacklogRepository(), machine)
     return TestClient(

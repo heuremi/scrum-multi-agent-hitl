@@ -26,6 +26,7 @@ from tests.fakes import (
     FakeQuestionnaires,
     FakeStoryWorkflow,
     backlogs_after_kickoff,
+    done_tasks,
     finished,
     waiting,
 )
@@ -98,7 +99,7 @@ def build_client(
     tasks = tasks or MemoryTaskRepository()
     development_workflow = FakeDevelopmentWorkflow(records_by_development=development_records)
     backlogs = backlogs or backlogs_after_kickoff()
-    sprint_planning = SprintPlanning(sprints, backlog, backlogs, workflow, machine, run_in_background)
+    sprint_planning = SprintPlanning(sprints, tasks, backlog, backlogs, workflow, machine, run_in_background)
     task_development = TaskDevelopment(tasks, sprints, development_workflow, MemoryDevelopmentHistory(), machine, run_now)
     user_stories = UserStories(MemoryBacklogRepository(), FakeStoryWorkflow(), machine, run_now)
     sprint_burndown = SprintBurndown(sprints, workflow, tasks, development_workflow, today=lambda: TODAY)
@@ -315,6 +316,47 @@ def test_the_kickoff_is_checked_before_reading_the_product_backlog():
     client = build_client(waiting(), backlog=UnreachableJira(), backlogs=MemoryBacklogRepository())
 
     assert client.post("/api/sprint/planning", json=START).status_code == 409
+
+
+def test_the_next_sprint_cannot_start_while_tasks_of_the_sprint_are_pending():
+    client = build_client(finished("completed", "Published as sprint 42."), waiting(), tasks=done_tasks("TASK-1"))
+    client.post("/api/sprint/planning", json=START)
+
+    assert client.get("/api/sprint").json()["pending_tasks"] == ["TASK-2", "TASK-3"]
+    response = client.post("/api/sprint/planning", json=START)
+    assert response.status_code == 409
+    assert response.json()["detail"] == "Sprint 1 still has tasks to complete: TASK-2, TASK-3"
+
+
+class CountingSprints(MemorySprintRepository):
+    def __init__(self):
+        super().__init__()
+        self.reads = 0
+
+    def current(self):
+        self.reads += 1
+        return super().current()
+
+
+def test_the_sprint_and_its_pending_tasks_come_from_one_read_of_the_current_sprint():
+    sprints = CountingSprints()
+    client = build_client(finished("completed", "Published as sprint 42."), sprints=sprints)
+    client.post("/api/sprint/planning", json=START)
+    sprints.reads = 0
+
+    client.get("/api/sprint")
+
+    assert sprints.reads == 1
+
+
+def test_with_every_task_completed_the_next_sprint_starts():
+    client = build_client(
+        finished("completed", "Published as sprint 42."), waiting(), tasks=done_tasks("TASK-1", "TASK-2", "TASK-3")
+    )
+    client.post("/api/sprint/planning", json=START)
+
+    assert client.get("/api/sprint").json()["pending_tasks"] == []
+    assert client.post("/api/sprint/planning", json=START).json()["sprint_number"] == 2
 
 
 @pytest.mark.parametrize(

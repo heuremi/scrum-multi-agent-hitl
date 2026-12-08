@@ -17,6 +17,7 @@ from agent_flow.domain.sprint import (
     PlanningInProgress,
     Sprint,
     SprintAlreadyPlanned,
+    SprintNotFinished,
     last_planned_number,
     sprint_dates,
     sprint_to_plan,
@@ -215,6 +216,21 @@ def test_a_first_sprint_partly_published_is_not_planned_yet():
 def test_the_messages_say_what_is_missing():
     assert str(NoSprintPlanned()) == "No sprint has been planned: plan a sprint before developing its tasks"
     assert str(NotInSprint("SCRUM-99", 1)) == "SCRUM-99 is not a task of sprint 1"
+
+
+def test_pending_tasks_are_the_tasks_not_done_in_order():
+    sprint = Sprint(1, "42", {"US-1": ["T-1", "T-2"], "US-2": ["T-3"]})
+
+    assert sprint.pending_tasks({"T-2"}) == ["T-1", "T-3"]
+    assert sprint.pending_tasks({"T-1", "T-2", "T-3"}) == []
+
+
+def test_a_sprint_without_published_tasks_has_nothing_pending():
+    assert Sprint(1).pending_tasks(set()) == []
+
+
+def test_sprint_not_finished_names_the_pending_tasks():
+    assert str(SprintNotFinished(1, ["SCRUM-12", "SCRUM-14"])) == "Sprint 1 still has tasks to complete: SCRUM-12, SCRUM-14"
 
 
 def test_a_sprint_lasts_the_given_weeks():

@@ -25,9 +25,11 @@ from agent_flow.domain.question import answered
 from agent_flow.domain.sprint import Sprint
 from agent_flow.domain.story_run import Flow, RunStatus, StoryRun
 from agent_flow.domain.survey import Questionnaire, QuestionType, SurveyQuestion
+from agent_flow.domain.task import Task
 from agent_flow.infrastructure.orchestration.langgraph.interrupts import ask_human
 from agent_flow.infrastructure.repository.memory.backlog import MemoryBacklogRepository
 from agent_flow.infrastructure.repository.memory.sprint import MemorySprintRepository
+from agent_flow.infrastructure.repository.memory.task import MemoryTaskRepository
 
 PULL_REQUEST = "https://github.com/acme/app/pull/1"  # the pull request a successful FakeDeveloper.commit opens
 
@@ -484,6 +486,16 @@ def waiting(question="Question?", questions=()):
 
 def finished(outcome="completed", summary="Done."):
     return Finished(outcome, summary)
+
+
+def done_tasks(*keys: str) -> MemoryTaskRepository:
+    """A task repository where each of these tasks has a completed development."""
+    tasks = MemoryTaskRepository()
+    for key in keys:
+        task = Task(key)
+        task.start_development(f"d-{key}", "developer").finish(COMPLETED, "Merged.")
+        tasks.save(task)
+    return tasks
 
 
 def planned_sprints(*task_keys: str) -> MemorySprintRepository:

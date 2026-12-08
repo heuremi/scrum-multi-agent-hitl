@@ -25,6 +25,11 @@ class NotPlanned(Exception):
         super().__init__(f"Sprint {number} has no completed planning yet")
 
 
+class SprintNotFinished(Exception):
+    def __init__(self, number: int, pending: list[str]):
+        super().__init__(f"Sprint {number} still has tasks to complete: {', '.join(pending)}")
+
+
 class NotPublished(Exception):
     def __init__(self, number: int):
         super().__init__(f"Sprint {number} was planned before the Developer published sprints, so its tasks are unknown")
@@ -118,6 +123,10 @@ class Sprint:
 
     def task_keys(self) -> list[str]:
         return [key for keys in self.sprint_backlog.values() for key in keys]
+
+    def pending_tasks(self, done: set[str]) -> list[str]:
+        """The keys of its tasks that are not done, in order."""
+        return [key for key in self.task_keys() if key not in done]
 
 
 def sprint_to_plan(current: Sprint | None) -> Sprint:

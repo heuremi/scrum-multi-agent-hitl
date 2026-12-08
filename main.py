@@ -201,9 +201,11 @@ def build_planning_workflow(checkpointer):
     return LangGraphPlanningWorkflow(graph)
 
 
-def build_sprint_planning(sprints, workflow, run_in_background, backlogs):
+def build_sprint_planning(sprints, tasks, workflow, run_in_background, backlogs):
     product_backlog = JiraMcpProductBacklog(build_jira(), JIRA_PROJECT_KEY, JIRA_STORY_POINTS_FIELD)
-    sprint_planning = SprintPlanning(sprints, product_backlog, backlogs, workflow, machine_id(), run_in_background)
+    sprint_planning = SprintPlanning(
+        sprints, tasks, product_backlog, backlogs, workflow, machine_id(), run_in_background
+    )
     sprint_planning.recover()
     return sprint_planning
 
@@ -249,7 +251,7 @@ def main(argv=None):
             backlogs = open_backlog_repository()
             if args.mode == "planning":
                 sprint_planning = build_sprint_planning(
-                    open_sprint_repository(), build_planning_workflow(checkpointer), run_now, backlogs
+                    open_sprint_repository(), open_task_repository(), build_planning_workflow(checkpointer), run_now, backlogs
                 )
                 planning_cli.run(sprint_planning, args.options)
                 return
@@ -264,7 +266,7 @@ def main(argv=None):
                 app = create_app(
                     task_development=build_task_development(tasks, sprints, development_workflow, history, run_in_thread),
                     user_stories=build_user_stories(checkpointer, run_in_thread, backlogs),
-                    sprint_planning=build_sprint_planning(sprints, planning_workflow, run_in_thread, backlogs),
+                    sprint_planning=build_sprint_planning(sprints, tasks, planning_workflow, run_in_thread, backlogs),
                     sprint_burndown=SprintBurndown(sprints, planning_workflow, tasks, development_workflow),
                     surveys=surveys,
                     connections=build_connections(),

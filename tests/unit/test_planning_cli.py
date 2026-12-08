@@ -8,8 +8,9 @@ from agent_flow.domain.development import Status
 from agent_flow.domain.outcomes import COMPLETED
 from agent_flow.infrastructure.repository.memory.backlog import MemoryBacklogRepository
 from agent_flow.infrastructure.repository.memory.sprint import MemorySprintRepository
+from agent_flow.infrastructure.repository.memory.task import MemoryTaskRepository
 from agent_flow.interfaces.cli import planning as planning_cli
-from tests.fakes import FakePlanningWorkflow, FakeProductBacklog, backlogs_after_kickoff, finished, waiting
+from tests.fakes import FakePlanningWorkflow, FakeProductBacklog, backlogs_after_kickoff, done_tasks, finished, waiting
 
 MACHINE = "this-machine"
 BACKLOG = [{"key": "SCRUM-1", "summary": "Log in", "description": "", "story_points": None}]
@@ -24,11 +25,19 @@ def run_now(job):
     job()
 
 
-def build(*results, backlog=BACKLOG, sprints=None, backlogs=None):
+def build(*results, backlog=BACKLOG, sprints=None, backlogs=None, tasks=None):
     records = [{"kind": "agent_proposal", "at": "now", "step": "goal"}]
     workflow = FakePlanningWorkflow(results, published=PUBLISHED, records=records)
     backlogs = backlogs or backlogs_after_kickoff()
-    service = SprintPlanning(sprints or MemorySprintRepository(), FakeProductBacklog(backlog), backlogs, workflow, MACHINE, run_now)
+    service = SprintPlanning(
+        sprints or MemorySprintRepository(),
+        tasks or MemoryTaskRepository(),
+        FakeProductBacklog(backlog),
+        backlogs,
+        workflow,
+        MACHINE,
+        run_now,
+    )
     return service, workflow
 
 
@@ -111,6 +120,16 @@ def test_shows_that_the_kickoff_is_missing(capsys):
     assert "The kickoff is not done" in capsys.readouterr().out
 
 
+def test_the_next_sprint_waits_for_the_pending_tasks(capsys):
+    service, workflow = build(finished(COMPLETED, "Published as sprint sprint-1."), waiting())
+    planning_cli.run(service, ["--capacity", "20", "--weeks", "2"])
+
+    planning_cli.run(service, ["--capacity", "20", "--weeks", "2"])
+
+    assert "Sprint 1 still has tasks to complete: TASK-1" in capsys.readouterr().out
+    assert sum(call[0] == "start" for call in workflow.calls) == 1
+
+
 def test_abandons_the_open_planning(capsys):
     service, _ = build(waiting())
     service.start(capacity=20, weeks=2)
@@ -122,7 +141,7 @@ def test_abandons_the_open_planning(capsys):
 
 
 def test_shows_the_records_of_an_earlier_sprint(capsys):
-    service, _ = build(finished(COMPLETED, "Approved."), waiting())
+    service, _ = build(finished(COMPLETED, "Approved."), waiting(), tasks=done_tasks("TASK-1"))
     service.start(capacity=20, weeks=2)
     service.start(capacity=20, weeks=2)
 

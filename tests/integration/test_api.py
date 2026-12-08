@@ -44,7 +44,9 @@ def build_client(*results, tasks=None, stages=(), records=({"kind": "agent_run"}
     sprints = sprints if sprints is not None else planned_sprints("SCRUM-1", "SCRUM-2")
     service = TaskDevelopment(tasks or MemoryTaskRepository(), sprints, workflow, MemoryDevelopmentHistory(), MACHINE, run_now)
     user_stories = UserStories(MemoryBacklogRepository(), FakeStoryWorkflow(), MACHINE, run_now)
-    sprint_planning = SprintPlanning(MemorySprintRepository(), FakeProductBacklog(), MemoryBacklogRepository(), FakePlanningWorkflow(), MACHINE, run_now)
+    sprint_planning = SprintPlanning(
+        MemorySprintRepository(), MemoryTaskRepository(), FakeProductBacklog(), MemoryBacklogRepository(), FakePlanningWorkflow(), MACHINE, run_now
+    )
     sprint_burndown = SprintBurndown(MemorySprintRepository(), FakePlanningWorkflow(), MemoryTaskRepository(), FakeDevelopmentWorkflow())
     surveys = Surveys(FakeQuestionnaires(), MemorySurveyRepository(), MemoryTaskRepository(), MemorySprintRepository(), MemoryBacklogRepository(), MACHINE)
     return TestClient(
