@@ -43,7 +43,7 @@ let replies: Record<string, Reply | Reply[]>
 let requests: { route: string; body: unknown }[]
 
 beforeEach(() => {
-  replies = {}
+  replies = { 'GET /api/tasks/sprint': { body: { number: 1, tasks: ['SCRUM-25', 'SCRUM-40'] } } }
   requests = []
   FakeEventSource.streams = []
   vi.stubGlobal('EventSource', FakeEventSource)
@@ -681,4 +681,51 @@ test('the questions of another machine are listed without a form', async () => {
   expect(screen.getByText('Language')).toBeTruthy()
   expect(screen.queryByRole('button', { name: /Enviar respuesta/ })).toBeNull()
   expect(screen.getByText('La respuesta se da desde la máquina donde corre este desarrollo.')).toBeTruthy()
+})
+
+test('without a planned sprint the start leads to the sprint planning', async () => {
+  replies['GET /api/tasks'] = { body: [] }
+  replies['GET /api/tasks/sprint'] = { body: { number: null, tasks: [] } }
+
+  renderAt('/tasks')
+
+  expect((await screen.findByRole('link', { name: 'Ir a Sprint planning' })).getAttribute('href')).toBe('/planning')
+  expect(screen.getByText('Primero, el sprint planning')).toBeTruthy()
+  expect(screen.queryByLabelText('Key de la tarea')).toBeNull()
+})
+
+test('with a planned sprint the start form is shown', async () => {
+  replies['GET /api/tasks'] = { body: [] }
+
+  renderAt('/tasks')
+
+  expect(await screen.findByLabelText('Key de la tarea')).toBeTruthy()
+  expect(screen.queryByRole('link', { name: 'Ir a Sprint planning' })).toBeNull()
+})
+
+test('if the sprint cannot be read the start form is still shown', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  replies['GET /api/tasks'] = { body: [] }
+  replies['GET /api/tasks/sprint'] = { status: 500, body: { detail: 'boom' } }
+
+  renderAt('/tasks')
+  await vi.advanceTimersByTimeAsync(3500)
+
+  expect(sent('GET /api/tasks/sprint')).toHaveLength(3)
+  expect(screen.getByLabelText('Key de la tarea')).toBeTruthy()
+  expect(screen.queryByRole('link', { name: 'Ir a Sprint planning' })).toBeNull()
+})
+
+test('a task outside the sprint shows the message of the API', async () => {
+  replies['GET /api/tasks'] = { body: [] }
+  replies['POST /api/tasks/SCRUM-99/development'] = {
+    status: 409,
+    body: { detail: 'SCRUM-99 is not a task of sprint 1' },
+  }
+
+  renderAt('/tasks')
+  fireEvent.change(screen.getByLabelText('Key de la tarea'), { target: { value: 'SCRUM-99' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Iniciar desarrollo' }))
+
+  expect((await screen.findByRole('alert')).textContent).toContain('SCRUM-99 is not a task of sprint 1')
 })

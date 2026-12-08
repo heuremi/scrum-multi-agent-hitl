@@ -40,6 +40,16 @@ class EmptyBacklog(Exception):
         super().__init__("The product backlog has no stories to plan")
 
 
+class NoSprintPlanned(Exception):
+    def __init__(self):
+        super().__init__("No sprint has been planned: plan a sprint before developing its tasks")
+
+
+class NotInSprint(Exception):
+    def __init__(self, key: str, number: int):
+        super().__init__(f"{key} is not a task of sprint {number}")
+
+
 class NotPositive(ValueError):
     def __init__(self, name: str, value):
         super().__init__(f"The {name} must be a positive whole number, not {value!r}")
@@ -106,6 +116,9 @@ class Sprint:
     def add_task(self, story_key: str, task_key: str) -> None:
         self.sprint_backlog.setdefault(story_key, []).append(task_key)
 
+    def task_keys(self) -> list[str]:
+        return [key for keys in self.sprint_backlog.values() for key in keys]
+
 
 def sprint_to_plan(current: Sprint | None) -> Sprint:
     """The sprint the next planning is for: the current one, or the next one if it is already planned."""
@@ -114,6 +127,15 @@ def sprint_to_plan(current: Sprint | None) -> Sprint:
     if current.is_planned():
         return Sprint(current.number + 1)
     return current
+
+
+def last_planned_number(current: Sprint | None) -> int | None:
+    """The last sprint with a completed planning: the one before current while current is being planned."""
+    if current is None:
+        return None
+    if current.is_planned():
+        return current.number
+    return current.number - 1 or None
 
 
 def sprint_dates(start: date, weeks: int) -> tuple[date, date]:

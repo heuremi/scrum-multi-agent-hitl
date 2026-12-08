@@ -98,7 +98,7 @@ def build_client(
     development_workflow = FakeDevelopmentWorkflow(records_by_development=development_records)
     backlogs = backlogs or backlogs_after_kickoff()
     sprint_planning = SprintPlanning(sprints, backlog, backlogs, workflow, machine, run_in_background)
-    task_development = TaskDevelopment(tasks, development_workflow, MemoryDevelopmentHistory(), machine, run_now)
+    task_development = TaskDevelopment(tasks, sprints, development_workflow, MemoryDevelopmentHistory(), machine, run_now)
     user_stories = UserStories(MemoryBacklogRepository(), FakeStoryWorkflow(), machine, run_now)
     sprint_burndown = SprintBurndown(sprints, workflow, tasks, development_workflow, today=lambda: TODAY)
     surveys = Surveys(FakeQuestionnaires(), MemorySurveyRepository(), MemoryTaskRepository(), MemorySprintRepository(), MemoryBacklogRepository(), machine)

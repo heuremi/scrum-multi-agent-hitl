@@ -2,7 +2,7 @@ import { useRef, useState, type SubmitEvent } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { errorMessage } from '../api/client'
 import Icon from '../ui/Icon'
-import { useStartDevelopment, useTasks } from './queries'
+import { useSprintInProgress, useStartDevelopment, useTasks } from './queries'
 import StatusBadge from '../ui/StatusBadge'
 import { badgeOf, isOpen, isRunning, stageIndex, stageLabel, toneOf, type Task } from './status'
 import './tasks.css'
@@ -17,7 +17,7 @@ export default function TasksPage() {
           <h1 className="page-title">Desarrollo de tareas</h1>
           <p className="page-lede">El Developer desarrolla una tarea de Jira y tú revisas cada paso.</p>
         </div>
-        <StartForm />
+        <Start />
       </header>
       {tasks.data && <OwnDevelopment tasks={tasks.data} />}
       {tasks.isPending && <TableSkeleton />}
@@ -31,6 +31,27 @@ export default function TasksPage() {
         </div>
       )}
       {tasks.data && (tasks.data.length ? <TaskTable tasks={tasks.data} /> : <EmptyList />)}
+    </div>
+  )
+}
+
+/** The form, or the way to the sprint planning when no sprint is planned yet. */
+function Start() {
+  const sprint = useSprintInProgress()
+  return sprint.data?.number === null ? <SprintMissing /> : <StartForm />
+}
+
+/** The development starts from the tasks the sprint planning publishes. */
+function SprintMissing() {
+  return (
+    <div className="notice">
+      <Icon name="lock" />
+      <p>
+        <strong>Primero, el sprint planning</strong>
+        <br />
+        El desarrollo parte de las tareas que publica el sprint planning. Planifica el sprint y vuelve aquí.{' '}
+        <Link to="/planning">Ir a Sprint planning</Link>
+      </p>
     </div>
   )
 }

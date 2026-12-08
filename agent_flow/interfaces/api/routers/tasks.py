@@ -12,6 +12,7 @@ from agent_flow.interfaces.api.schemas.answers import AnswerRequest
 from agent_flow.interfaces.api.schemas.tasks import (
     DevelopmentEventResponse,
     DevelopmentResponse,
+    SprintInProgressResponse,
     TaskMetricsResponse,
     TaskResponse,
     TaskSummaryResponse,
@@ -37,6 +38,12 @@ def list_tasks(service: TaskDevelopmentDep):
 def metrics_summary(service: TaskDevelopmentDep):
     """Metrics of every task with a finished development."""
     return TaskSummaryResponse.model_validate(service.metrics_summary())
+
+
+@router.get("/sprint", response_model=SprintInProgressResponse)
+def sprint_in_progress(service: TaskDevelopmentDep):
+    """The last planned sprint, whose tasks can be developed."""
+    return SprintInProgressResponse.from_sprint(service.sprint_in_progress())
 
 
 @router.get("/{key}/metrics", response_model=TaskMetricsResponse)

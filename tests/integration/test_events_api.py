@@ -18,7 +18,15 @@ from agent_flow.infrastructure.repository.memory.survey import MemorySurveyRepos
 from agent_flow.infrastructure.repository.memory.task import MemoryTaskRepository
 from agent_flow.interfaces.api.app import create_app
 from agent_flow.interfaces.api.routers import tasks as tasks_router
-from tests.fakes import FakeDevelopmentWorkflow, FakePlanningWorkflow, FakeProductBacklog, FakeQuestionnaires, FakeStoryWorkflow, waiting
+from tests.fakes import (
+    FakeDevelopmentWorkflow,
+    FakePlanningWorkflow,
+    FakeProductBacklog,
+    FakeQuestionnaires,
+    FakeStoryWorkflow,
+    planned_sprints,
+    waiting,
+)
 
 MACHINE = "this-machine"
 DEVELOPMENT = "/api/tasks/SCRUM-1/development"
@@ -55,7 +63,7 @@ def run_in_thread(job):
 def build_client(workflow=None, history=None, tasks=None, run_in_background=run_now):
     history = history or MemoryDevelopmentHistory()
     workflow = workflow or FakeDevelopmentWorkflow([waiting()])
-    service = TaskDevelopment(tasks or MemoryTaskRepository(), workflow, history, MACHINE, run_in_background)
+    service = TaskDevelopment(tasks or MemoryTaskRepository(), planned_sprints("SCRUM-1", "SCRUM-2"), workflow, history, MACHINE, run_in_background)
     user_stories = UserStories(MemoryBacklogRepository(), FakeStoryWorkflow(), MACHINE, run_now)
     sprint_planning = SprintPlanning(MemorySprintRepository(), FakeProductBacklog(), MemoryBacklogRepository(), FakePlanningWorkflow(), MACHINE, run_now)
     sprint_burndown = SprintBurndown(MemorySprintRepository(), FakePlanningWorkflow(), MemoryTaskRepository(), FakeDevelopmentWorkflow())
@@ -128,7 +136,7 @@ def test_a_reconnection_continues_after_the_last_event_received():
 def test_the_development_of_another_machine_shows_its_history():
     tasks = MemoryTaskRepository()
     history = MemoryDevelopmentHistory()
-    other = TaskDevelopment(tasks, PublishingWorkflow(history, [READ]), history, "other-machine", run_now)
+    other = TaskDevelopment(tasks, planned_sprints("SCRUM-1"), PublishingWorkflow(history, [READ]), history, "other-machine", run_now)
     other.start("SCRUM-1")
     client = build_client(history=history, tasks=tasks)
 

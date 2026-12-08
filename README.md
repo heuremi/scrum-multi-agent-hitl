@@ -238,6 +238,8 @@ python main.py planning --metrics [SPRINT]   # ver los registros del último pla
 python main.py planning --abandon   # cerrar el planning abierto sin terminarlo
 ```
 
+`main.py cli` solo empieza el desarrollo de una tarea del sprint en curso (ver [API: desarrollo de tareas](#api-desarrollo-de-tareas)). Con `CHECKPOINT_BACKEND=memory` corre en otro proceso y no ve el sprint planificado: para desarrollar desde la CLI hace falta Postgres.
+
 
 ### API: desarrollo de tareas
 
@@ -246,6 +248,7 @@ Cada vez que se desarrolla una tarea de Jira se crea un *desarrollo*: corre el g
 | Método y ruta | Qué hace |
 | --- | --- |
 | `GET /api/tasks` | Tareas con su desarrollo actual |
+| `GET /api/tasks/sprint` | Sprint en curso: el último planificado, con las keys de sus tareas (`number` en `null` si aún no hay ninguno) |
 | `POST /api/tasks/{key}/development` | Inicia un desarrollo (202) |
 | `GET /api/tasks/{key}/development` | Estado, etapa, pregunta pendiente y resultado |
 | `POST /api/tasks/{key}/development/answer` | Responde la pregunta: `{"answer": "..."}` o `{"answers": [...]}` (202) |
@@ -255,6 +258,8 @@ Cada vez que se desarrolla una tarea de Jira se crea un *desarrollo*: corre el g
 | `GET /api/tasks/{key}/metrics` | Métricas de una tarea, sumando sus desarrollos terminados |
 | `GET /api/tasks/metrics` | Métricas de todas las tareas con algún desarrollo terminado |
 | `GET /api/tasks/{key}/development/events` | Historial del desarrollo, en vivo (SSE) |
+
+Un desarrollo solo empieza para una tarea del sprint en curso: el último sprint con un sprint planning completado. Si todavía no hay ninguno, o la tarea no es de ese sprint, `POST /api/tasks/{key}/development` responde 409. Cuando se planifica el sprint siguiente, las tareas sin terminar del anterior ya no se pueden empezar. Los desarrollos abiertos se siguen, se responden y se reintentan como antes.
 
 `question` es la pregunta pendiente en texto. Cuando el Developer preguntó con opciones, además viene `questions`, con el mismo formato que en las historias (`header`, `question`, `options`, `multi_select`): se responde con `answers`, una por pregunta y en el mismo orden (`selected`, `other` y `unknown`, como en las historias de usuario). Si no hay `questions`, se responde con `answer`, en texto; un texto cuando hay opciones da 422.
 
