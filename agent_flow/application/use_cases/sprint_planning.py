@@ -13,6 +13,7 @@ from agent_flow.application.ports import (
     StepResult,
     WaitingForAnswer,
 )
+from agent_flow.domain.backlog import Backlog, NoKickoff
 from agent_flow.domain.development import Status
 from agent_flow.domain.metrics.planning import PlanningMetrics, planning_metrics
 from agent_flow.domain.outcomes import COMPLETED
@@ -48,22 +49,24 @@ class SprintPlanning:
         self.today = today
 
     def start(self, capacity: int, weeks: int) -> Planning:
+        product_goal = self._kicked_off_backlog().product_goal
         sprint = sprint_to_plan(self.sprints.current())
         planning = sprint.start_planning(str(uuid4()), self.machine, capacity, weeks)
         backlog = self.product_backlog.items()
         if not backlog:
             raise EmptyBacklog()
-        product_goal = self._product_goal()
         self.sprints.save(sprint)
         name = f"Sprint {sprint.number}"
         start, end = sprint_dates(self.today(), weeks)
         self._run_step(lambda: self.workflow.start(planning.id, backlog, capacity, name, start, end, product_goal))
         return planning
 
-    def _product_goal(self) -> str:
-        """The Product Goal of the group's backlog; empty when the stories were not written with this system."""
+    def _kicked_off_backlog(self) -> Backlog:
+        """The group's backlog; a sprint is planned only after the kickoff."""
         backlog = self.backlogs.get()
-        return backlog.product_goal if backlog else ""
+        if backlog is None or not backlog.kickoff_done():
+            raise NoKickoff()
+        return backlog
 
     def answer(self, reply: Reply) -> Planning:
         sprint, planning = self._current()

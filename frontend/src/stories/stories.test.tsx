@@ -54,6 +54,7 @@ function backlog(changes: Partial<Backlog> = {}): Backlog {
     product_goal: '',
     stories: [],
     run: run(),
+    kickoff_done: false,
     ...changes,
   }
 }

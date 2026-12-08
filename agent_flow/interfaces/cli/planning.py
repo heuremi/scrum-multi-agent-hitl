@@ -2,6 +2,7 @@ import argparse
 
 from agent_flow.application.ports import StoryTrackerError
 from agent_flow.application.use_cases.sprint_planning import SprintPlanning
+from agent_flow.domain.backlog import NoKickoff
 from agent_flow.domain.development import Status
 from agent_flow.domain.planning import NotOwner, Planning, WrongStatus
 from agent_flow.domain.question import InvalidReply
@@ -17,6 +18,7 @@ from agent_flow.interfaces.cli.common import answer_question, confirm, print_rec
 
 RULE_ERRORS = (
     EmptyBacklog,
+    NoKickoff,
     NoPlanning,
     NotPositive,
     PartlyPublished,

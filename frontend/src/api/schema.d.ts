@@ -701,6 +701,8 @@ export interface components {
             /** Stories */
             stories: components["schemas"]["StoryResponse"][];
             run: components["schemas"]["StoryRunResponse"] | null;
+            /** Kickoff Done */
+            kickoff_done: boolean;
         };
         /** BurndownDayResponse */
         BurndownDayResponse: {

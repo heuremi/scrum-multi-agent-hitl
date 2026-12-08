@@ -171,6 +171,16 @@ def test_the_backlog_shows_its_product_goal():
     assert backlog["product_goal"] == "Students follow their courses."
 
 
+def test_the_backlog_says_when_the_kickoff_is_done():
+    client = build_client(waiting(), reviewed(new=[approved(1)], published={"US-1": "FAKE-1"}))
+    client.post("/api/backlog", json=GENERATE)
+    assert client.get("/api/backlog").json()["kickoff_done"] is False
+
+    client.post("/api/backlog/run/answer", json={"answer": "aprobar"})
+
+    assert client.get("/api/backlog").json()["kickoff_done"] is True
+
+
 def test_before_generating_there_is_no_backlog():
     client = build_client()
 
