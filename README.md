@@ -107,7 +107,7 @@ Una sesión por sprint, conducida por una persona en su máquina (el Developer u
 - **Backlog**: el planning lo lee del Jira real por el MCP de Atlassian, con código y sin agente: las historias (tipo *Story*) de `JIRA_PROJECT_KEY` que no están terminadas ni en un sprint activo o futuro, en el orden del tablero, con sus story points. Incluye las que quedaron sin terminar en un sprint cerrado y volvieron al backlog.
 - **Historias del PO**: las que aprueba el humano en el flujo de historias las publica el PO en el mismo proyecto de Jira, así que llegan solas al backlog del planning.
 - **Qué se guarda**: el tracker tiene los datos del sprint (fechas, objetivo, responsables). La base guarda solo los enlaces: el id del sprint, las claves de las subtareas de cada historia y las sesiones de planning. Cada subtarea es la tarea que después desarrolla la ceremonia de implementación.
-- **Reglas de las sesiones**: hay un planning abierto a la vez. Uno completado cierra el sprint, y el siguiente planning es para el sprint siguiente. Si termina mal o se abandona, se puede empezar otro para el mismo sprint. Si la publicación se corta o llega al límite de intentos, parte del sprint puede haber quedado en Jira: hay que revisarlo antes de abandonar el planning o empezar otro.
+- **Reglas de las sesiones**: el planning solo empieza después de la ceremonia de inicio, es decir, cuando una generación de historias terminó. Con `CHECKPOINT_BACKEND=memory`, `main.py planning` corre en otro proceso y no ve esa generación: para la CLI del planning hace falta Postgres. Hay un planning abierto a la vez. Uno completado cierra el sprint, y el siguiente planning es para el sprint siguiente. Si termina mal o se abandona, se puede empezar otro para el mismo sprint. Si la publicación se corta o llega al límite de intentos, parte del sprint puede haber quedado en Jira: hay que revisarlo antes de abandonar el planning o empezar otro.
 
 ## Configuración
 
@@ -238,6 +238,8 @@ python main.py planning --metrics [SPRINT]   # ver los registros del último pla
 python main.py planning --abandon   # cerrar el planning abierto sin terminarlo
 ```
 
+`main.py cli` solo empieza el desarrollo de una tarea del sprint en curso (ver [API: desarrollo de tareas](#api-desarrollo-de-tareas)). Con `CHECKPOINT_BACKEND=memory` corre en otro proceso y no ve el sprint planificado: para desarrollar desde la CLI hace falta Postgres.
+
 
 ### API: desarrollo de tareas
 
@@ -246,6 +248,7 @@ Cada vez que se desarrolla una tarea de Jira se crea un *desarrollo*: corre el g
 | Método y ruta | Qué hace |
 | --- | --- |
 | `GET /api/tasks` | Tareas con su desarrollo actual |
+| `GET /api/tasks/sprint` | Sprint en curso: el último planificado, con las keys de sus tareas (`number` en `null` si aún no hay ninguno) |
 | `POST /api/tasks/{key}/development` | Inicia un desarrollo (202) |
 | `GET /api/tasks/{key}/development` | Estado, etapa, pregunta pendiente y resultado |
 | `POST /api/tasks/{key}/development/answer` | Responde la pregunta: `{"answer": "..."}` o `{"answers": [...]}` (202) |
@@ -256,11 +259,15 @@ Cada vez que se desarrolla una tarea de Jira se crea un *desarrollo*: corre el g
 | `GET /api/tasks/metrics` | Métricas de todas las tareas con algún desarrollo terminado |
 | `GET /api/tasks/{key}/development/events` | Historial del desarrollo, en vivo (SSE) |
 
+Un desarrollo solo empieza para una tarea del sprint en curso: el último sprint con un sprint planning completado. Si todavía no hay ninguno, o la tarea no es de ese sprint, `POST /api/tasks/{key}/development` responde 409. Cuando se planifica el sprint siguiente, las tareas sin terminar del anterior ya no se pueden empezar. Los desarrollos abiertos se siguen, se responden y se reintentan como antes.
+
 `question` es la pregunta pendiente en texto. Cuando el Developer preguntó con opciones, además viene `questions`, con el mismo formato que en las historias (`header`, `question`, `options`, `multi_select`): se responde con `answers`, una por pregunta y en el mismo orden (`selected`, `other` y `unknown`, como en las historias de usuario). Si no hay `questions`, se responde con `answer`, en texto; un texto cuando hay opciones da 422.
 
 Para planear y para programar, el Developer le pregunta al humano lo que la tarea deja abierto con la tool `human_ask_human`, en vez de adivinarlo: todas sus preguntas en una sola llamada, cada una con 2 a 4 respuestas probables como opciones. La tool la expone el servidor MCP local `human` (`ask_human_server.py`, declarado en `opencode.json`; las constantes y ayudas están en `ask_human.py`), que solo valida y acepta la pregunta: el runner (`runner.py`) corta OpenCode en el `step_finish` siguiente a una pregunta aceptada, así el agente no sigue sin respuesta. La pausa va dentro del paso (`developer_step.py`): cada ejecución de OpenCode es una task de LangGraph, así que al retomar tras la respuesta no se repite, y el paso sigue en la misma sesión de OpenCode con las respuestas en el mensaje, sin contarse como un intento. Cada pregunta contestada queda como un `human_answer`. La pantalla de tareas muestra esas preguntas con sus opciones para responderlas, y el historial guarda cada pregunta con su respuesta. `DEVELOPER_MAX_QUESTIONS` (en `config.py`) limita las preguntas por intento del plan o del código; vale 4, y con 0 el Developer no ve la tool y todo funciona como antes: pregunta en su sección "## Questions", que el humano responde en la revisión.
 
 `stage` dice en qué parte del flujo va el desarrollo: `prepare_repo` (preparar el repositorio y la rama, con sus preguntas), `plan` (el plan y su revisión), `code` (el código, su revisión y la entrega) o `pull_request_review` (la espera y la lectura de la revisión del pull request; si se piden cambios, vuelve a `code`). Cambia apenas empieza cada parte, también mientras el Developer trabaja; si el desarrollo se corta, termina o se abandona, queda la etapa donde pasó. Vale `null` solo antes de que empiece el primer paso.
+
+`pull_request` es la dirección del pull request que abrió el desarrollo; vale `null` hasta que lo abre. Se guarda al terminar cada paso, y la pantalla de tareas la enlaza en «Detalles».
 
 `/events` es un stream SSE (`text/event-stream`): envía el historial del desarrollo hasta ahora y después los eventos nuevos mientras el paso está `running`; cuando el paso termina envía `event: end` con el estado y cierra. Cada evento trae `{"kind": "...", "title": "...", "detail": "..."}` y su posición como `id`; al reconectarse, el navegador manda `Last-Event-ID` y el stream sigue desde ahí. Los tipos (`kind`), en el orden en que pasan:
 
@@ -337,7 +344,7 @@ Al final de cada ejecución, el PO publica en Jira las historias aprobadas, sin 
 | `GET /api/sprint/planning/metrics?sprint=N` | Métricas del último planning terminado del sprint (sin `sprint`, el actual) |
 | `GET /api/sprint/burndown?sprint=N` | Burndown de las horas de las subtareas y tareas completadas del sprint publicado (sin `sprint`, el actual) |
 
-Siguen las reglas de las sesiones de [Sprint planning](#sprint-planning): un planning abierto a la vez, y solo la máquina que lo empezó puede responderlo, repetirlo o cerrarlo (`mine`). Cada paso corre en segundo plano: se consulta con `GET /api/sprint/planning` hasta que deje de estar `running`. Después de aprobar las subtareas, el planning sigue `running` mientras el Developer publica el sprint en Jira; recién cuando termina como `completed`, `GET /api/sprint` muestra el id del sprint y las subtareas de cada historia. Si Jira falla al empezar, cuando se lee el backlog, la respuesta es 502. Pasa lo mismo si faltan las variables de Jira en `.env`: la API arranca igual, para que las demás rutas funcionen. Antes de actualizar a la versión con Product Goal, hay que cerrar con `abandon` el planning abierto, como las ejecuciones de historias.
+Siguen las reglas de las sesiones de [Sprint planning](#sprint-planning): un planning abierto a la vez, y solo la máquina que lo empezó puede responderlo, repetirlo o cerrarlo (`mine`). Cada paso corre en segundo plano: se consulta con `GET /api/sprint/planning` hasta que deje de estar `running`. Después de aprobar las subtareas, el planning sigue `running` mientras el Developer publica el sprint en Jira; recién cuando termina como `completed`, `GET /api/sprint` muestra el id del sprint y las subtareas de cada historia. Sin la ceremonia de inicio, empezar responde 409, y `GET /api/backlog` lo indica con `kickoff_done`. Si Jira falla al empezar, cuando se lee el backlog, la respuesta es 502. Pasa lo mismo si faltan las variables de Jira en `.env`: la API arranca igual, para que las demás rutas funcionen. Antes de actualizar a la versión con Product Goal, hay que cerrar con `abandon` el planning abierto, como las ejecuciones de historias.
 
 ### API: encuesta Likert
 

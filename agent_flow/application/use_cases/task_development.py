@@ -6,6 +6,7 @@ from agent_flow.application.ports import (
     DevelopmentHistory,
     DevelopmentWorkflow,
     Finished,
+    SprintRepository,
     StepResult,
     TaskRepository,
     WaitingForAnswer,
@@ -14,6 +15,7 @@ from agent_flow.domain.development import Development, DevelopmentEvent, EventKi
 from agent_flow.domain.metrics.development import TaskMetrics, TaskSummary, task_metrics, task_summary
 from agent_flow.domain.question import Reply, answered, format_asked
 from agent_flow.domain.records import Record
+from agent_flow.domain.sprint import NoSprintPlanned, NotInSprint, Sprint, last_planned_number
 from agent_flow.domain.task import Task, normalize_issue_key
 
 logger = logging.getLogger(__name__)
@@ -28,12 +30,14 @@ class TaskDevelopment:
     def __init__(
         self,
         tasks: TaskRepository,
+        sprints: SprintRepository,
         workflow: DevelopmentWorkflow,
         history: DevelopmentHistory,
         machine: str,
         run_in_background: Callable[[Job], None],
     ):
         self.tasks = tasks
+        self.sprints = sprints
         self.workflow = workflow
         self.history = history
         self.machine = machine
@@ -41,6 +45,7 @@ class TaskDevelopment:
 
     def start(self, key: str) -> Development:
         task = self._task(key)
+        self._check_in_sprint(task.key)
         development = task.start_development(str(uuid4()), self.machine)
         if busy := self.tasks.open_development_on(self.machine):
             raise MachineBusy(busy.task_key)
@@ -74,6 +79,11 @@ class TaskDevelopment:
         development.abandon(self.machine)
         self.tasks.save(task)
         return development
+
+    def sprint_in_progress(self) -> Sprint | None:
+        """The last sprint with a completed planning: its tasks are the ones to develop."""
+        number = last_planned_number(self.sprints.current())
+        return self.sprints.get(number) if number is not None else None
 
     def current(self, key: str) -> Development:
         return self._task(key).current_development()
@@ -113,6 +123,13 @@ class TaskDevelopment:
             task.current_development().stop()
             self.tasks.save(task)
 
+    def _check_in_sprint(self, key: str) -> None:
+        sprint = self.sprint_in_progress()
+        if sprint is None:
+            raise NoSprintPlanned()
+        if key not in sprint.task_keys():
+            raise NotInSprint(key, sprint.number)
+
     def _task(self, key: str) -> Task:
         return self.tasks.get(normalize_issue_key(key))
 
@@ -141,7 +158,17 @@ class TaskDevelopment:
                 development.finish(outcome, summary)
             case None:
                 development.stop()
+        if result is not None:
+            development.pull_request = self._pull_request(development.id) or development.pull_request
         self.tasks.save(task)
+
+    def _pull_request(self, development_id: str) -> str | None:
+        """The address of the pull request the step left; None, with the failure logged, when it cannot be read."""
+        try:
+            return self.workflow.pull_request(development_id)
+        except Exception:
+            logger.exception("Could not read the pull request of development %s", development_id)
+            return None
 
     def _enter(self, key: str, stage: Stage) -> None:
         """Save the stage that began; a failure is logged and the step goes on."""

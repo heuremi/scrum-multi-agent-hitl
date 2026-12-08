@@ -20,3 +20,8 @@ def test_a_development_comes_back_the_same_from_its_row():
     development = Development("d1", "SCRUM-1", "m", stage=Stage.PLAN)
     development.wait_for_answer("The Developer needs your answers to go on.", [LANGUAGE])
     assert to_development(stored(as_row(development))) == development
+
+
+def test_the_pull_request_of_a_development_comes_back_from_its_row():
+    development = Development("d1", "SCRUM-1", "m", stage=Stage.PULL_REQUEST_REVIEW, pull_request="https://github.com/acme/app/pull/1")
+    assert to_development(stored(as_row(development))) == development

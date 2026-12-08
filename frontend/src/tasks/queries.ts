@@ -9,6 +9,7 @@ export type Reply = string | Answer[]
 export const POLL_MS = 2000
 
 const tasksKey = ['tasks']
+const sprintKey = ['tasks', 'sprint']
 const developmentKey = (key: string) => ['development', key]
 
 function retry(failures: number, error: Error) {
@@ -20,6 +21,15 @@ export function useTasks() {
     queryKey: tasksKey,
     queryFn: async () => unwrap(await api.GET('/api/tasks')),
     refetchInterval: (query) => (query.state.data?.some((task) => isRunning(task.development)) ? POLL_MS : false),
+    retry,
+  })
+}
+
+/** The sprint whose tasks can be developed. */
+export function useSprintInProgress() {
+  return useQuery({
+    queryKey: sprintKey,
+    queryFn: async () => unwrap(await api.GET('/api/tasks/sprint')),
     retry,
   })
 }

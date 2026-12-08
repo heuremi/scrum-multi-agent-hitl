@@ -60,6 +60,7 @@ class BacklogResponse(BaseModel):
     product_goal: str
     stories: list[StoryResponse]
     run: StoryRunResponse | None
+    kickoff_done: bool
 
     @classmethod
     def from_backlog(cls, backlog: Backlog, machine: str) -> "BacklogResponse":
@@ -69,6 +70,7 @@ class BacklogResponse(BaseModel):
             product_goal=backlog.product_goal,
             stories=[StoryResponse.from_story(story) for story in backlog.stories],
             run=StoryRunResponse.from_run(backlog.current_run(), machine) if backlog.runs else None,
+            kickoff_done=backlog.kickoff_done(),
         )
 
 

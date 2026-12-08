@@ -18,10 +18,16 @@ from agent_flow.application.ports import (
     Workdir,
 )
 from agent_flow.domain.agent_run import AgentResult
+from agent_flow.domain.backlog import Backlog
+from agent_flow.domain.outcomes import COMPLETED
 from agent_flow.domain.pull_request import PullRequestVerdict
 from agent_flow.domain.question import answered
+from agent_flow.domain.sprint import Sprint
+from agent_flow.domain.story_run import Flow, RunStatus, StoryRun
 from agent_flow.domain.survey import Questionnaire, QuestionType, SurveyQuestion
 from agent_flow.infrastructure.orchestration.langgraph.interrupts import ask_human
+from agent_flow.infrastructure.repository.memory.backlog import MemoryBacklogRepository
+from agent_flow.infrastructure.repository.memory.sprint import MemorySprintRepository
 
 PULL_REQUEST = "https://github.com/acme/app/pull/1"  # the pull request a successful FakeDeveloper.commit opens
 
@@ -321,19 +327,23 @@ class FakeDevelopmentWorkflow(DevelopmentWorkflow):
     """Returns the scripted step results in order; a scripted exception is raised instead.
 
     Each step first reports the next scripted stage, if there is one. records_by_development gives each development
-    its own records; without it, every development has the same ones.
+    its own records; without it, every development has the same ones. pull_requests is the address each step leaves.
     """
 
-    def __init__(self, results=(), records=(), stages=(), records_by_development=None):
+    def __init__(self, results=(), records=(), stages=(), records_by_development=None, pull_requests=()):
         self.results = list(results)
         self.recorded = list(records)
         self.stages = list(stages)
         self.records_by_development = records_by_development
+        self.pull_requests = list(pull_requests)
+        self.opened = None
         self.calls = []
 
     def _next(self, on_stage):
         if self.stages:
             on_stage(self.stages.pop(0))
+        if self.pull_requests:
+            self.opened = self.pull_requests.pop(0)
         result = self.results.pop(0)
         if isinstance(result, Exception):
             raise result
@@ -356,6 +366,9 @@ class FakeDevelopmentWorkflow(DevelopmentWorkflow):
         if self.records_by_development is not None:
             return self.records_by_development.get(development_id, [])
         return self.recorded
+
+    def pull_request(self, development_id):
+        return self.opened
 
 
 class FakePlanningWorkflow(PlanningWorkflow):
@@ -445,6 +458,14 @@ def reviewed(new=(), refined=(), context="Context", published=None, product_goal
     return StoriesReviewed(context, list(new), list(refined), dict(published or {}), product_goal)
 
 
+def backlogs_after_kickoff(product_goal=""):
+    """A backlog repository whose backlog finished its generate run: the kickoff is done."""
+    run = StoryRun("kickoff", "b1", Flow.GENERATE, "this-machine", status=RunStatus.FINISHED)
+    backlogs = MemoryBacklogRepository()
+    backlogs.save(Backlog("b1", "Write the stories", "Context", runs=[run], product_goal=product_goal))
+    return backlogs
+
+
 QUESTION = {
     "header": "Users",
     "question": "Who books the rooms?",
@@ -463,3 +484,12 @@ def waiting(question="Question?", questions=()):
 
 def finished(outcome="completed", summary="Done."):
     return Finished(outcome, summary)
+
+
+def planned_sprints(*task_keys: str) -> MemorySprintRepository:
+    """Sprint 1 planned and published with these tasks, so they can be developed."""
+    sprint = Sprint(1, "42", {"US-1": list(task_keys)})
+    sprint.start_planning("p1", "planner", capacity=20, weeks=1).finish(COMPLETED, "Published.")
+    sprints = MemorySprintRepository()
+    sprints.save(sprint)
+    return sprints

@@ -9,7 +9,7 @@ from agent_flow.domain.outcomes import COMPLETED
 from agent_flow.infrastructure.repository.memory.backlog import MemoryBacklogRepository
 from agent_flow.infrastructure.repository.memory.sprint import MemorySprintRepository
 from agent_flow.interfaces.cli import planning as planning_cli
-from tests.fakes import FakePlanningWorkflow, FakeProductBacklog, finished, waiting
+from tests.fakes import FakePlanningWorkflow, FakeProductBacklog, backlogs_after_kickoff, finished, waiting
 
 MACHINE = "this-machine"
 BACKLOG = [{"key": "SCRUM-1", "summary": "Log in", "description": "", "story_points": None}]
@@ -24,10 +24,11 @@ def run_now(job):
     job()
 
 
-def build(*results, backlog=BACKLOG, sprints=None):
+def build(*results, backlog=BACKLOG, sprints=None, backlogs=None):
     records = [{"kind": "agent_proposal", "at": "now", "step": "goal"}]
     workflow = FakePlanningWorkflow(results, published=PUBLISHED, records=records)
-    service = SprintPlanning(sprints or MemorySprintRepository(), FakeProductBacklog(backlog), MemoryBacklogRepository(), workflow, MACHINE, run_now)
+    backlogs = backlogs or backlogs_after_kickoff()
+    service = SprintPlanning(sprints or MemorySprintRepository(), FakeProductBacklog(backlog), backlogs, workflow, MACHINE, run_now)
     return service, workflow
 
 
@@ -100,6 +101,14 @@ def test_shows_rule_errors_instead_of_failing(capsys):
     planning_cli.run(service, ["--capacity", "20", "--weeks", "2"])
 
     assert "The product backlog has no stories to plan" in capsys.readouterr().out
+
+
+def test_shows_that_the_kickoff_is_missing(capsys):
+    service, _ = build(backlogs=MemoryBacklogRepository())
+
+    planning_cli.run(service, ["--capacity", "20", "--weeks", "2"])
+
+    assert "The kickoff is not done" in capsys.readouterr().out
 
 
 def test_abandons_the_open_planning(capsys):

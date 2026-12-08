@@ -1,4 +1,6 @@
+import { Link } from 'react-router'
 import { ApiError, errorMessage } from '../api/client'
+import { useBacklog } from '../stories/queries'
 import ErrorAlert from '../ui/ErrorAlert'
 import Icon from '../ui/Icon'
 import SessionSurvey from '../survey/SessionSurvey'
@@ -46,6 +48,18 @@ export default function PlanningPage() {
 }
 
 function FirstPlanning() {
+  const backlog = useBacklog()
+  if (backlog.isPending) {
+    return (
+      <div className="page planning">
+        <h1 className="page-title">Sprint planning</h1>
+        <PlanningSkeleton />
+      </div>
+    )
+  }
+  const neverGenerated = backlog.error instanceof ApiError && backlog.error.status === 404
+  const kickoffMissing = neverGenerated || backlog.data?.kickoff_done === false
+
   return (
     <div className="page planning">
       <header className="planning-head planning-head--intro">
@@ -55,9 +69,24 @@ function FirstPlanning() {
             El Product Owner y el Developer proponen el sprint paso a paso; tú apruebas o pides cambios en cada uno.
           </p>
         </div>
-        <StartForm />
+        {kickoffMissing ? <KickoffMissing /> : <StartForm />}
       </header>
       <Agenda />
+    </div>
+  )
+}
+
+/** The sprint planning starts from what the kickoff leaves: the Product Backlog and the Product Goal. */
+function KickoffMissing() {
+  return (
+    <div className="notice">
+      <Icon name="lock" />
+      <p>
+        <strong>Primero, la ceremonia de inicio</strong>
+        <br />
+        El sprint planning parte del Product Backlog y del Product Goal que deja la ceremonia de inicio. Termina la
+        generación de historias y vuelve aquí. <Link to="/stories">Ir a Historias de usuario</Link>
+      </p>
     </div>
   )
 }

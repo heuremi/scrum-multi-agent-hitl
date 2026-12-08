@@ -319,6 +319,11 @@ class DevelopmentWorkflow(Protocol):
     @abstractmethod
     def records(self, development_id: str) -> list[Record]: ...
 
+    @abstractmethod
+    def pull_request(self, development_id: str) -> str | None:
+        """The address of the pull request the development opened; None before it opens one."""
+        ...
+
 
 class SprintRepository(Protocol):
     @abstractmethod

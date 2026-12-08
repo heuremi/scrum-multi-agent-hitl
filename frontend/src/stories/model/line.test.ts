@@ -8,7 +8,15 @@ function run(changes: Partial<StoryRun> = {}): StoryRun {
 }
 
 function backlog(changes: Partial<Backlog> = {}): Backlog {
-  return { instruction: 'Historias', context: '# Visión', product_goal: '', stories: [], run: run(), ...changes }
+  return {
+    instruction: 'Historias',
+    context: '# Visión',
+    product_goal: '',
+    stories: [],
+    run: run(),
+    kickoff_done: false,
+    ...changes,
+  }
 }
 
 function progress(changes: Partial<Progress> = {}): Progress {

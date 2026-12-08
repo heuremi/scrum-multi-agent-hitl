@@ -2,12 +2,14 @@ import pytest
 
 from agent_flow.application.use_cases.task_development import TaskDevelopment
 from agent_flow.domain.development import Development, DevelopmentEvent, EventKind, MachineBusy, NotOwner, Stage, Status, WrongStatus
-from agent_flow.domain.outcomes import PLAN_LIMIT_REACHED
+from agent_flow.domain.outcomes import COMPLETED, PLAN_LIMIT_REACHED
 from agent_flow.domain.question import InvalidReply
+from agent_flow.domain.sprint import NoSprintPlanned, NotInSprint, Sprint
 from agent_flow.domain.task import InvalidIssueKeyError, NoDevelopment, TaskAlreadyDone, TaskInProgress
 from agent_flow.infrastructure.repository.memory.development_history import MemoryDevelopmentHistory
+from agent_flow.infrastructure.repository.memory.sprint import MemorySprintRepository
 from agent_flow.infrastructure.repository.memory.task import MemoryTaskRepository
-from tests.fakes import FakeDevelopmentWorkflow, finished, waiting
+from tests.fakes import PULL_REQUEST, FakeDevelopmentWorkflow, finished, planned_sprints, waiting
 
 MACHINE = "this-machine"
 LANGUAGE = {"header": "Language", "question": "Which language?", "multi_select": False,
@@ -19,9 +21,11 @@ def run_now(job):
     job()
 
 
-def build(*results, tasks=None, machine=MACHINE, stages=()):
-    workflow = FakeDevelopmentWorkflow(results, records=[{"kind": "agent_run"}], stages=stages)
-    return TaskDevelopment(tasks or MemoryTaskRepository(), workflow, MemoryDevelopmentHistory(), machine, run_now), workflow
+def build(*results, tasks=None, machine=MACHINE, stages=(), pull_requests=(), sprints=None):
+    workflow = FakeDevelopmentWorkflow(results, records=[{"kind": "agent_run"}], stages=stages, pull_requests=pull_requests)
+    sprints = sprints if sprints is not None else planned_sprints("SCRUM-1", "SCRUM-2")
+    service = TaskDevelopment(tasks or MemoryTaskRepository(), sprints, workflow, MemoryDevelopmentHistory(), machine, run_now)
+    return service, workflow
 
 
 def test_start_runs_the_first_step_and_waits_for_the_answer():
@@ -107,6 +111,30 @@ def test_a_step_that_fails_keeps_the_stage_where_it_was_cut():
     assert current.stage == Stage.CODE
 
 
+def test_the_development_keeps_the_pull_request_the_workflow_opened():
+    service, _ = build(waiting("Is the code OK?"), waiting("Reply when it is reviewed."), pull_requests=[None, PULL_REQUEST])
+
+    service.start("SCRUM-1")
+    assert service.current("SCRUM-1").pull_request is None
+    service.answer("SCRUM-1", "yes")
+    assert service.current("SCRUM-1").pull_request == PULL_REQUEST
+
+
+class UnreadablePullRequest(FakeDevelopmentWorkflow):
+    def pull_request(self, development_id):
+        raise RuntimeError("The database is down")
+
+
+def test_a_pull_request_that_cannot_be_read_does_not_stop_the_development():
+    service = TaskDevelopment(
+        MemoryTaskRepository(), planned_sprints("SCRUM-1"), UnreadablePullRequest([waiting()]), MemoryDevelopmentHistory(), MACHINE, run_now
+    )
+
+    service.start("SCRUM-1")
+
+    assert service.current("SCRUM-1").status == Status.WAITING
+
+
 class BrokenHistory(MemoryDevelopmentHistory):
     def add(self, development_id, event):
         raise RuntimeError("The database is down")
@@ -114,7 +142,7 @@ class BrokenHistory(MemoryDevelopmentHistory):
 
 def test_a_history_that_fails_does_not_stop_the_development():
     workflow = FakeDevelopmentWorkflow([waiting(), finished()])
-    service = TaskDevelopment(MemoryTaskRepository(), workflow, BrokenHistory(), MACHINE, run_now)
+    service = TaskDevelopment(MemoryTaskRepository(), planned_sprints("SCRUM-1"), workflow, BrokenHistory(), MACHINE, run_now)
 
     service.start("SCRUM-1")
     assert service.current("SCRUM-1").status == Status.WAITING
@@ -250,7 +278,7 @@ RECORDS = [
 
 def build_with_records(*results):
     workflow = FakeDevelopmentWorkflow(results, records=RECORDS)
-    return TaskDevelopment(MemoryTaskRepository(), workflow, MemoryDevelopmentHistory(), MACHINE, run_now)
+    return TaskDevelopment(MemoryTaskRepository(), planned_sprints("SCRUM-1", "SCRUM-2"), workflow, MemoryDevelopmentHistory(), MACHINE, run_now)
 
 
 def test_metrics_of_a_task_sum_every_finished_development():
@@ -317,3 +345,76 @@ def test_a_text_reply_to_questions_with_options_is_rejected_and_nothing_runs():
         service.answer("SCRUM-1", "Python")
     assert [call[0] for call in workflow.calls] == ["start"]
     assert service.current("SCRUM-1").status == Status.WAITING
+
+
+def published_sprint(number, *task_keys):
+    sprint = Sprint(number, str(40 + number), {f"US-{number}": list(task_keys)})
+    sprint.start_planning(f"p{number}", MACHINE, capacity=20, weeks=1).finish(COMPLETED, "Published.")
+    return sprint
+
+
+def test_start_without_a_planned_sprint_is_rejected_and_saves_nothing():
+    service, workflow = build(waiting(), sprints=MemorySprintRepository())
+
+    with pytest.raises(NoSprintPlanned):
+        service.start("SCRUM-1")
+
+    assert service.list_tasks() == []
+    assert workflow.calls == []
+
+
+def test_start_of_a_task_outside_the_sprint_is_rejected():
+    service, workflow = build(waiting(), sprints=planned_sprints("SCRUM-2"))
+
+    with pytest.raises(NotInSprint, match="SCRUM-1 is not a task of sprint 1"):
+        service.start("SCRUM-1")
+
+    assert workflow.calls == []
+
+
+def test_a_key_in_lower_case_with_spaces_of_the_sprint_starts():
+    service, _ = build(waiting(), sprints=planned_sprints("SCRUM-1"))
+
+    assert service.start(" scrum-1 ").task_key == "SCRUM-1"
+
+
+def test_while_the_next_sprint_is_planned_the_tasks_of_the_previous_one_start():
+    sprints = planned_sprints("SCRUM-1")
+    next_sprint = Sprint(2)
+    next_sprint.start_planning("p2", MACHINE, capacity=20, weeks=1)
+    sprints.save(next_sprint)
+    service, _ = build(waiting(), sprints=sprints)
+
+    assert service.start("SCRUM-1").task_key == "SCRUM-1"
+
+
+def test_a_task_of_an_older_sprint_is_rejected_once_the_next_one_is_planned():
+    sprints = planned_sprints("SCRUM-1")
+    sprints.save(published_sprint(2, "SCRUM-5"))
+    service, _ = build(waiting(), sprints=sprints)
+
+    with pytest.raises(NotInSprint, match="SCRUM-1 is not a task of sprint 2"):
+        service.start("SCRUM-1")
+
+
+def test_an_open_development_is_answered_after_its_task_left_the_sprint():
+    sprints = planned_sprints("SCRUM-1")
+    service, workflow = build(waiting(), finished("completed", "Committed."), sprints=sprints)
+    development = service.start("SCRUM-1")
+    sprints.save(published_sprint(2, "SCRUM-5"))
+
+    service.answer("SCRUM-1", "yes")
+
+    assert workflow.calls[-1] == ("answer", development.id, "yes")
+
+
+def test_the_sprint_in_progress_is_none_before_the_first_planning():
+    service, _ = build(sprints=MemorySprintRepository())
+
+    assert service.sprint_in_progress() is None
+
+
+def test_the_sprint_in_progress_is_the_last_planned_one():
+    service, _ = build(sprints=planned_sprints("SCRUM-1"))
+
+    assert service.sprint_in_progress().task_keys() == ["SCRUM-1"]

@@ -27,6 +27,7 @@ SCHEMA = (
     """,
     "ALTER TABLE developments ADD COLUMN IF NOT EXISTS stage text",
     "ALTER TABLE developments ADD COLUMN IF NOT EXISTS questions jsonb NOT NULL DEFAULT '[]'",
+    "ALTER TABLE developments ADD COLUMN IF NOT EXISTS pull_request text",
     f"""
     CREATE UNIQUE INDEX IF NOT EXISTS {ONE_DEVELOPMENT_PER_TASK} ON developments (task_key)
         WHERE status IN ('running', 'waiting', 'stopped') OR outcome = 'completed'
@@ -37,11 +38,11 @@ SCHEMA = (
     """,
 )
 
-COLUMNS = "id, task_key, machine, status, stage, question, questions, outcome, summary"
+COLUMNS = "id, task_key, machine, status, stage, question, questions, outcome, summary, pull_request"
 
 UPSERT = f"""
     INSERT INTO developments ({COLUMNS})
-    VALUES (%(id)s, %(task_key)s, %(machine)s, %(status)s, %(stage)s, %(question)s, %(questions)s, %(outcome)s, %(summary)s)
+    VALUES (%(id)s, %(task_key)s, %(machine)s, %(status)s, %(stage)s, %(question)s, %(questions)s, %(outcome)s, %(summary)s, %(pull_request)s)
     ON CONFLICT (id) DO UPDATE
         SET status = EXCLUDED.status,
             stage = EXCLUDED.stage,
@@ -49,9 +50,10 @@ UPSERT = f"""
             questions = EXCLUDED.questions,
             outcome = EXCLUDED.outcome,
             summary = EXCLUDED.summary,
+            pull_request = EXCLUDED.pull_request,
             updated_at = now()
-        WHERE (developments.status, developments.stage, developments.question, developments.questions, developments.outcome, developments.summary)
-            IS DISTINCT FROM (EXCLUDED.status, EXCLUDED.stage, EXCLUDED.question, EXCLUDED.questions, EXCLUDED.outcome, EXCLUDED.summary)
+        WHERE (developments.status, developments.stage, developments.question, developments.questions, developments.outcome, developments.summary, developments.pull_request)
+            IS DISTINCT FROM (EXCLUDED.status, EXCLUDED.stage, EXCLUDED.question, EXCLUDED.questions, EXCLUDED.outcome, EXCLUDED.summary, EXCLUDED.pull_request)
 """
 
 
@@ -117,6 +119,7 @@ def as_row(development: Development) -> dict:
         "questions": Jsonb(development.questions),
         "outcome": development.outcome,
         "summary": development.summary,
+        "pull_request": development.pull_request,
     }
 
 
@@ -131,4 +134,5 @@ def to_development(row: dict) -> Development:
         questions=row["questions"],
         outcome=row["outcome"],
         summary=row["summary"],
+        pull_request=row["pull_request"],
     )

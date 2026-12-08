@@ -2,7 +2,7 @@ import pytest
 
 from agent_flow.domain.backlog import Backlog, BacklogExists, StoryNotFound
 from agent_flow.domain.story import APPROVED, NEEDS_HUMAN_VALIDATION, PENDING, REJECTED, new_story
-from agent_flow.domain.story_run import Flow
+from agent_flow.domain.story_run import Flow, RunStatus, StoryRun
 
 DRAFT = {
     "as_a": "student",
@@ -120,3 +120,28 @@ def test_a_backlog_is_not_generated_again_once_it_has_something_saved(case):
 
     with pytest.raises(BacklogExists):
         generated.generate_again("Write the stories", "Context")
+
+
+def run(flow, status):
+    return StoryRun("r", "b1", flow, "machine", status=status)
+
+
+def test_the_kickoff_is_done_once_a_generate_run_finished():
+    runs = [run(Flow.GENERATE, RunStatus.FINISHED), run(Flow.ADD, RunStatus.WAITING)]
+    assert Backlog("b1", "Write the stories", "Context", runs=runs).kickoff_done()
+
+
+@pytest.mark.parametrize(
+    "runs",
+    [
+        [],
+        [run(Flow.GENERATE, RunStatus.ABANDONED)],
+        [run(Flow.GENERATE, RunStatus.WAITING)],
+        # cut after saving the stories (none left to track): the goal is there, the kickoff is not
+        [StoryRun("r", "b1", Flow.GENERATE, "machine", status=RunStatus.STOPPED, to_track=[])],
+        [run(Flow.ADD, RunStatus.FINISHED), run(Flow.REFINE, RunStatus.FINISHED)],
+    ],
+)
+def test_the_kickoff_is_not_done_without_a_finished_generate_run(runs):
+    backlog = Backlog("b1", "Write the stories", "Context", runs=runs, product_goal="Students follow their courses.")
+    assert not backlog.kickoff_done()

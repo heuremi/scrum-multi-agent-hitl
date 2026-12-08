@@ -2,6 +2,7 @@ from pydantic import BaseModel, ConfigDict
 
 from agent_flow.domain.development import Development, DevelopmentEvent, EventKind, Stage, Status
 from agent_flow.domain.question import Question
+from agent_flow.domain.sprint import Sprint
 from agent_flow.domain.task import Task
 
 
@@ -14,6 +15,7 @@ class DevelopmentResponse(BaseModel):
     questions: list[Question]
     outcome: str | None
     summary: str | None
+    pull_request: str | None  # the address of the pull request the development opened
     mine: bool  # started on this machine, so it can be answered, retried or abandoned here
 
     @classmethod
@@ -27,6 +29,7 @@ class DevelopmentResponse(BaseModel):
             questions=development.questions,
             outcome=development.outcome,
             summary=development.summary,
+            pull_request=development.pull_request,
             mine=development.machine == machine,
         )
 
@@ -40,6 +43,17 @@ class TaskResponse(BaseModel):
     def from_task(cls, task: Task, machine: str) -> "TaskResponse":
         development = DevelopmentResponse.from_development(task.current_development(), machine)
         return cls(key=task.key, done=task.is_done(), development=development)
+
+
+class SprintInProgressResponse(BaseModel):
+    number: int | None
+    tasks: list[str]
+
+    @classmethod
+    def from_sprint(cls, sprint: Sprint | None) -> "SprintInProgressResponse":
+        if sprint is None:
+            return cls(number=None, tasks=[])
+        return cls(number=sprint.number, tasks=sprint.task_keys())
 
 
 class TaskMetricsResponse(BaseModel):

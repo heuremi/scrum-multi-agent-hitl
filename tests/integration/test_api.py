@@ -16,13 +16,15 @@ from agent_flow.infrastructure.repository.memory.survey import MemorySurveyRepos
 from agent_flow.infrastructure.repository.memory.task import MemoryTaskRepository
 from agent_flow.interfaces.api.app import create_app
 from tests.fakes import (
-    FakeDocumentReader,
+    PULL_REQUEST,
     FakeDevelopmentWorkflow,
+    FakeDocumentReader,
     FakePlanningWorkflow,
     FakeProductBacklog,
     FakeQuestionnaires,
     FakeStoryWorkflow,
     finished,
+    planned_sprints,
     waiting,
 )
 
@@ -37,9 +39,10 @@ def run_now(job):
     job()
 
 
-def build_client(*results, tasks=None, stages=(), records=({"kind": "agent_run"},)):
-    workflow = FakeDevelopmentWorkflow(results, records=records, stages=stages)
-    service = TaskDevelopment(tasks or MemoryTaskRepository(), workflow, MemoryDevelopmentHistory(), MACHINE, run_now)
+def build_client(*results, tasks=None, stages=(), records=({"kind": "agent_run"},), pull_requests=(), sprints=None):
+    workflow = FakeDevelopmentWorkflow(results, records=records, stages=stages, pull_requests=pull_requests)
+    sprints = sprints if sprints is not None else planned_sprints("SCRUM-1", "SCRUM-2")
+    service = TaskDevelopment(tasks or MemoryTaskRepository(), sprints, workflow, MemoryDevelopmentHistory(), MACHINE, run_now)
     user_stories = UserStories(MemoryBacklogRepository(), FakeStoryWorkflow(), MACHINE, run_now)
     sprint_planning = SprintPlanning(MemorySprintRepository(), FakeProductBacklog(), MemoryBacklogRepository(), FakePlanningWorkflow(), MACHINE, run_now)
     sprint_burndown = SprintBurndown(MemorySprintRepository(), FakePlanningWorkflow(), MemoryTaskRepository(), FakeDevelopmentWorkflow())
@@ -82,6 +85,14 @@ def test_answer_until_the_development_finishes():
     assert current["status"] == "finished"
     assert current["outcome"] == "completed"
     assert client.get(f"{DEVELOPMENT}/records").json() == [{"kind": "agent_run"}]
+
+
+def test_the_development_gives_the_address_of_its_pull_request():
+    client = build_client(waiting("Reply when it is reviewed."), pull_requests=[PULL_REQUEST])
+
+    client.post(DEVELOPMENT)
+
+    assert client.get(DEVELOPMENT).json()["pull_request"] == PULL_REQUEST
 
 
 def test_metrics_of_a_task_and_of_all():
@@ -140,7 +151,9 @@ def test_list_tasks():
 
 def test_development_of_another_machine_is_read_only():
     tasks = MemoryTaskRepository()
-    other = TaskDevelopment(tasks, FakeDevelopmentWorkflow([waiting()]), MemoryDevelopmentHistory(), "other-machine", run_now)
+    other = TaskDevelopment(
+        tasks, planned_sprints("SCRUM-1"), FakeDevelopmentWorkflow([waiting()]), MemoryDevelopmentHistory(), "other-machine", run_now
+    )
     other.start("SCRUM-1")
     client = build_client(tasks=tasks)
 
@@ -209,3 +222,33 @@ def test_a_text_answer_to_questions_with_options_is_422_and_the_development_keep
     client.post(DEVELOPMENT)
     assert client.post(f"{DEVELOPMENT}/answer", json={"answer": "Python"}).status_code == 422
     assert client.get(DEVELOPMENT).json()["status"] == "waiting"
+
+
+def test_start_without_a_planned_sprint_answers_409():
+    client = build_client(waiting(), sprints=MemorySprintRepository())
+
+    response = client.post(DEVELOPMENT)
+
+    assert response.status_code == 409
+    assert response.json()["detail"] == "No sprint has been planned: plan a sprint before developing its tasks"
+    assert client.get("/api/tasks").json() == []
+
+
+def test_start_of_a_task_outside_the_sprint_answers_409():
+    response = build_client(waiting(), sprints=planned_sprints("SCRUM-2")).post(DEVELOPMENT)
+
+    assert response.status_code == 409
+    assert response.json()["detail"] == "SCRUM-1 is not a task of sprint 1"
+
+
+def test_the_sprint_in_progress_lists_its_tasks():
+    body = build_client(sprints=planned_sprints("SCRUM-1", "SCRUM-2")).get("/api/tasks/sprint").json()
+
+    assert body == {"number": 1, "tasks": ["SCRUM-1", "SCRUM-2"]}
+
+
+def test_before_the_first_planning_there_is_no_sprint_in_progress():
+    response = build_client(sprints=MemorySprintRepository()).get("/api/tasks/sprint")
+
+    assert response.status_code == 200
+    assert response.json() == {"number": None, "tasks": []}

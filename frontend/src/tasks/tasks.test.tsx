@@ -43,7 +43,7 @@ let replies: Record<string, Reply | Reply[]>
 let requests: { route: string; body: unknown }[]
 
 beforeEach(() => {
-  replies = {}
+  replies = { 'GET /api/tasks/sprint': { body: { number: 1, tasks: ['SCRUM-25', 'SCRUM-40'] } } }
   requests = []
   FakeEventSource.streams = []
   vi.stubGlobal('EventSource', FakeEventSource)
@@ -86,10 +86,13 @@ function development(changes: Partial<Development> = {}): Development {
     questions: [],
     outcome: null,
     summary: null,
+    pull_request: null,
     mine: true,
     ...changes,
   }
 }
+
+const PULL_REQUEST = 'https://github.com/acme/app/pull/7'
 
 function renderAt(path: string) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
@@ -165,6 +168,67 @@ test('a development that could not open its pull request says so in the list', a
 
   const row = (await screen.findByRole('link', { name: 'SCRUM-40' })).closest('tr')!
   expect(within(row).getByText('Pull request no abierto')).toBeTruthy()
+})
+
+test('a development whose pull request was closed says so in the list', async () => {
+  replies['GET /api/tasks'] = {
+    body: [
+      {
+        key: 'SCRUM-41',
+        done: false,
+        development: development({
+          task_key: 'SCRUM-41',
+          status: 'finished',
+          stage: 'pull_request_review',
+          question: null,
+          outcome: 'pull_request_closed',
+          pull_request: PULL_REQUEST,
+        }),
+      },
+    ],
+  }
+
+  renderAt('/tasks')
+
+  const row = (await screen.findByRole('link', { name: 'SCRUM-41' })).closest('tr')!
+  expect(within(row).getByText('PR cerrado sin mergear')).toBeTruthy()
+  expect(within(row).getByText('Etapa: Revisión del PR')).toBeTruthy()
+})
+
+test('the review of the pull request is the last stage', async () => {
+  replies['GET /api/tasks/SCRUM-25/development'] = {
+    body: development({ stage: 'pull_request_review', pull_request: PULL_REQUEST }),
+  }
+
+  renderAt('/tasks/SCRUM-25')
+
+  const stages = await screen.findByRole('region', { name: 'Etapa' })
+  const current = within(stages).getByText('Revisión del PR').closest('li')!
+  expect(current.getAttribute('aria-current')).toBe('step')
+  expect(current.nextElementSibling).toBeNull()
+  expect(within(stages).getAllByText(', hecha')).toHaveLength(3)
+})
+
+test('the details link the pull request the development opened', async () => {
+  replies['GET /api/tasks/SCRUM-25/development'] = {
+    body: development({ stage: 'pull_request_review', pull_request: PULL_REQUEST }),
+  }
+
+  renderAt('/tasks/SCRUM-25')
+
+  const details = await screen.findByRole('complementary', { name: 'Detalles' })
+  const link = within(details).getByRole('link', { name: /app #7/ })
+  expect(link.getAttribute('href')).toBe(PULL_REQUEST)
+  expect(link.getAttribute('target')).toBe('_blank')
+})
+
+test('the details have no pull request before the development opens one', async () => {
+  replies['GET /api/tasks/SCRUM-25/development'] = { body: development() }
+
+  renderAt('/tasks/SCRUM-25')
+
+  const details = await screen.findByRole('complementary', { name: 'Detalles' })
+  expect(within(details).queryByText('Pull request')).toBeNull()
 })
 
 test('the details show the stage the development is in', async () => {
@@ -617,4 +681,51 @@ test('the questions of another machine are listed without a form', async () => {
   expect(screen.getByText('Language')).toBeTruthy()
   expect(screen.queryByRole('button', { name: /Enviar respuesta/ })).toBeNull()
   expect(screen.getByText('La respuesta se da desde la máquina donde corre este desarrollo.')).toBeTruthy()
+})
+
+test('without a planned sprint the start leads to the sprint planning', async () => {
+  replies['GET /api/tasks'] = { body: [] }
+  replies['GET /api/tasks/sprint'] = { body: { number: null, tasks: [] } }
+
+  renderAt('/tasks')
+
+  expect((await screen.findByRole('link', { name: 'Ir a Sprint planning' })).getAttribute('href')).toBe('/planning')
+  expect(screen.getByText('Primero, el sprint planning')).toBeTruthy()
+  expect(screen.queryByLabelText('Key de la tarea')).toBeNull()
+})
+
+test('with a planned sprint the start form is shown', async () => {
+  replies['GET /api/tasks'] = { body: [] }
+
+  renderAt('/tasks')
+
+  expect(await screen.findByLabelText('Key de la tarea')).toBeTruthy()
+  expect(screen.queryByRole('link', { name: 'Ir a Sprint planning' })).toBeNull()
+})
+
+test('if the sprint cannot be read the start form is still shown', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  replies['GET /api/tasks'] = { body: [] }
+  replies['GET /api/tasks/sprint'] = { status: 500, body: { detail: 'boom' } }
+
+  renderAt('/tasks')
+  await vi.advanceTimersByTimeAsync(3500)
+
+  expect(sent('GET /api/tasks/sprint')).toHaveLength(3)
+  expect(screen.getByLabelText('Key de la tarea')).toBeTruthy()
+  expect(screen.queryByRole('link', { name: 'Ir a Sprint planning' })).toBeNull()
+})
+
+test('a task outside the sprint shows the message of the API', async () => {
+  replies['GET /api/tasks'] = { body: [] }
+  replies['POST /api/tasks/SCRUM-99/development'] = {
+    status: 409,
+    body: { detail: 'SCRUM-99 is not a task of sprint 1' },
+  }
+
+  renderAt('/tasks')
+  fireEvent.change(screen.getByLabelText('Key de la tarea'), { target: { value: 'SCRUM-99' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Iniciar desarrollo' }))
+
+  expect((await screen.findByRole('alert')).textContent).toContain('SCRUM-99 is not a task of sprint 1')
 })

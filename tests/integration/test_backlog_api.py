@@ -54,7 +54,7 @@ def approved(number):
 def build_client(*steps, backlogs=None, machine=MACHINE, run_in_background=run_now, records=(), document_reader=None):
     workflow = FakeStoryWorkflow(steps, records)
     user_stories = UserStories(backlogs or MemoryBacklogRepository(), workflow, machine, run_in_background)
-    task_development = TaskDevelopment(MemoryTaskRepository(), FakeDevelopmentWorkflow(), MemoryDevelopmentHistory(), machine, run_now)
+    task_development = TaskDevelopment(MemoryTaskRepository(), MemorySprintRepository(), FakeDevelopmentWorkflow(), MemoryDevelopmentHistory(), machine, run_now)
     sprint_planning = SprintPlanning(MemorySprintRepository(), FakeProductBacklog(), MemoryBacklogRepository(), FakePlanningWorkflow(), machine, run_now)
     sprint_burndown = SprintBurndown(MemorySprintRepository(), FakePlanningWorkflow(), MemoryTaskRepository(), FakeDevelopmentWorkflow())
     surveys = Surveys(FakeQuestionnaires(), MemorySurveyRepository(), MemoryTaskRepository(), MemorySprintRepository(), MemoryBacklogRepository(), machine)
@@ -175,6 +175,16 @@ def test_the_backlog_shows_its_product_goal():
     backlog = build_client(backlogs=backlogs).get("/api/backlog").json()
 
     assert backlog["product_goal"] == "Students follow their courses."
+
+
+def test_the_backlog_says_when_the_kickoff_is_done():
+    client = build_client(waiting(), reviewed(new=[approved(1)], published={"US-1": "FAKE-1"}))
+    client.post("/api/backlog", json=GENERATE)
+    assert client.get("/api/backlog").json()["kickoff_done"] is False
+
+    client.post("/api/backlog/run/answer", json={"answer": "aprobar"})
+
+    assert client.get("/api/backlog").json()["kickoff_done"] is True
 
 
 def test_before_generating_there_is_no_backlog():
