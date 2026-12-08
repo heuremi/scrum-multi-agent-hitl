@@ -108,6 +108,68 @@ test('without a backlog, the form starts the generation with the instruction and
   expect(sent('POST /api/backlog')).toEqual([{ instruction: 'Historias para reservar salas', context: '# Visión\n\nReservar salas.' }])
 })
 
+function pdfFile() {
+  return new File(['%PDF-1.4 hola'], 'contexto_equipos.pdf', { type: 'application/pdf' })
+}
+
+async function startWith(file: File) {
+  replies['GET /api/backlog'] = [{ status: 404, body: { detail: 'No backlog' } }, { body: backlog({ run: run({ status: 'running' }) }) }]
+  replies['POST /api/backlog'] = replies['POST /api/backlog'] ?? { body: run({ status: 'running' }) }
+  renderPage()
+  fireEvent.change(await screen.findByLabelText('Instrucción'), { target: { value: 'Historias para reservar salas' } })
+  fireEvent.change(screen.getByLabelText('Cargar archivo'), { target: { files: [file] } })
+}
+
+test('a PDF is sent to the agent without showing its text', async () => {
+  await startWith(pdfFile())
+
+  expect(await screen.findByText(/Se enviará/)).toBeTruthy()
+  expect(screen.getByText('contexto_equipos.pdf')).toBeTruthy()
+  expect(screen.queryByRole('textbox', { name: /Contexto/ })).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'Generar el backlog' }))
+
+  await waitFor(() => expect(sent('POST /api/backlog')).toHaveLength(1))
+  expect(sent('POST /api/backlog')).toEqual([{ instruction: 'Historias para reservar salas', document: btoa('%PDF-1.4 hola') }])
+})
+
+test('Quitar goes back to an empty text box and sends the pasted text', async () => {
+  await startWith(pdfFile())
+
+  fireEvent.click(await screen.findByRole('button', { name: 'Quitar' }))
+  const box = await screen.findByRole('textbox', { name: /Contexto/ })
+  expect((box as HTMLTextAreaElement).value).toBe('')
+  await waitFor(() => expect(document.activeElement).toBe(box))
+  fireEvent.change(box, { target: { value: '# Visión' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Generar el backlog' }))
+
+  await waitFor(() => expect(sent('POST /api/backlog')).toHaveLength(1))
+  expect(sent('POST /api/backlog')).toEqual([{ instruction: 'Historias para reservar salas', context: '# Visión' }])
+})
+
+test('a PDF over 10 MB is refused before sending', async () => {
+  const file = pdfFile()
+  Object.defineProperty(file, 'size', { value: 10 * 1024 * 1024 + 1 })
+  await startWith(file)
+
+  expect(await screen.findByText('contexto_equipos.pdf pesa más de 10 MB. Prueba con un PDF más liviano o pega el texto.')).toBeTruthy()
+  expect(screen.queryByText(/Se enviará/)).toBeNull()
+  expect(screen.getByRole('textbox', { name: /Contexto/ })).toBeTruthy()
+})
+
+test('an unreadable PDF says why in Spanish', async () => {
+  replies['POST /api/backlog'] = { status: 422, body: { detail: 'The document has no text to read' } }
+  await startWith(pdfFile())
+
+  await screen.findByText(/Se enviará/)
+  fireEvent.click(screen.getByRole('button', { name: 'Generar el backlog' }))
+
+  expect(
+    await screen.findByText(
+      'No se pudo leer contexto_equipos.pdf: no tiene texto (puede ser escaneado). Prueba con el documento original o pega el texto.',
+    ),
+  ).toBeTruthy()
+})
+
 test('the questions with options are answered with one answer per question, in order', async () => {
   replies['GET /api/backlog'] = { body: backlog({ run: run({ question: QUESTIONS.asks, questions: asked }) }) }
   replies['POST /api/backlog/run/answer'] = { body: run({ status: 'running' }) }

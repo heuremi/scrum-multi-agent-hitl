@@ -29,10 +29,13 @@ function useSaveRun() {
   }
 }
 
+/** The pasted text, or a PDF in base64 whose text the API reads as the context. */
+export type GenerateBody = { instruction: string; context: string } | { instruction: string; document: string }
+
 export function useGenerate() {
   const save = useSaveRun()
   return useMutation({
-    mutationFn: async (body: { instruction: string; context: string }) =>
+    mutationFn: async (body: GenerateBody) =>
       unwrap(await api.POST('/api/backlog', { body })),
     onSuccess: (run) => {
       startRunHistory(run.id)
