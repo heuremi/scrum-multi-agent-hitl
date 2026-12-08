@@ -12,7 +12,7 @@ from agent_flow.infrastructure.orchestration.langgraph.development_workflow impo
 from agent_flow.infrastructure.orchestration.langgraph.workflows.development import build_development_graph
 from agent_flow.infrastructure.orchestration.langgraph.workflows.development.prompts import DEVELOPER_ASKS
 from agent_flow.infrastructure.orchestration.langgraph.workflows.repo_preparation import build_repo_preparation_graph
-from tests.fakes import FakeChatModel, FakeDeveloper, FakeWorkdir
+from tests.fakes import PULL_REQUEST, FakeChatModel, FakeDeveloper, FakeWorkdir
 
 LANGUAGE = {"header": "Language", "question": "Which language?", "multi_select": False,
             "options": [{"label": "Python", "description": "A script."}, {"label": "Go", "description": "A binary."}]}
@@ -122,6 +122,18 @@ def test_retrying_a_failed_check_runs_only_the_check():
     assert result == Finished(outcome=COMPLETED, summary=ANY)
     calls = [call[0] for call in developer.calls]
     assert (calls.count("commit"), calls.count("check_pull_request")) == (1, 2)
+
+
+def test_the_pull_request_address_is_known_once_it_is_opened():
+    workflow = build_workflow()
+    workflow.start("d1", "SCRUM-1", ignore)
+    opened = []
+    for reply in ["yes", "yes", "yes", "reviewed"]:  # branch, plan, code, then the pull request review
+        opened.append(workflow.pull_request("d1"))
+        workflow.answer("d1", reply, ignore)
+    opened.append(workflow.pull_request("d1"))
+
+    assert opened == [None, None, None, PULL_REQUEST, PULL_REQUEST]  # waiting for its review, then finished
 
 
 def test_two_developments_do_not_mix():

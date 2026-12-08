@@ -56,6 +56,9 @@ class LangGraphDevelopmentWorkflow(DevelopmentWorkflow):
     def records(self, development_id: str) -> list[Record]:
         return self._snapshot(development_id).values.get("records", [])
 
+    def pull_request(self, development_id: str) -> str | None:
+        return pull_request_in(self._snapshot(development_id))
+
     def _invoke(self, development_id, graph_input, on_stage):
         self.graph.invoke(graph_input, {**self._config(development_id), "callbacks": [StageWatcher(on_stage)]})
 
@@ -77,3 +80,13 @@ class LangGraphDevelopmentWorkflow(DevelopmentWorkflow):
     @staticmethod
     def _config(development_id):
         return {"configurable": {"thread_id": development_id}}
+
+
+def pull_request_in(snapshot) -> str | None:
+    """The pull request in the development's state: the finished one's, or the paused subgraph's while it waits."""
+    finished = snapshot.values.get("development") or {}
+    found = finished.get("pull_request") or snapshot.values.get("pull_request")
+    if found:
+        return found
+    paused = next((task.state for task in snapshot.tasks if task.state is not None), None)
+    return pull_request_in(paused) if paused is not None else None

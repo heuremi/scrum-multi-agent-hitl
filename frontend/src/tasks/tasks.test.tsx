@@ -86,10 +86,13 @@ function development(changes: Partial<Development> = {}): Development {
     questions: [],
     outcome: null,
     summary: null,
+    pull_request: null,
     mine: true,
     ...changes,
   }
 }
+
+const PULL_REQUEST = 'https://github.com/acme/app/pull/7'
 
 function renderAt(path: string) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
@@ -165,6 +168,67 @@ test('a development that could not open its pull request says so in the list', a
 
   const row = (await screen.findByRole('link', { name: 'SCRUM-40' })).closest('tr')!
   expect(within(row).getByText('Pull request no abierto')).toBeTruthy()
+})
+
+test('a development whose pull request was closed says so in the list', async () => {
+  replies['GET /api/tasks'] = {
+    body: [
+      {
+        key: 'SCRUM-41',
+        done: false,
+        development: development({
+          task_key: 'SCRUM-41',
+          status: 'finished',
+          stage: 'pull_request_review',
+          question: null,
+          outcome: 'pull_request_closed',
+          pull_request: PULL_REQUEST,
+        }),
+      },
+    ],
+  }
+
+  renderAt('/tasks')
+
+  const row = (await screen.findByRole('link', { name: 'SCRUM-41' })).closest('tr')!
+  expect(within(row).getByText('PR cerrado sin mergear')).toBeTruthy()
+  expect(within(row).getByText('Etapa: Revisión del PR')).toBeTruthy()
+})
+
+test('the review of the pull request is the last stage', async () => {
+  replies['GET /api/tasks/SCRUM-25/development'] = {
+    body: development({ stage: 'pull_request_review', pull_request: PULL_REQUEST }),
+  }
+
+  renderAt('/tasks/SCRUM-25')
+
+  const stages = await screen.findByRole('region', { name: 'Etapa' })
+  const current = within(stages).getByText('Revisión del PR').closest('li')!
+  expect(current.getAttribute('aria-current')).toBe('step')
+  expect(current.nextElementSibling).toBeNull()
+  expect(within(stages).getAllByText(', hecha')).toHaveLength(3)
+})
+
+test('the details link the pull request the development opened', async () => {
+  replies['GET /api/tasks/SCRUM-25/development'] = {
+    body: development({ stage: 'pull_request_review', pull_request: PULL_REQUEST }),
+  }
+
+  renderAt('/tasks/SCRUM-25')
+
+  const details = await screen.findByRole('complementary', { name: 'Detalles' })
+  const link = within(details).getByRole('link', { name: /app #7/ })
+  expect(link.getAttribute('href')).toBe(PULL_REQUEST)
+  expect(link.getAttribute('target')).toBe('_blank')
+})
+
+test('the details have no pull request before the development opens one', async () => {
+  replies['GET /api/tasks/SCRUM-25/development'] = { body: development() }
+
+  renderAt('/tasks/SCRUM-25')
+
+  const details = await screen.findByRole('complementary', { name: 'Detalles' })
+  expect(within(details).queryByText('Pull request')).toBeNull()
 })
 
 test('the details show the stage the development is in', async () => {

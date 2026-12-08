@@ -16,6 +16,7 @@ from agent_flow.infrastructure.repository.memory.survey import MemorySurveyRepos
 from agent_flow.infrastructure.repository.memory.task import MemoryTaskRepository
 from agent_flow.interfaces.api.app import create_app
 from tests.fakes import (
+    PULL_REQUEST,
     FakeDevelopmentWorkflow,
     FakePlanningWorkflow,
     FakeProductBacklog,
@@ -36,8 +37,8 @@ def run_now(job):
     job()
 
 
-def build_client(*results, tasks=None, stages=(), records=({"kind": "agent_run"},)):
-    workflow = FakeDevelopmentWorkflow(results, records=records, stages=stages)
+def build_client(*results, tasks=None, stages=(), records=({"kind": "agent_run"},), pull_requests=()):
+    workflow = FakeDevelopmentWorkflow(results, records=records, stages=stages, pull_requests=pull_requests)
     service = TaskDevelopment(tasks or MemoryTaskRepository(), workflow, MemoryDevelopmentHistory(), MACHINE, run_now)
     user_stories = UserStories(MemoryBacklogRepository(), FakeStoryWorkflow(), MACHINE, run_now)
     sprint_planning = SprintPlanning(MemorySprintRepository(), FakeProductBacklog(), MemoryBacklogRepository(), FakePlanningWorkflow(), MACHINE, run_now)
@@ -80,6 +81,14 @@ def test_answer_until_the_development_finishes():
     assert current["status"] == "finished"
     assert current["outcome"] == "completed"
     assert client.get(f"{DEVELOPMENT}/records").json() == [{"kind": "agent_run"}]
+
+
+def test_the_development_gives_the_address_of_its_pull_request():
+    client = build_client(waiting("Reply when it is reviewed."), pull_requests=[PULL_REQUEST])
+
+    client.post(DEVELOPMENT)
+
+    assert client.get(DEVELOPMENT).json()["pull_request"] == PULL_REQUEST
 
 
 def test_metrics_of_a_task_and_of_all():

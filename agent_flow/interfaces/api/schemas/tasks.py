@@ -14,6 +14,7 @@ class DevelopmentResponse(BaseModel):
     questions: list[Question]
     outcome: str | None
     summary: str | None
+    pull_request: str | None  # the address of the pull request the development opened
     mine: bool  # started on this machine, so it can be answered, retried or abandoned here
 
     @classmethod
@@ -27,6 +28,7 @@ class DevelopmentResponse(BaseModel):
             questions=development.questions,
             outcome=development.outcome,
             summary=development.summary,
+            pull_request=development.pull_request,
             mine=development.machine == machine,
         )
 

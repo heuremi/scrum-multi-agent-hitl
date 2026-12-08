@@ -141,7 +141,17 @@ class TaskDevelopment:
                 development.finish(outcome, summary)
             case None:
                 development.stop()
+        if result is not None:
+            development.pull_request = self._pull_request(development.id) or development.pull_request
         self.tasks.save(task)
+
+    def _pull_request(self, development_id: str) -> str | None:
+        """The address of the pull request the step left; None, with the failure logged, when it cannot be read."""
+        try:
+            return self.workflow.pull_request(development_id)
+        except Exception:
+            logger.exception("Could not read the pull request of development %s", development_id)
+            return None
 
     def _enter(self, key: str, stage: Stage) -> None:
         """Save the stage that began; a failure is logged and the step goes on."""
