@@ -16,8 +16,9 @@ router = APIRouter(prefix="/sprint", tags=["sprint planning"])
 
 @router.get("", response_model=SprintResponse)
 def current_sprint(service: SprintPlanningDep):
-    """The current sprint, the tasks of each story once published, and its current planning."""
-    return SprintResponse.from_sprint(service.current_sprint(), service.machine)
+    """The current sprint, the tasks of each story once published, the pending tasks, and its current planning."""
+    sprint = service.current_sprint()
+    return SprintResponse.from_sprint(sprint, service.machine, service.pending_tasks(sprint))
 
 
 @router.post("/planning", status_code=202, response_model=PlanningResponse)

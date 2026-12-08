@@ -11,6 +11,7 @@ from agent_flow.application.ports import (
     PublishedSprint,
     SprintRepository,
     StepResult,
+    TaskRepository,
     WaitingForAnswer,
 )
 from agent_flow.domain.backlog import Backlog, NoKickoff
@@ -20,7 +21,15 @@ from agent_flow.domain.outcomes import COMPLETED
 from agent_flow.domain.planning import Planning
 from agent_flow.domain.question import Reply
 from agent_flow.domain.records import Record
-from agent_flow.domain.sprint import EmptyBacklog, NoPlanning, Sprint, sprint_dates, sprint_to_plan
+from agent_flow.domain.sprint import (
+    EmptyBacklog,
+    NoPlanning,
+    Sprint,
+    SprintNotFinished,
+    last_planned_number,
+    sprint_dates,
+    sprint_to_plan,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -33,6 +42,7 @@ class SprintPlanning:
     def __init__(
         self,
         sprints: SprintRepository,
+        tasks: TaskRepository,
         product_backlog: ProductBacklog,
         backlogs: BacklogRepository,
         workflow: PlanningWorkflow,
@@ -41,6 +51,7 @@ class SprintPlanning:
         today: Callable[[], date] = date.today,
     ):
         self.sprints = sprints
+        self.tasks = tasks
         self.product_backlog = product_backlog
         self.backlogs = backlogs
         self.workflow = workflow
@@ -50,7 +61,9 @@ class SprintPlanning:
 
     def start(self, capacity: int, weeks: int) -> Planning:
         product_goal = self._kicked_off_backlog().product_goal
-        sprint = sprint_to_plan(self.sprints.current())
+        current = self.sprints.current()
+        self._check_sprint_finished(current)
+        sprint = sprint_to_plan(current)
         planning = sprint.start_planning(str(uuid4()), self.machine, capacity, weeks)
         backlog = self.product_backlog.items()
         if not backlog:
@@ -67,6 +80,26 @@ class SprintPlanning:
         if backlog is None or not backlog.kickoff_done():
             raise NoKickoff()
         return backlog
+
+    def pending_tasks(self, current: Sprint | None) -> list[str]:
+        """The tasks of the sprint in progress that are not completed yet, given the current sprint."""
+        sprint = self._sprint_in_progress(current)
+        if sprint is None:
+            return []
+        done = {task.key for task in self.tasks.all() if task.is_done()}
+        return sprint.pending_tasks(done)
+
+    def _check_sprint_finished(self, current: Sprint | None) -> None:
+        """A new sprint is planned only once every task of the sprint in progress is completed."""
+        if pending := self.pending_tasks(current):
+            raise SprintNotFinished(last_planned_number(current), pending)
+
+    def _sprint_in_progress(self, current: Sprint | None) -> Sprint | None:
+        """The last sprint with a completed planning."""
+        number = last_planned_number(current)
+        if number is None:
+            return None
+        return current if current.number == number else self.sprints.get(number)
 
     def answer(self, reply: Reply) -> Planning:
         sprint, planning = self._current()

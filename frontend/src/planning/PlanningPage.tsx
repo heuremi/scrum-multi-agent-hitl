@@ -127,16 +127,37 @@ function SprintPlanning({ sprint }: { sprint: Sprint }) {
             <h2 className="card__title" id="next-title">
               {isPublished(planning) ? 'Siguiente sprint' : 'Otro planning'}
             </h2>
-            <p className="muted">
-              {isPublished(planning)
-                ? `Empieza el planning del Sprint ${sprint.number + 1}.`
-                : `Empieza de nuevo el planning del Sprint ${sprint.number}.`}
-            </p>
+            {sprint.pending_tasks.length === 0 && (
+              <p className="muted">
+                {isPublished(planning)
+                  ? `Empieza el planning del Sprint ${sprint.number + 1}.`
+                  : `Empieza de nuevo el planning del Sprint ${sprint.number}.`}
+              </p>
+            )}
           </div>
-          <StartForm previous={planning} />
+          {sprint.pending_tasks.length > 0 ? (
+            <SprintUnfinished tasks={sprint.pending_tasks} />
+          ) : (
+            <StartForm previous={planning} />
+          )}
         </section>
       )}
     </>
+  )
+}
+
+/** A new sprint is planned once every task of the sprint en curso is completed. */
+function SprintUnfinished({ tasks }: { tasks: string[] }) {
+  return (
+    <div className="notice">
+      <Icon name="lock" />
+      <p>
+        <strong>Primero, termina el sprint en curso</strong>
+        <br />
+        El planning del sprint siguiente empieza cuando todas las tareas del sprint en curso están completadas. Faltan:{' '}
+        {tasks.join(', ')}. <Link to="/tasks">Ir a Desarrollo de tareas</Link>
+      </p>
+    </div>
   )
 }
 

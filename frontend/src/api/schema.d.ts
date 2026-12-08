@@ -996,6 +996,8 @@ export interface components {
             sprint_backlog: {
                 [key: string]: string[];
             };
+            /** Pending Tasks */
+            pending_tasks: string[];
             planning: components["schemas"]["PlanningResponse"];
         };
         /**

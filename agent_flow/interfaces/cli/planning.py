@@ -13,6 +13,7 @@ from agent_flow.domain.sprint import (
     PartlyPublished,
     PlanningInProgress,
     SprintAlreadyPlanned,
+    SprintNotFinished,
 )
 from agent_flow.interfaces.cli.common import answer_question, confirm, print_record
 
@@ -24,6 +25,7 @@ RULE_ERRORS = (
     PartlyPublished,
     PlanningInProgress,
     SprintAlreadyPlanned,
+    SprintNotFinished,
     NotOwner,
     WrongStatus,
     StoryTrackerError,

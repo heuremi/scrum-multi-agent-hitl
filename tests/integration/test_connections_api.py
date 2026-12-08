@@ -35,7 +35,7 @@ def build_client(*connections):
         create_app(
             task_development=TaskDevelopment(tasks, sprints, FakeDevelopmentWorkflow(), MemoryDevelopmentHistory(), MACHINE, run_now),
             user_stories=UserStories(backlogs, FakeStoryWorkflow(), MACHINE, run_now),
-            sprint_planning=SprintPlanning(sprints, FakeProductBacklog(), backlogs, FakePlanningWorkflow(), MACHINE, run_now),
+            sprint_planning=SprintPlanning(sprints, tasks, FakeProductBacklog(), backlogs, FakePlanningWorkflow(), MACHINE, run_now),
             sprint_burndown=SprintBurndown(sprints, FakePlanningWorkflow(), tasks, FakeDevelopmentWorkflow()),
             surveys=Surveys(FakeQuestionnaires(), MemorySurveyRepository(), tasks, sprints, backlogs, MACHINE),
             connections=Connections(list(connections)),
