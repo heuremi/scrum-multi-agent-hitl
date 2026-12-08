@@ -29,6 +29,11 @@ class NoRun(Exception):
         super().__init__("The backlog has no run")
 
 
+class NoKickoff(Exception):
+    def __init__(self):
+        super().__init__("The kickoff is not done: generate the backlog and finish it before planning a sprint")
+
+
 @dataclass
 class Backlog:
     """The user stories written for one instruction and its context, and the runs that wrote them.
@@ -71,6 +76,10 @@ class Backlog:
     def finished_runs(self) -> list[StoryRun]:
         """The runs that saved their stories, in order; the abandoned and the open ones are left out."""
         return [run for run in self.runs if run.status == RunStatus.FINISHED]
+
+    def kickoff_done(self) -> bool:
+        """The kickoff is done once a generate run finished: its Product Goal was approved and its stories saved."""
+        return any(run.flow == Flow.GENERATE for run in self.finished_runs())
 
     def story(self, story_id: str) -> UserStory:
         for story in self.stories:
