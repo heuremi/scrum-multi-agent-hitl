@@ -1,5 +1,6 @@
 from fastapi import FastAPI
 
+from agent_flow.application.ports import DocumentReader
 from agent_flow.application.use_cases.connections import Connections
 from agent_flow.application.use_cases.sprint_burndown import SprintBurndown
 from agent_flow.application.use_cases.sprint_planning import SprintPlanning
@@ -27,8 +28,10 @@ def create_app(
     sprint_burndown: SprintBurndown,
     surveys: Surveys,
     connections: Connections,
+    document_reader: DocumentReader,
 ) -> FastAPI:
     app = FastAPI(title="Scrum multi-agent")
+    app.state.document_reader = document_reader
     app.state.task_development = task_development
     app.state.user_stories = user_stories
     app.state.sprint_planning = sprint_planning

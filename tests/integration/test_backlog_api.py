@@ -1,6 +1,9 @@
+import base64
+
 import pytest
 from fastapi.testclient import TestClient
 
+from agent_flow.application.ports import UnreadableDocument
 from agent_flow.application.use_cases.connections import Connections
 from agent_flow.application.use_cases.sprint_burndown import SprintBurndown
 from agent_flow.application.use_cases.sprint_planning import SprintPlanning
@@ -15,9 +18,11 @@ from agent_flow.infrastructure.repository.memory.sprint import MemorySprintRepos
 from agent_flow.infrastructure.repository.memory.survey import MemorySurveyRepository
 from agent_flow.infrastructure.repository.memory.task import MemoryTaskRepository
 from agent_flow.interfaces.api.app import create_app
+from agent_flow.interfaces.api.schemas.backlog import MAX_DOCUMENT_BASE64
 from tests.fakes import (
     QUESTION,
     FakeDevelopmentWorkflow,
+    FakeDocumentReader,
     FakePlanningWorkflow,
     FakeProductBacklog,
     FakeQuestionnaires,
@@ -46,7 +51,7 @@ def approved(number):
     return {**new_story(number, DRAFT), "status": APPROVED}
 
 
-def build_client(*steps, backlogs=None, machine=MACHINE, run_in_background=run_now, records=()):
+def build_client(*steps, backlogs=None, machine=MACHINE, run_in_background=run_now, records=(), document_reader=None):
     workflow = FakeStoryWorkflow(steps, records)
     user_stories = UserStories(backlogs or MemoryBacklogRepository(), workflow, machine, run_in_background)
     task_development = TaskDevelopment(MemoryTaskRepository(), MemorySprintRepository(), FakeDevelopmentWorkflow(), MemoryDevelopmentHistory(), machine, run_now)
@@ -61,6 +66,7 @@ def build_client(*steps, backlogs=None, machine=MACHINE, run_in_background=run_n
             sprint_burndown=sprint_burndown,
             surveys=surveys,
             connections=Connections([]),
+            document_reader=document_reader or FakeDocumentReader(),
         )
     )
 
@@ -252,3 +258,60 @@ def test_metrics_of_each_flow_of_the_finished_runs():
     assert (metrics["generate"]["product_goal_iterations"], metrics["generate"]["total_tokens"]) == (None, 0)
     assert (metrics["add"]["runs"], metrics["add"]["story_acceptance_rate"]) == (0, None)
     assert (metrics["refine"]["refined_versions"], metrics["refine"]["average_refinements_to_approve"]) == (0, None)
+
+
+PDF = b"%PDF-1.4 fake"
+ENCODED = base64.b64encode(PDF).decode()
+
+
+def test_generate_reads_the_document_as_the_context():
+    reader = FakeDocumentReader(text="Text of the PDF")
+    client = build_client(waiting(), document_reader=reader)
+
+    response = client.post("/api/backlog", json={"instruction": "Write the stories", "document": ENCODED})
+
+    assert response.status_code == 202
+    assert reader.received == [PDF]
+    assert client.get("/api/backlog").json()["context"] == "Text of the PDF"
+
+
+def test_an_unreadable_document_answers_422():
+    reader = FakeDocumentReader(error=UnreadableDocument("The document has no text to read"))
+    client = build_client(waiting(), document_reader=reader)
+
+    response = client.post("/api/backlog", json={"instruction": "Write the stories", "document": ENCODED})
+
+    assert response.status_code == 422
+    assert response.json()["detail"] == "The document has no text to read"
+    assert client.get("/api/backlog").status_code == 404
+
+
+def test_context_and_document_together_answer_422():
+    reader = FakeDocumentReader()
+    client = build_client(waiting(), document_reader=reader)
+
+    response = client.post("/api/backlog", json={**GENERATE, "document": ENCODED})
+
+    assert response.status_code == 422
+    assert reader.received == []
+
+
+def test_a_document_over_the_limit_answers_422():
+    reader = FakeDocumentReader()
+    client = build_client(waiting(), document_reader=reader)
+
+    document = "A" * (MAX_DOCUMENT_BASE64 + 4)
+    response = client.post("/api/backlog", json={"instruction": "Write the stories", "document": document})
+
+    assert response.status_code == 422
+    assert reader.received == []
+
+
+def test_a_document_that_is_not_base64_answers_422():
+    reader = FakeDocumentReader()
+    client = build_client(waiting(), document_reader=reader)
+
+    response = client.post("/api/backlog", json={"instruction": "Write the stories", "document": "no-es-base64!"})
+
+    assert response.status_code == 422
+    assert reader.received == []

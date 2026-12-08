@@ -107,6 +107,34 @@
   resize: vertical;
 }
 
+/* A PDF chosen as the context: its text is not shown, only the file that goes to the agent. */
+.stories-start__pdf {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  padding: 0.75rem 0.875rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-sunken);
+  color: var(--ink);
+}
+
+.stories-start__pdf-text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.stories-start__pdf-text strong {
+  font-weight: 600;
+}
+
+.stories-start__pdf .button {
+  margin-left: auto;
+  min-height: 2.125rem;
+  padding: 0.25rem 0.75rem;
+  font-size: 0.875rem;
+}
+
 .stories-start .input[aria-invalid='true'] {
   border-color: var(--text-stopped);
 }
@@ -253,7 +281,7 @@
   }
 }
 
-/* On touch, a decided station's state and the file button take a fingertip (44px); the state still reads as one line. */
+/* On touch, a decided station's state and the file buttons (Cargar archivo, Quitar) take a fingertip (44px); the state still reads as one line. */
 @media (pointer: coarse) {
   .station-toggle {
     position: relative;
@@ -265,7 +293,8 @@
     inset: -0.5rem 0;
   }
 
-  .stories-start__file {
+  .stories-start__file,
+  .stories-start__pdf .button {
     min-height: 2.75rem;
   }
 }

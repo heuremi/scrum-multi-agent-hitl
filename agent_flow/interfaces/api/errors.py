@@ -1,7 +1,7 @@
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
-from agent_flow.application.ports import StoryTrackerError
+from agent_flow.application.ports import StoryTrackerError, UnreadableDocument
 from agent_flow.domain.backlog import BacklogExists, NoBacklog, NoKickoff, NoRun, RunInProgress, StoryNotFound
 from agent_flow.domain.development import MachineBusy, NotOwner, WrongStatus
 from agent_flow.domain.planning import NotOwner as NotPlanningOwner
@@ -54,6 +54,7 @@ STATUS_CODES = {
     NoKickoff: 409,
     WrongPlanningStatus: 409,
     StoryTrackerError: 502,
+    UnreadableDocument: 422,
     InvalidSurveyAnswer: 422,
     NoSession: 404,
     SurveyAlreadyAnswered: 409,

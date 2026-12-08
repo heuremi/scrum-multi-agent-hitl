@@ -797,12 +797,17 @@ export interface components {
             /** Product Goal Approved */
             product_goal_approved: boolean | null;
         };
-        /** GenerateRequest */
+        /**
+         * GenerateRequest
+         * @description context is the pasted text; document is a PDF in base64 whose text becomes the context. One or the other.
+         */
         GenerateRequest: {
             /** Instruction */
             instruction: string;
             /** Context */
-            context: string;
+            context?: string | null;
+            /** Document */
+            document?: string | null;
         };
         /** HTTPValidationError */
         HTTPValidationError: {

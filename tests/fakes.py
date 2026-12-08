@@ -6,6 +6,7 @@ from agent_flow.application.ports import (
     Connection,
     Developer,
     DevelopmentWorkflow,
+    DocumentReader,
     Finished,
     PlanningWorkflow,
     ProductBacklog,
@@ -39,6 +40,21 @@ QUESTIONNAIRE = Questionnaire(
         SurveyQuestion("change", QuestionType.OPEN, "¿Qué cambiarías de la sesión?", False),
     ),
 )
+
+
+class FakeDocumentReader(DocumentReader):
+    """Returns the same text for any document, or raises the given error; keeps what it received."""
+
+    def __init__(self, text="Document text", error=None):
+        self._text = text
+        self.error = error
+        self.received: list[bytes] = []
+
+    def text(self, content: bytes) -> str:
+        self.received.append(content)
+        if self.error:
+            raise self.error
+        return self._text
 
 
 class FakeQuestionnaires(Questionnaires):

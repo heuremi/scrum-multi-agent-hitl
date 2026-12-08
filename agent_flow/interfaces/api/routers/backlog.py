@@ -2,7 +2,7 @@ from typing import Any
 
 from fastapi import APIRouter
 
-from agent_flow.interfaces.api.dependencies import UserStoriesDep
+from agent_flow.interfaces.api.dependencies import DocumentReaderDep, UserStoriesDep
 from agent_flow.interfaces.api.schemas.answers import AnswerRequest
 from agent_flow.interfaces.api.schemas.backlog import (
     AddStoryRequest,
@@ -23,9 +23,11 @@ def get_backlog(service: UserStoriesDep):
 
 
 @router.post("", status_code=202, response_model=StoryRunResponse)
-def generate(body: GenerateRequest, service: UserStoriesDep):
+def generate(body: GenerateRequest, service: UserStoriesDep, reader: DocumentReaderDep):
     """Create the backlog and write its stories (only once); the first step runs in the background."""
-    return StoryRunResponse.from_run(service.generate(body.instruction, body.context), service.machine)
+    content = body.document_bytes()
+    context = reader.text(content) if content is not None else body.context
+    return StoryRunResponse.from_run(service.generate(body.instruction, context), service.machine)
 
 
 @router.post("/stories", status_code=202, response_model=StoryRunResponse)

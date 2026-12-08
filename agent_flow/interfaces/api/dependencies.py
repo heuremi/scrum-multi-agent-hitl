@@ -2,6 +2,7 @@ from typing import Annotated
 
 from fastapi import Depends, Request
 
+from agent_flow.application.ports import DocumentReader
 from agent_flow.application.use_cases.connections import Connections
 from agent_flow.application.use_cases.sprint_burndown import SprintBurndown
 from agent_flow.application.use_cases.sprint_planning import SprintPlanning
@@ -22,6 +23,13 @@ def get_user_stories(request: Request) -> UserStories:
 
 
 UserStoriesDep = Annotated[UserStories, Depends(get_user_stories)]
+
+
+def get_document_reader(request: Request) -> DocumentReader:
+    return request.app.state.document_reader
+
+
+DocumentReaderDep = Annotated[DocumentReader, Depends(get_document_reader)]
 
 
 def get_sprint_planning(request: Request) -> SprintPlanning:
