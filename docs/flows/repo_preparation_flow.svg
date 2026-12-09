@@ -1,0 +1,71 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1510" height="490" viewBox="0 0 1510 490" font-family="Segoe UI, Helvetica, Arial, sans-serif">
+<title>Repo preparation flow</title>
+<defs>
+<marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M2 1L8 5L2 9" fill="none" stroke="#5F5E5A" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></marker>
+</defs>
+<rect x="0" y="0" width="1510" height="490" fill="#FFFFFF"/>
+<g fill="none" stroke="#5F5E5A" stroke-width="1.5">
+<path d="M70 202 L70 130 L228 130" marker-end="url(#arrow)"/>
+<path d="M70 238 L70 310 L228 310" marker-end="url(#arrow)"/>
+<line x1="420" y1="130" x2="498" y2="130" marker-end="url(#arrow)"/>
+<path d="M595 102 L595 60 L325 60 L325 100" marker-end="url(#arrow)"/>
+<path d="M690 130 L740 130 L740 208 L788 208" marker-end="url(#arrow)"/>
+<path d="M420 310 L740 310 L740 232 L788 232" marker-end="url(#arrow)"/>
+<line x1="855" y1="192" x2="855" y2="110" marker-end="url(#arrow)"/>
+<line x1="915" y1="108" x2="915" y2="190" marker-end="url(#arrow)"/>
+<line x1="980" y1="220" x2="1088" y2="220" marker-end="url(#arrow)"/>
+<line x1="1280" y1="220" x2="1398" y2="220" marker-end="url(#arrow)"/>
+<path d="M1155 248 L1155 290 L915 290 L915 250" marker-end="url(#arrow)"/>
+<path d="M855 248 L855 390 L1088 390" marker-end="url(#arrow)"/>
+<line x1="1215" y1="248" x2="1215" y2="360" marker-end="url(#arrow)"/>
+<path d="M1280 390 L1440 390 L1440 240" marker-end="url(#arrow)"/>
+</g>
+<g font-size="14" font-weight="500" text-anchor="middle" dominant-baseline="central">
+<rect x="30" y="202" width="80" height="36" rx="8" fill="#F1EFE8" stroke="#888780" stroke-width="0.5"/>
+<text x="70" y="220" fill="#2C2C2A">Start</text>
+<rect x="230" y="102" width="190" height="56" rx="8" fill="#E1F5EE" stroke="#0F6E56" stroke-width="0.5"/>
+<text x="325" y="120" fill="#085041">ask_repo_url</text>
+<rect x="500" y="102" width="190" height="56" rx="8" fill="#E6F1FB" stroke="#185FA5" stroke-width="0.5"/>
+<text x="595" y="120" fill="#0C447C">clone_repo</text>
+<rect x="230" y="282" width="190" height="56" rx="8" fill="#E1F5EE" stroke="#0F6E56" stroke-width="0.5"/>
+<text x="325" y="300" fill="#085041">changes_check</text>
+<rect x="790" y="192" width="190" height="56" rx="8" fill="#EEEDFE" stroke="#534AB7" stroke-width="0.5"/>
+<text x="885" y="210" fill="#3C3489">preparer</text>
+<rect x="790" y="52" width="190" height="56" rx="8" fill="#E1F5EE" stroke="#0F6E56" stroke-width="0.5"/>
+<text x="885" y="70" fill="#085041">human_help</text>
+<rect x="1090" y="192" width="190" height="56" rx="8" fill="#E1F5EE" stroke="#0F6E56" stroke-width="0.5"/>
+<text x="1185" y="210" fill="#085041">human_repo_review</text>
+<rect x="1090" y="362" width="190" height="56" rx="8" fill="#FAECE7" stroke="#993C1D" stroke-width="0.5"/>
+<text x="1185" y="380" fill="#712B13">repo_limit_reached</text>
+<rect x="1400" y="202" width="80" height="36" rx="8" fill="#F1EFE8" stroke="#888780" stroke-width="0.5"/>
+<text x="1440" y="220" fill="#2C2C2A">End</text>
+</g>
+<g font-size="12" text-anchor="middle" dominant-baseline="central">
+<text x="325" y="140" fill="#0F6E56">pause, asks the repo URL</text>
+<text x="595" y="140" fill="#185FA5">git clone into the workdir</text>
+<text x="325" y="320" fill="#0F6E56">pause if uncommitted changes</text>
+<text x="885" y="230" fill="#534AB7">OpenCode, repo agent</text>
+<text x="885" y="90" fill="#0F6E56">pause, asks for help</text>
+<text x="1185" y="230" fill="#0F6E56">pause + is_approved()</text>
+<text x="1185" y="400" fill="#993C1D">attempts exhausted</text>
+<text x="150" y="118" fill="#5F5E5A">not a repository</text>
+<text x="150" y="298" fill="#5F5E5A">already a repository</text>
+<text x="460" y="48" fill="#5F5E5A">clone failed</text>
+<text x="715" y="118" fill="#5F5E5A">cloned</text>
+<text x="1035" y="208" fill="#5F5E5A">repo ready</text>
+<text x="1340" y="208" fill="#5F5E5A">approved</text>
+<text x="1035" y="278" fill="#5F5E5A">changes</text>
+<text x="847" y="150" fill="#5F5E5A" text-anchor="end">not ready</text>
+<text x="923" y="150" fill="#5F5E5A" text-anchor="start">feedback</text>
+</g>
+<g font-size="12" dominant-baseline="central" fill="#5F5E5A">
+<rect x="230" y="454" width="12" height="12" rx="2" fill="#EEEDFE" stroke="#534AB7" stroke-width="0.5"/>
+<text x="248" y="460">OpenCode agent</text>
+<rect x="380" y="454" width="12" height="12" rx="2" fill="#E1F5EE" stroke="#0F6E56" stroke-width="0.5"/>
+<text x="398" y="460">human pause</text>
+<rect x="520" y="454" width="12" height="12" rx="2" fill="#E6F1FB" stroke="#185FA5" stroke-width="0.5"/>
+<text x="538" y="460">system step</text>
+<rect x="650" y="454" width="12" height="12" rx="2" fill="#FAECE7" stroke="#993C1D" stroke-width="0.5"/>
+<text x="668" y="460">limit exit</text>
+</g>
+</svg>

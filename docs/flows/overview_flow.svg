@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1650" height="380" viewBox="0 0 1650 380" font-family="Segoe UI, Helvetica, Arial, sans-serif">
+<title>Overview of the flows</title>
+<defs>
+<marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M2 1L8 5L2 9" fill="none" stroke="#5F5E5A" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></marker>
+<linearGradient id="both" x1="0" x2="1" y1="0" y2="0"><stop offset="50%" stop-color="#FAEEDA"/><stop offset="50%" stop-color="#EEEDFE"/></linearGradient>
+</defs>
+<rect x="0" y="0" width="1650" height="380" fill="#FFFFFF"/>
+<g fill="#FAFAF7" stroke="#888780" stroke-width="1" stroke-dasharray="5 4">
+<rect x="160" y="90" width="250" height="150" rx="10"/>
+<rect x="530" y="90" width="250" height="150" rx="10"/>
+<rect x="900" y="90" width="540" height="150" rx="10"/>
+</g>
+<g fill="none" stroke="#5F5E5A" stroke-width="1.5">
+<line x1="110" y1="180" x2="188" y2="180" marker-end="url(#arrow)"/>
+<line x1="380" y1="180" x2="558" y2="180" marker-end="url(#arrow)"/>
+<line x1="750" y1="180" x2="928" y2="180" marker-end="url(#arrow)"/>
+<line x1="1120" y1="180" x2="1218" y2="180" marker-end="url(#arrow)"/>
+<line x1="1410" y1="180" x2="1538" y2="180" marker-end="url(#arrow)"/>
+<path d="M1025 208 L1025 300 L1580 300 L1580 200" marker-end="url(#arrow)"/>
+<path d="M1170 90 L1170 50 L655 50 L655 88" marker-end="url(#arrow)"/>
+</g>
+<g font-size="14" font-weight="500" text-anchor="middle" dominant-baseline="central">
+<rect x="30" y="162" width="80" height="36" rx="8" fill="#F1EFE8" stroke="#888780" stroke-width="0.5"/>
+<text x="70" y="180" fill="#2C2C2A">Start</text>
+<rect x="190" y="152" width="190" height="56" rx="8" fill="#FAEEDA" stroke="#854F0B" stroke-width="0.5"/>
+<text x="285" y="170" fill="#633806">user_stories</text>
+<rect x="560" y="152" width="190" height="56" rx="8" fill="url(#both)" stroke="#888780" stroke-width="0.5"/>
+<text x="655" y="170" fill="#2C2C2A">planning</text>
+<rect x="930" y="152" width="190" height="56" rx="8" fill="#EEEDFE" stroke="#534AB7" stroke-width="0.5"/>
+<text x="1025" y="170" fill="#3C3489">prepare_repo</text>
+<rect x="1220" y="152" width="190" height="56" rx="8" fill="#EEEDFE" stroke="#534AB7" stroke-width="0.5"/>
+<text x="1315" y="170" fill="#3C3489">development</text>
+<rect x="1540" y="162" width="80" height="36" rx="8" fill="#F1EFE8" stroke="#888780" stroke-width="0.5"/>
+<text x="1580" y="180" fill="#2C2C2A">End</text>
+</g>
+<g font-size="12" text-anchor="middle" dominant-baseline="central">
+<text x="285" y="190" fill="#854F0B">Product Goal and stories</text>
+<text x="655" y="190" fill="#444441">goal, selection and tasks</text>
+<text x="1025" y="190" fill="#534AB7">branch of the task ready</text>
+<text x="1315" y="190" fill="#534AB7">plan, code and pull request</text>
+<text x="285" y="134" fill="#888780">see user_stories_flow</text>
+<text x="655" y="134" fill="#888780">see planning_flow</text>
+<text x="1025" y="134" fill="#888780">see repo_preparation_flow</text>
+<text x="1315" y="134" fill="#888780">see development_flow</text>
+<text x="470" y="168" fill="#5F5E5A">kickoff done</text>
+<text x="840" y="168" fill="#5F5E5A">sprint planned</text>
+<text x="1170" y="168" fill="#5F5E5A">repo ready</text>
+<text x="1492" y="168" fill="#5F5E5A">task finished</text>
+<text x="1300" y="288" fill="#5F5E5A">repo not ready</text>
+<text x="912" y="38" fill="#5F5E5A">every task of the sprint completed: next sprint</text>
+</g>
+<g font-size="12" dominant-baseline="central" fill="#5F5E5A">
+<text x="176" y="108">kickoff</text>
+<text x="546" y="108">sprint_planning</text>
+<text x="916" y="108">implementation (one run per task)</text>
+<rect x="160" y="344" width="12" height="12" rx="2" fill="#FAEEDA" stroke="#854F0B" stroke-width="0.5"/>
+<text x="178" y="350">Product Owner (PO) agent</text>
+<rect x="360" y="344" width="12" height="12" rx="2" fill="#EEEDFE" stroke="#534AB7" stroke-width="0.5"/>
+<text x="378" y="350">Developer agent (OpenCode)</text>
+<rect x="570" y="344" width="12" height="12" rx="2" fill="#FAFAF7" stroke="#888780" stroke-width="1" stroke-dasharray="3 2"/>
+<text x="588" y="350">ceremony</text>
+<text x="690" y="350">Every flow pauses for human review; the details are in each flow's diagram.</text>
+</g>
+</svg>

@@ -1,0 +1,84 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="2140" height="470" viewBox="0 0 2140 470" font-family="Segoe UI, Helvetica, Arial, sans-serif">
+<title>Development flow</title>
+<defs>
+<marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M2 1L8 5L2 9" fill="none" stroke="#5F5E5A" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></marker>
+</defs>
+<rect x="0" y="0" width="2140" height="470" fill="#FFFFFF"/>
+<g fill="none" stroke="#5F5E5A" stroke-width="1.5">
+<line x1="110" y1="210" x2="158" y2="210" marker-end="url(#arrow)"/>
+<line x1="350" y1="210" x2="398" y2="210" marker-end="url(#arrow)"/>
+<line x1="590" y1="210" x2="668" y2="210" marker-end="url(#arrow)"/>
+<line x1="860" y1="210" x2="908" y2="210" marker-end="url(#arrow)"/>
+<line x1="1100" y1="210" x2="1178" y2="210" marker-end="url(#arrow)"/>
+<line x1="1370" y1="210" x2="1448" y2="210" marker-end="url(#arrow)"/>
+<line x1="1640" y1="210" x2="1718" y2="210" marker-end="url(#arrow)"/>
+<line x1="1910" y1="210" x2="2028" y2="210" marker-end="url(#arrow)"/>
+<path d="M495 182 L495 140 L255 140 L255 180" marker-end="url(#arrow)"/>
+<path d="M1005 182 L1005 140 L795 140 L795 180" marker-end="url(#arrow)"/>
+<path d="M1785 182 L1785 140 L1545 140 L1545 180" marker-end="url(#arrow)"/>
+<path d="M1845 182 L1845 80 L735 80 L735 180" marker-end="url(#arrow)"/>
+<line x1="495" y1="238" x2="495" y2="298" marker-end="url(#arrow)"/>
+<line x1="1005" y1="238" x2="1005" y2="298" marker-end="url(#arrow)"/>
+<path d="M495 356 L495 400 L2070 400 L2070 230" marker-end="url(#arrow)"/>
+<path d="M1005 356 L1005 400"/>
+<path d="M1275 238 L1275 400"/>
+</g>
+<g fill="#5F5E5A">
+<circle cx="1005" cy="400" r="2.5"/>
+<circle cx="1275" cy="400" r="2.5"/>
+</g>
+<g font-size="14" font-weight="500" text-anchor="middle" dominant-baseline="central">
+<rect x="30" y="192" width="80" height="36" rx="8" fill="#F1EFE8" stroke="#888780" stroke-width="0.5"/>
+<text x="70" y="210" fill="#2C2C2A">Start</text>
+<rect x="160" y="182" width="190" height="56" rx="8" fill="#EEEDFE" stroke="#534AB7" stroke-width="0.5"/>
+<text x="255" y="200" fill="#3C3489">planner</text>
+<rect x="400" y="182" width="190" height="56" rx="8" fill="#E1F5EE" stroke="#0F6E56" stroke-width="0.5"/>
+<text x="495" y="200" fill="#085041">human_plan_review</text>
+<rect x="400" y="300" width="190" height="56" rx="8" fill="#FAECE7" stroke="#993C1D" stroke-width="0.5"/>
+<text x="495" y="318" fill="#712B13">badly_specified</text>
+<rect x="670" y="182" width="190" height="56" rx="8" fill="#EEEDFE" stroke="#534AB7" stroke-width="0.5"/>
+<text x="765" y="200" fill="#3C3489">coder</text>
+<rect x="910" y="182" width="190" height="56" rx="8" fill="#E1F5EE" stroke="#0F6E56" stroke-width="0.5"/>
+<text x="1005" y="200" fill="#085041">human_code_review</text>
+<rect x="910" y="300" width="190" height="56" rx="8" fill="#FAECE7" stroke="#993C1D" stroke-width="0.5"/>
+<text x="1005" y="318" fill="#712B13">review_limit_reached</text>
+<rect x="1180" y="182" width="190" height="56" rx="8" fill="#EEEDFE" stroke="#534AB7" stroke-width="0.5"/>
+<text x="1275" y="200" fill="#3C3489">deliver</text>
+<rect x="1450" y="182" width="190" height="56" rx="8" fill="#E1F5EE" stroke="#0F6E56" stroke-width="0.5"/>
+<text x="1545" y="200" fill="#085041">pull_request_review</text>
+<rect x="1720" y="182" width="190" height="56" rx="8" fill="#EEEDFE" stroke="#534AB7" stroke-width="0.5"/>
+<text x="1815" y="200" fill="#3C3489">check_pull_request</text>
+<rect x="2030" y="192" width="80" height="36" rx="8" fill="#F1EFE8" stroke="#888780" stroke-width="0.5"/>
+<text x="2070" y="210" fill="#2C2C2A">End</text>
+</g>
+<g font-size="12" text-anchor="middle" dominant-baseline="central">
+<text x="255" y="220" fill="#534AB7">OpenCode, plan agent</text>
+<text x="495" y="220" fill="#0F6E56">pause + is_approved()</text>
+<text x="495" y="338" fill="#993C1D">plan tries exhausted</text>
+<text x="765" y="220" fill="#534AB7">OpenCode, build agent</text>
+<text x="1005" y="220" fill="#0F6E56">pause + is_approved()</text>
+<text x="1005" y="338" fill="#993C1D">code reviews exhausted</text>
+<text x="1275" y="220" fill="#534AB7">OpenCode, deliver agent</text>
+<text x="1545" y="220" fill="#0F6E56">pause until the PR is reviewed</text>
+<text x="1815" y="220" fill="#534AB7">OpenCode, review_check agent</text>
+<text x="375" y="128" fill="#5F5E5A">changes</text>
+<text x="900" y="128" fill="#5F5E5A">changes</text>
+<text x="1665" y="128" fill="#5F5E5A">pending</text>
+<text x="1290" y="68" fill="#5F5E5A">changes requested</text>
+<text x="630" y="198" fill="#5F5E5A">approved</text>
+<text x="1140" y="198" fill="#5F5E5A">approved</text>
+<text x="1410" y="198" fill="#5F5E5A">PR opened</text>
+<text x="1680" y="198" fill="#5F5E5A">reviewed</text>
+<text x="1970" y="182" fill="#5F5E5A">approved, merged</text>
+<text x="1970" y="197" fill="#5F5E5A">or closed</text>
+</g>
+<g font-size="12" dominant-baseline="central" fill="#5F5E5A">
+<text x="1287" y="320">commit failed</text>
+<rect x="160" y="434" width="12" height="12" rx="2" fill="#EEEDFE" stroke="#534AB7" stroke-width="0.5"/>
+<text x="178" y="440">OpenCode agent</text>
+<rect x="310" y="434" width="12" height="12" rx="2" fill="#E1F5EE" stroke="#0F6E56" stroke-width="0.5"/>
+<text x="328" y="440">human pause</text>
+<rect x="450" y="434" width="12" height="12" rx="2" fill="#FAECE7" stroke="#993C1D" stroke-width="0.5"/>
+<text x="468" y="440">limit exit</text>
+</g>
+</svg>
