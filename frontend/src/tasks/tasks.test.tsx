@@ -292,7 +292,28 @@ test('a rejected start shows the message of the API', async () => {
   expect((await screen.findByRole('alert')).textContent).toContain('SCRUM-25 already has an open development')
 })
 
+const REPO_URL = "The working directory /w is empty. Reply with the URL of the project's repository to clone it there."
+
 test('answering sends the text and shows the Developer working again', async () => {
+  replies['GET /api/tasks/SCRUM-25/development'] = {
+    body: development({ stage: 'prepare_repo', question: REPO_URL }),
+  }
+  replies['POST /api/tasks/SCRUM-25/development/answer'] = {
+    status: 202,
+    body: development({ status: 'running', question: null }),
+  }
+
+  renderAt('/tasks/SCRUM-25')
+  expect(await screen.findByText(/The working directory/)).toBeTruthy()
+  expect(screen.queryByRole('button', { name: 'Aprobar' })).toBeNull()
+  fireEvent.change(screen.getByLabelText('Tu respuesta'), { target: { value: 'https://github.com/acme/app' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Responder' }))
+
+  expect(await screen.findByText(/El Developer está trabajando/)).toBeTruthy()
+  expect(sent('POST /api/tasks/SCRUM-25/development/answer')[0].body).toEqual({ answer: 'https://github.com/acme/app' })
+})
+
+test('approving sends «yes» without writing', async () => {
   replies['GET /api/tasks/SCRUM-25/development'] = { body: development() }
   replies['POST /api/tasks/SCRUM-25/development/answer'] = {
     status: 202,
@@ -300,9 +321,44 @@ test('answering sends the text and shows the Developer working again', async () 
   }
 
   renderAt('/tasks/SCRUM-25')
-  expect(await screen.findByText(/Proposed plan:/)).toBeTruthy()
-  fireEvent.change(screen.getByLabelText('Tu respuesta'), { target: { value: 'yes' } })
-  fireEvent.click(screen.getByRole('button', { name: 'Responder' }))
+  const approve = await screen.findByRole('button', { name: 'Aprobar' })
+  expect((screen.getByRole('button', { name: 'Pedir cambios' }) as HTMLButtonElement).disabled).toBe(true)
+  fireEvent.click(approve)
+
+  expect(await screen.findByText(/El Developer está trabajando/)).toBeTruthy()
+  expect(sent('POST /api/tasks/SCRUM-25/development/answer')[0].body).toEqual({ answer: 'yes' })
+})
+
+test('asking for changes sends the text written', async () => {
+  replies['GET /api/tasks/SCRUM-25/development'] = { body: development() }
+  replies['POST /api/tasks/SCRUM-25/development/answer'] = {
+    status: 202,
+    body: development({ status: 'running', question: null }),
+  }
+
+  renderAt('/tasks/SCRUM-25')
+  await screen.findByRole('button', { name: 'Aprobar' })
+  fireEvent.change(screen.getByLabelText('Tu respuesta'), { target: { value: 'Add a test for sumar.' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Pedir cambios' }))
+
+  expect(await screen.findByText(/El Developer está trabajando/)).toBeTruthy()
+  expect(sent('POST /api/tasks/SCRUM-25/development/answer')[0].body).toEqual({ answer: 'Add a test for sumar.' })
+})
+
+test('approving with text written asks before discarding it', async () => {
+  replies['GET /api/tasks/SCRUM-25/development'] = { body: development() }
+  replies['POST /api/tasks/SCRUM-25/development/answer'] = {
+    status: 202,
+    body: development({ status: 'running', question: null }),
+  }
+
+  renderAt('/tasks/SCRUM-25')
+  await screen.findByRole('button', { name: 'Aprobar' })
+  fireEvent.change(screen.getByLabelText('Tu respuesta'), { target: { value: 'Add a test.' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Aprobar' }))
+  expect(screen.getByText('¿Aprobar sin enviar lo que escribiste? Tu texto se descarta.')).toBeTruthy()
+  expect(sent('POST /api/tasks/SCRUM-25/development/answer')).toHaveLength(0)
+  fireEvent.click(screen.getByRole('button', { name: 'Sí, aprobar' }))
 
   expect(await screen.findByText(/El Developer está trabajando/)).toBeTruthy()
   expect(sent('POST /api/tasks/SCRUM-25/development/answer')[0].body).toEqual({ answer: 'yes' })
@@ -457,8 +513,7 @@ test('answering keeps the question, the answer and the activity of that step', a
   FakeEventSource.streams[0].send(0, { kind: 'tool', title: 'read: README.md', detail: '' })
   FakeEventSource.streams[0].send(1, { kind: 'question', title: '', detail: development().question! })
   expect(screen.getAllByText(/Proposed plan:/)).toHaveLength(1)
-  fireEvent.change(screen.getByLabelText('Tu respuesta'), { target: { value: 'yes' } })
-  fireEvent.click(screen.getByRole('button', { name: 'Responder' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Aprobar' }))
 
   expect(await screen.findByText(/El Developer está trabajando/)).toBeTruthy()
   const stream = FakeEventSource.streams[FakeEventSource.streams.length - 1]
