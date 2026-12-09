@@ -58,6 +58,14 @@ export function questionText(text: string): string {
   return text === DEVELOPER_ASKS ? 'El Developer necesita tus respuestas para seguir.' : text
 }
 
+/** The reply that approves the plan, the code or the branch. */
+export const APPROVAL = 'yes'
+
+/** The plan, the code and the branch reviews end with this phrase. */
+export function asksApproval(question: string | null): boolean {
+  return question?.includes('Reply "yes"') ?? false
+}
+
 /** A pull request as GitHub shortens it, repository and number; any other address as it is. */
 export function pullRequestLabel(address: string): string {
   const found = address.match(/github\.com\/[^/]+\/([^/]+)\/pull\/(\d+)/)

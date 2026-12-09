@@ -18,6 +18,8 @@ import StageRail from './StageRail'
 import StatusMap from './StatusMap'
 import {
   actionsOf,
+  APPROVAL,
+  asksApproval,
   badgeOf,
   isOpen,
   outcomeLabel,
@@ -396,17 +398,20 @@ function Summary({ text, events }: { text: string; events: AgentEvent[] }) {
 function AnswerForm({ development, onHint }: { development: Development; onHint: Hint }) {
   const send = useAnswer(development.task_key)
   const abandon = useAbandon(development.task_key)
+  const approving = send.isPending && send.variables === APPROVAL
+  const review = asksApproval(development.question)
   return (
     <ReplyForm
-      placeholder="Escribe tu respuesta al Developer"
-      submitLabel="Responder"
-      sending={send.isPending}
+      placeholder={review ? 'Describe los cambios que quieres' : 'Escribe tu respuesta al Developer'}
+      submitLabel={review ? 'Pedir cambios' : 'Responder'}
+      sending={send.isPending && !approving}
       abandoning={abandon.isPending}
       error={send.error ?? abandon.error}
       abandonQuestion={abandonQuestion(development.task_key)}
       onSend={(text) => send.mutate(text)}
       onAbandon={() => abandon.mutate()}
       onHint={(action) => onHint(action === 'approve' || action === 'reject' ? 'answer' : action)}
+      approve={review ? { label: 'Aprobar', approving, onApprove: () => send.mutate(APPROVAL) } : undefined}
     />
   )
 }
