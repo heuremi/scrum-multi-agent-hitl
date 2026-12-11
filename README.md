@@ -18,29 +18,21 @@ El Developer es [OpenCode](https://opencode.ai). Trabaja en una carpeta aparte, 
 
 ## Requisitos
 
-- Python 3.12
+- Python 3.12 o superior
 - Node.js 22 (desde 22.22) o 24 en adelante
 - [OpenCode](https://opencode.ai) instalado
 - Git, con acceso de escritura al repositorio del proyecto
 - Una API key de Z.AI
 - Un proyecto Scrum en Jira, y el repositorio del proyecto en GitHub con un token de GitHub
-- Docker, opcional, para guardar las sesiones en Postgres
+- Docker.
 
 ## Instalación
 
-Crea un entorno virtual con `python -m venv .venv` y actívalo. En PowerShell se activa con `.\.venv\Scripts\Activate.ps1`. En macOS o Linux, usa `python3` y activa con `source .venv/bin/activate`. Después:
-
-```bash
-pip install -r requirements.txt
-cp .env.example .env
-cd frontend
-npm ci
-cd ..
-```
+Pon el archivo `.env` en la raíz del repositorio y configuralo.
 
 ## Configuración
 
-Las variables van en `.env`.
+Las variables que van en el `.env`.
 
 | Variable | Qué es |
 | --- | --- |
@@ -56,35 +48,29 @@ Las variables van en `.env`.
 
 ## Uso
 
+Desde la raíz del repositorio:
+
 ```bash
-# terminal 1: la API, desde la raíz del repositorio y con el venv activo
-python main.py api
-# terminal 2: el frontend
-cd frontend
-npm run dev
+.\start.ps1      # Windows, en PowerShell
+bash start.sh    # macOS o Linux
 ```
 
-La app queda en http://localhost:5173 y necesita la API corriendo. La documentación de la API está en http://127.0.0.1:8000/docs.
+El script crea el entorno virtual, instala las dependencias de Python y del frontend, levanta la API y el frontend en la misma terminal y abre la app en http://localhost:5173. Ctrl+C detiene la API y el frontend. 
+
+
+Si PowerShell no deja ejecutar scripts, usa `powershell -ExecutionPolicy Bypass -File .\start.ps1`.
+
+La app queda en http://localhost:5173 y necesita la API corriendo.
 
 ### Terminal
 
-La CLI todavía está en proceso y no se recomienda usarla. Usa la app web. Si igual la usas, `main.py cli` y `main.py planning` necesitan Postgres.
-
-```bash
-python main.py cli <key>                         # desarrolla una tarea del sprint
-python main.py cli --metrics <key>               # registros del último desarrollo terminado
-python main.py cli --abandon <key>               # cierra el desarrollo abierto
-python main.py planning --capacity 20 --weeks 2  # sprint planning
-python main.py planning --metrics [SPRINT]       # registros del último planning del sprint
-python main.py planning --abandon                # cierra el planning abierto
-python -m agent_flow.infrastructure.orchestration.langgraph.workflows.user_stories --help
-```
+La CLI todavía está en proceso y no se recomienda usarla. 
 
 ## Tests
 
 ```bash
 pip install -r requirements-dev.txt
-python -m pytest    # usa implementaciones falsas, no llama al LLM ni a OpenCode
+python -m pytest    
 lint-imports        # revisa las reglas de capas
 cd frontend
 npm test
@@ -95,6 +81,7 @@ Un test necesita un Postgres real y se salta si no lo tiene. Para correrlo, defi
 ## Estructura
 
 ```
+start.ps1, start.sh  instalan lo que falta y levantan la API y el frontend
 main.py              punto de entrada (cli, api, planning)
 agent_flow/
 ├── domain/          entidades y reglas, sin frameworks
@@ -106,4 +93,3 @@ tests/               unit/ e integration/
 docs/flows/          diagramas de los flujos
 ```
 
-El backend sigue Clean Architecture. Las dependencias apuntan hacia adentro, de `interfaces` e `infrastructure` a `application` y `domain`. `lint-imports` lo verifica con los contratos de `pyproject.toml`.
