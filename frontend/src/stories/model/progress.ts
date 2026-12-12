@@ -44,7 +44,9 @@ export function progressOf(run: StoryRun, turns: Turn[], partial: boolean): Prog
     total: null,
     current: null,
   }
-  return [...turns.filter((turn) => !turn.stopped), ...waiting].reduce(next, start)
+  const progress = [...turns.filter((turn) => !turn.stopped), ...waiting].reduce(next, start)
+  // Only the generation asks about the context; another run's questions belong to its story.
+  return run.flow === 'generate' ? progress : { ...progress, context: [] }
 }
 
 function next(progress: Progress, turn: Turn): Progress {

@@ -1,12 +1,15 @@
 import { ApiError, errorMessage } from '../api/client'
 import ErrorAlert from '../ui/ErrorAlert'
 import Icon from '../ui/Icon'
+import { MOMENT, useSurveyResponses } from '../survey/queries'
 import SessionSurvey from '../survey/SessionSurvey'
 import StatusBadge from '../ui/StatusBadge'
 import { useRunHistory } from './history'
 import EmptyLine from './line/EmptyLine'
 import Line from './line/Line'
-import { isOpen, type Backlog, type StoryRun } from './model/backlog'
+import AddStoryForm from './AddStoryForm'
+import { canAddStory, isOpen, type Backlog, type StoryRun } from './model/backlog'
+import { wordsOf } from './model/flow'
 import { progressOf } from './model/progress'
 import { badgeOf } from './model/status'
 import { useBacklog } from './queries'
@@ -72,6 +75,11 @@ function FirstGeneration() {
 function Generation({ backlog, run }: { backlog: Backlog; run: StoryRun }) {
   const history = useRunHistory(run)
   const progress = progressOf(run, history.turns, history.partial)
+  // The survey asks about the ceremony that generates the backlog, not about later runs.
+  const asksSurvey = run.mine && run.flow === 'generate' && run.status === 'finished'
+  const survey = useSurveyResponses('user_stories', run.id, asksSurvey)
+  // A story asked for now would hide the kickoff's survey for good: it is answered first.
+  const surveyDone = !asksSurvey || Boolean(survey.data?.some((response) => response.moment === MOMENT))
 
   return (
     <>
@@ -85,11 +93,10 @@ function Generation({ backlog, run }: { backlog: Backlog; run: StoryRun }) {
       {!run.mine && isOpen(run) && (
         <p className="notice">
           <Icon name="lock" />
-          Esta generación la conduce otra máquina. Solo esa máquina puede responderla, reintentarla o abandonarla.
+          {wordsOf(run.flow).otherMachine}
         </p>
       )}
-      {/* The survey asks about the ceremony that generates the backlog, not about later runs. */}
-      {run.mine && run.flow === 'generate' && run.status === 'finished' && (
+      {asksSurvey && (
         <SessionSurvey
           flow="user_stories"
           sessionId={run.id}
@@ -97,7 +104,8 @@ function Generation({ backlog, run }: { backlog: Backlog; run: StoryRun }) {
         />
       )}
       <Line live={{ backlog, run, progress, history }} />
-      {run.status === 'abandoned' && backlog.stories.length === 0 && (
+      {canAddStory(backlog) && surveyDone && <AddStoryForm />}
+      {run.status === 'abandoned' && backlog.stories.length === 0 && !backlog.kickoff_done && (
         <section className="card stories-again" aria-labelledby="again-title">
           <div>
             <h2 className="card__title" id="again-title">

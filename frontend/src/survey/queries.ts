@@ -23,9 +23,10 @@ export function useQuestionnaire(flow: SurveyFlow) {
 }
 
 /** The responses a session already has. */
-export function useSurveyResponses(flow: SurveyFlow, sessionId: string) {
+export function useSurveyResponses(flow: SurveyFlow, sessionId: string, enabled = true) {
   return useQuery({
     queryKey: responsesKey(flow, sessionId),
+    enabled,
     queryFn: async () =>
       unwrap(
         await api.GET('/api/survey/{flow}/sessions/{session_id}', {

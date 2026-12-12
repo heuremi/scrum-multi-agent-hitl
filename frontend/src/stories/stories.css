@@ -2,7 +2,8 @@
 
 .stories > .notice,
 .stories-start,
-.stories-again {
+.stories-again,
+.stories-add {
   box-sizing: border-box;
   max-width: 66rem;
 }
@@ -165,6 +166,43 @@
 .stories-again .stories-start {
   padding: 0;
   border: 0;
+}
+
+/* After the kickoff, at the foot of the line: where the story asked for joins the line once sent. */
+.stories-add {
+  display: flex;
+  flex-direction: column;
+  gap: 0.875rem;
+  padding: 1rem 1.25rem 1.25rem;
+}
+
+.stories-add .muted {
+  max-width: 72ch;
+}
+
+.stories-add__form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.875rem;
+}
+
+.stories-add__text {
+  width: 100%;
+  min-height: 5.5rem;
+  line-height: 1.55;
+  resize: vertical;
+}
+
+.stories-add .input[aria-invalid='true'] {
+  border-color: var(--text-stopped);
+}
+
+.stories-add__foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.625rem 0.75rem;
 }
 
 /* A story: as a, I want, so that; its criteria; what the client still has to answer. */

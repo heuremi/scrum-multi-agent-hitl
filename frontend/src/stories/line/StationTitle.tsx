@@ -18,7 +18,7 @@ export default function StationTitle({ station }: { station: Station }) {
       return station.keys ?? `${count} ${count === 1 ? 'historia más' : 'historias más'}`
     }
     case 'run':
-      return 'Historia en curso'
+      return station.story ? <Named id={station.story.id} title={station.story.title} /> : 'Historia en curso'
     case 'close':
       return 'Publicación en Jira'
   }

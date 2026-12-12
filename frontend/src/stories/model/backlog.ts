@@ -13,6 +13,11 @@ export function isOpen(run: StoryRun): boolean {
   return ['running', 'waiting', 'stopped'].includes(run.status)
 }
 
+/** A story is asked for outside the kickoff once the kickoff is done and no run is open. */
+export function canAddStory(backlog: Backlog): boolean {
+  return backlog.kickoff_done && (backlog.run === null || !isOpen(backlog.run))
+}
+
 export function isRunning(run: StoryRun | null | undefined): boolean {
   return run?.status === 'running'
 }

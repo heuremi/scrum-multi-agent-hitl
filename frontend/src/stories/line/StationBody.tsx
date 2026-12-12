@@ -1,5 +1,6 @@
 import Verbatim from '../../ui/Verbatim'
 import { textOf } from '../model/backlog'
+import { wordsOf } from '../model/flow'
 import type { Station } from '../model/line'
 import Current from './Current'
 import type { Live, OnHint } from './live'
@@ -16,7 +17,7 @@ const AHEAD: Record<Station['kind'], string> = {
   pending: 'El PO te muestra cada una para que la revises.',
   saved: '',
   run: '',
-  close: 'El PO publica en Jira las historias que apruebes.',
+  close: '',
 }
 
 type Props = { station: Station; live: Live; open: boolean; onHint: OnHint }
@@ -27,7 +28,9 @@ export default function StationBody({ station, live, open, onHint }: Props) {
     return <Current station={station} live={live} onHint={onHint} />
   }
   if (station.state === 'ahead') {
-    return <p className="stop__ahead">{AHEAD[station.kind]}</p>
+    return (
+      <p className="stop__ahead">{station.kind === 'close' ? wordsOf(live.run.flow).closeAhead : AHEAD[station.kind]}</p>
+    )
   }
   const id = moreId(keyOf(station))
   switch (station.kind) {

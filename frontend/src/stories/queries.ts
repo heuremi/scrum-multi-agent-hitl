@@ -44,6 +44,18 @@ export function useGenerate() {
   })
 }
 
+/** Asks the PO for one new story; the request is already trimmed. */
+export function useAddStory() {
+  const save = useSaveRun()
+  return useMutation({
+    mutationFn: async (request: string) => unwrap(await api.POST('/api/backlog/stories', { body: { request } })),
+    onSuccess: (run) => {
+      startRunHistory(run.id)
+      save(run)
+    },
+  })
+}
+
 /** A text reply (the Product Goal or a story review), or one answer per question asked with options. */
 export type Reply = { answer: string } | { answers: Answer[] }
 

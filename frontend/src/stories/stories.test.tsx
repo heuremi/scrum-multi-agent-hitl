@@ -5,9 +5,10 @@ import type { Backlog, Question, Story, StoryRun } from './model/backlog'
 import { QUESTIONS } from './model/questions.fixture'
 import { QUESTIONNAIRE } from '../survey/survey.fixture'
 import { shimDialog } from '../survey/testing'
+import { startRunHistory } from './history'
 import StoriesPage from './StoriesPage'
 
-type Reply = { status?: number; body: unknown }
+type Reply = { status?: number; body: unknown; hold?: Promise<void> }
 
 let replies: Record<string, Reply | Reply[]>
 let requests: { route: string; body: unknown }[]
@@ -21,6 +22,7 @@ beforeEach(() => {
     const text = await request.text()
     requests.push({ route, body: text ? JSON.parse(text) : undefined })
     const reply = nextReply(route)
+    await reply.hold
     return new Response(JSON.stringify(reply.body), {
       status: reply.status ?? 200,
       headers: { 'Content-Type': 'application/json' },
@@ -244,8 +246,8 @@ test('pointing at Aprobar lights the rail only while its question stands', async
   expect(line().className).not.toContain('agenda--preview')
 })
 
-test('a generated backlog lists each story with its decision and its key in Jira', async () => {
-  const story = (id: string, status: string, key: string): Story => ({
+function story(id: string, status: string, key: string): Story {
+  return {
     id,
     as_a: 'profesor',
     i_want: 'reservar una sala disponible',
@@ -255,7 +257,10 @@ test('a generated backlog lists each story with its decision and its key in Jira
     open_questions: [],
     status,
     tracker_key: key,
-  })
+  }
+}
+
+test('a generated backlog lists each story with its decision and its key in Jira', async () => {
   replies['GET /api/backlog'] = {
     body: backlog({
       product_goal: 'Que los profesores reserven salas sin dobles reservas.',
@@ -278,6 +283,159 @@ test('a generated backlog lists each story with its decision and its key in Jira
   fireEvent.click(approved)
   expect(approved.getAttribute('aria-expanded')).toBe('true')
   expect(criterion().closest('[hidden]')).toBeNull()
+})
+
+const ADDED_REVIEW = QUESTIONS.reviewWithoutPending.replace('Story 1 of 6', 'Story 1 of 1').replace('[US-1]', '[US-2]')
+
+/** A backlog after the kickoff, with a story added outside it as its current run. */
+function added(changes: Partial<StoryRun>): Backlog {
+  return backlog({
+    kickoff_done: true,
+    stories: [story('US-1', 'approved', 'SCRUM-41')],
+    run: run({ id: 'run-2', flow: 'add', ...changes }),
+  })
+}
+
+test('abandoning an added story does not talk about generating the backlog', async () => {
+  replies['GET /api/backlog'] = { body: added({ question: ADDED_REVIEW }) }
+
+  renderPage()
+  fireEvent.click(await screen.findByRole('button', { name: 'Abandonar' }))
+
+  expect(screen.getByText('¿Abandonar la historia nueva? Se cierra sin guardarla; después puedes pedirla de nuevo.')).toBeTruthy()
+})
+
+test('an added story in review is named in the line by its key and title', async () => {
+  replies['GET /api/backlog'] = { body: added({ question: ADDED_REVIEW }) }
+
+  renderPage()
+
+  expect(await screen.findByRole('heading', { name: /^US-2 Consultar la disponibilidad/ })).toBeTruthy()
+})
+
+test('while a story is added, the close promises to publish only that story', async () => {
+  replies['GET /api/backlog'] = { body: added({ question: ADDED_REVIEW }) }
+
+  renderPage()
+
+  expect(await screen.findByText('Si apruebas la historia nueva, el PO la publica en Jira.')).toBeTruthy()
+  expect(screen.queryByText('El PO publica en Jira las historias que apruebes.')).toBeNull()
+})
+
+test('after an abandoned added story, the sign says what was abandoned', async () => {
+  replies['GET /api/backlog'] = { body: added({ status: 'abandoned' }) }
+
+  renderPage()
+
+  expect(await screen.findByText('Historia nueva sin guardar')).toBeTruthy()
+})
+
+test('an added story led by another machine says so', async () => {
+  replies['GET /api/backlog'] = { body: added({ question: QUESTIONS.asks, questions: asked, mine: false }) }
+
+  renderPage()
+
+  expect(await screen.findByText(/Esta historia la pidió otra máquina/)).toBeTruthy()
+  expect(screen.getByText('La respuesta se da desde la máquina que pidió esta historia.')).toBeTruthy()
+  expect(screen.queryByRole('button', { name: 'Enviar respuestas' })).toBeNull()
+})
+
+test('while the PO writes the added story, its station says so', async () => {
+  replies['GET /api/backlog'] = { body: added({ status: 'running' }) }
+  startRunHistory('run-2')
+
+  renderPage()
+
+  expect(await screen.findByText(/El PO está escribiendo la historia que pediste/)).toBeTruthy()
+})
+
+test('after the kickoff, the form asks the PO for a new story and the line follows it', async () => {
+  replies['GET /api/backlog'] = [
+    { body: backlog({ kickoff_done: true, stories: [story('US-1', 'approved', 'SCRUM-41')], run: run({ flow: 'add', status: 'finished' }) }) },
+    { body: added({ status: 'running' }) },
+  ]
+  replies['POST /api/backlog/stories'] = { body: run({ id: 'run-2', flow: 'add', status: 'running' }) }
+
+  renderPage()
+  fireEvent.change(await screen.findByLabelText('Qué historia necesitas'), { target: { value: '  Cancelar una reserva  ' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Pedir la historia' }))
+
+  await screen.findByText(/El PO está escribiendo la historia que pediste/)
+  expect(sent('POST /api/backlog/stories')).toEqual([{ request: 'Cancelar una reserva' }])
+  expect(screen.queryByRole('button', { name: 'Pedir la historia' })).toBeNull()
+})
+
+test('pressing the keys again while the story is asked for does not ask twice', async () => {
+  let release = () => {}
+  replies['GET /api/backlog'] = [
+    { body: backlog({ kickoff_done: true, run: run({ flow: 'add', status: 'finished' }) }) },
+    { body: added({ status: 'running' }) },
+  ]
+  replies['POST /api/backlog/stories'] = {
+    body: run({ id: 'run-2', flow: 'add', status: 'running' }),
+    hold: new Promise((resolve) => {
+      release = resolve
+    }),
+  }
+
+  renderPage()
+  const field = await screen.findByLabelText('Qué historia necesitas')
+  fireEvent.change(field, { target: { value: 'Cancelar una reserva' } })
+  fireEvent.keyDown(field, { key: 'Enter', ctrlKey: true })
+  await screen.findByRole('button', { name: 'Pidiendo…' })
+  fireEvent.keyDown(field, { key: 'Enter', ctrlKey: true })
+  release()
+
+  await screen.findByText(/El PO está escribiendo la historia que pediste/)
+  expect(sent('POST /api/backlog/stories')).toEqual([{ request: 'Cancelar una reserva' }])
+})
+
+test('an empty request is not sent', async () => {
+  replies['GET /api/backlog'] = { body: backlog({ kickoff_done: true, run: run({ flow: 'add', status: 'finished' }) }) }
+
+  renderPage()
+  fireEvent.change(await screen.findByLabelText('Qué historia necesitas'), { target: { value: '   ' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Pedir la historia' }))
+
+  expect(screen.getByText('Escribe qué historia necesitas.')).toBeTruthy()
+  expect(sent('POST /api/backlog/stories')).toEqual([])
+})
+
+test('a run opened elsewhere in the meantime is reported and the request is kept', async () => {
+  replies['GET /api/backlog'] = { body: backlog({ kickoff_done: true, run: run({ flow: 'add', status: 'finished' }) }) }
+  replies['POST /api/backlog/stories'] = {
+    status: 409,
+    body: { detail: 'The backlog already has an open run: finish it or abandon it first' },
+  }
+
+  renderPage()
+  const field = await screen.findByLabelText('Qué historia necesitas')
+  fireEvent.change(field, { target: { value: 'Cancelar una reserva' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Pedir la historia' }))
+
+  expect(await screen.findByText(/No se pudo pedir la historia/)).toBeTruthy()
+  expect((field as HTMLTextAreaElement | HTMLInputElement).value).toBe('Cancelar una reserva')
+})
+
+test.each([
+  ['before the kickoff', backlog({ kickoff_done: false, run: run({ status: 'abandoned' }) })],
+  ['while a run is open', added({ status: 'waiting', question: ADDED_REVIEW })],
+])('the form is not offered %s', async (_, current) => {
+  replies['GET /api/backlog'] = { body: current }
+
+  renderPage()
+
+  await screen.findByRole('heading', { name: 'Backlog del producto' })
+  expect(screen.queryByRole('button', { name: 'Pedir la historia' })).toBeNull()
+})
+
+test('after the kickoff, an abandoned added story offers asking again, not generating again', async () => {
+  replies['GET /api/backlog'] = { body: backlog({ kickoff_done: true, stories: [], run: run({ flow: 'add', status: 'abandoned' }) }) }
+
+  renderPage()
+
+  expect(await screen.findByRole('button', { name: 'Pedir la historia' })).toBeTruthy()
+  expect(screen.queryByRole('heading', { name: 'Generar de nuevo' })).toBeNull()
 })
 
 const SURVEY = 'GET /api/survey/user_stories/sessions/run-1'
@@ -311,5 +469,30 @@ test.each([
 
   await screen.findByRole('heading', { name: 'Backlog del producto' })
   expect(sent(SURVEY)).toHaveLength(0)
+  expect(screen.queryByRole('dialog')).toBeNull()
+})
+
+test('while the kickoff survey is unanswered, no story is asked for', async () => {
+  withSurvey(run({ status: 'finished' }))
+  replies['GET /api/backlog'] = {
+    body: backlog({ kickoff_done: true, stories: [story('US-1', 'approved', 'SCRUM-41')], run: run({ status: 'finished' }) }),
+  }
+
+  renderPage()
+
+  await screen.findByRole('dialog', { name: '¿Qué tal fue la sesión?' })
+  expect(screen.queryByRole('button', { name: 'Pedir la historia' })).toBeNull()
+})
+
+test('once the kickoff survey is answered, a story can be asked for', async () => {
+  withSurvey(run({ status: 'finished' }))
+  replies[SURVEY] = { body: [{ moment: 'end', answers: [], scale: [], at: '2026-12-12T10:00:00Z' }] }
+  replies['GET /api/backlog'] = {
+    body: backlog({ kickoff_done: true, stories: [story('US-1', 'approved', 'SCRUM-41')], run: run({ status: 'finished' }) }),
+  }
+
+  renderPage()
+
+  expect(await screen.findByRole('button', { name: 'Pedir la historia' })).toBeTruthy()
   expect(screen.queryByRole('dialog')).toBeNull()
 })

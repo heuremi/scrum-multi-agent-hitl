@@ -1,22 +1,22 @@
 import QuestionsForm from '../../ui/QuestionsForm'
+import { wordsOf } from '../model/flow'
 import { useAbandon, useAnswer } from '../queries'
 import type { Live } from './live'
-
-const ABANDON = '¿Abandonar la generación del backlog? Se cierra sin guardar sus historias; después puedes generarlo de nuevo.'
 
 /** What the PO asks while it works. */
 export default function Questions({ live }: { live: Live }) {
   const { run, history } = live
   const answer = useAnswer()
   const abandon = useAbandon()
+  const words = wordsOf(run.flow)
   return (
     <QuestionsForm
       questions={run.questions}
       mine={run.mine}
       agent="El PO"
       unknownNote="Queda pendiente para resolver con el cliente."
-      elsewhere="La respuesta se da desde la máquina que conduce esta generación."
-      abandonQuestion={ABANDON}
+      elsewhere={words.elsewhere}
+      abandonQuestion={words.abandonQuestion}
       send={{
         start: (answers) =>
           answer.mutate(

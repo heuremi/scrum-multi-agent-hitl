@@ -1,6 +1,7 @@
 import SystemNote from '../../ui/SystemNote'
 import Verbatim from '../../ui/Verbatim'
 import type { Station } from '../model/line'
+import type { Progress } from '../model/progress'
 import { promptOf } from '../model/question'
 import { POLL_MS } from '../queries'
 import { Stopped, TextDecision } from './Decision'
@@ -72,7 +73,17 @@ function doing(station: Station, live: Live): string {
       return 'El PO prepara la siguiente historia.'
     case 'close':
       return 'El PO está publicando en Jira las historias aprobadas.'
+    case 'run':
+      return live.run.flow === 'add' ? addingNow(progress) : 'El PO está trabajando.'
     default:
       return 'El PO está trabajando.'
   }
+}
+
+/** What the PO does with the story asked outside the kickoff: write it, refine it with changes, or finish it. */
+function addingNow(progress: Progress): string {
+  if (progress.current) {
+    return `El PO está refinando ${progress.current} con tus cambios.`
+  }
+  return progress.stories.length ? 'El PO está terminando la historia nueva.' : 'El PO está escribiendo la historia que pediste.'
 }
