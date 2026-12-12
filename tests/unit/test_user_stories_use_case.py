@@ -1,10 +1,10 @@
 import pytest
 
 from agent_flow.application.use_cases.user_stories import UserStories
-from agent_flow.domain.backlog import Backlog, BacklogExists, NoBacklog, RunInProgress, StoryNotFound
+from agent_flow.domain.backlog import Backlog, BacklogExists, NoBacklog, NoKickoff, RunInProgress, StoryNotFound
 from agent_flow.domain.question import InvalidReply
 from agent_flow.domain.story import APPROVED, NEEDS_HUMAN_VALIDATION, PENDING, REJECTED, new_story
-from agent_flow.domain.story_run import Flow, RunStatus, StoriesAlreadySaved, WrongRunStatus
+from agent_flow.domain.story_run import Flow, RunStatus, StoriesAlreadySaved, StoryRun, WrongRunStatus
 from agent_flow.infrastructure.repository.memory.backlog import MemoryBacklogRepository
 from tests.fakes import QUESTION, FakeStoryWorkflow, reviewed, waiting
 
@@ -42,6 +42,17 @@ def current(backlogs):
 def saved_backlog(*stories):
     backlogs = MemoryBacklogRepository()
     backlogs.save(Backlog("b1", "Write the stories", "Context", list(stories)))
+    return backlogs
+
+
+def kickoff_run():
+    """The generate run that finished: with it, the kickoff is done."""
+    return StoryRun("g1", "b1", Flow.GENERATE, MACHINE, status=RunStatus.FINISHED)
+
+
+def kicked_off_backlog(*stories):
+    backlogs = MemoryBacklogRepository()
+    backlogs.save(Backlog("b1", "Write the stories", "Context", list(stories), runs=[kickoff_run()]))
     return backlogs
 
 
@@ -123,7 +134,7 @@ def test_generate_saves_every_story_with_the_key_the_product_owner_published():
 
 def test_add_gives_the_next_id_to_the_new_story():
     stories, workflow, backlogs = service(
-        reviewed(new=[story(1, status=APPROVED)]), backlogs=saved_backlog(story(1), story(2))
+        reviewed(new=[story(1, status=APPROVED)]), backlogs=kicked_off_backlog(story(1), story(2))
     )
 
     stories.add("Students can log out")
@@ -136,6 +147,20 @@ def test_add_fails_before_the_backlog_is_generated():
     stories, *_ = service()
     with pytest.raises(NoBacklog):
         stories.add("Students can log out")
+
+
+@pytest.mark.parametrize("kickoff", [None, RunStatus.WAITING, RunStatus.ABANDONED])
+def test_add_waits_for_the_kickoff(kickoff):
+    runs = [StoryRun("g1", "b1", Flow.GENERATE, MACHINE, status=kickoff)] if kickoff else []
+    backlogs = MemoryBacklogRepository()
+    backlogs.save(Backlog("b1", "Write the stories", "Context", [story(1)], runs=runs))
+    stories, workflow, _ = service(backlogs=backlogs)
+
+    with pytest.raises(NoKickoff):
+        stories.add("Students can log out")
+
+    assert workflow.calls == []
+    assert len(backlogs.get().runs) == len(runs)
 
 
 def test_the_backlog_is_generated_only_once():
@@ -175,7 +200,7 @@ def test_a_backlog_cannot_be_generated_again_after_a_run_finished():
 
 
 def test_a_backlog_has_one_open_run_at_a_time():
-    stories, *_ = service(waiting(), backlogs=saved_backlog(story(1)))
+    stories, *_ = service(waiting(), backlogs=kicked_off_backlog(story(1)))
     stories.add("log out")
 
     with pytest.raises(RunInProgress):
@@ -183,7 +208,7 @@ def test_a_backlog_has_one_open_run_at_a_time():
 
 
 def test_an_abandoned_run_lets_the_backlog_start_another():
-    stories, _, backlogs = service(waiting(), waiting(), backlogs=saved_backlog(story(1)))
+    stories, _, backlogs = service(waiting(), waiting(), backlogs=kicked_off_backlog(story(1)))
     stories.add("log out")
 
     assert stories.abandon().status == RunStatus.ABANDONED
@@ -263,7 +288,7 @@ def test_a_refinement_that_needs_human_validation_keeps_the_approved_version():
 
 
 def test_an_approved_story_left_unpublished_gets_its_key_in_a_later_run():
-    backlogs = saved_backlog(story(1))
+    backlogs = kicked_off_backlog(story(1))
     stories, *_ = service(reviewed(new=[story(2, status=APPROVED)]), backlogs=backlogs)
 
     stories.add("log out")
@@ -281,7 +306,7 @@ def test_an_approved_story_left_unpublished_gets_its_key_in_a_later_run():
 
 
 def test_a_workflow_error_stops_the_run():
-    stories, _, backlogs = service(RuntimeError("API down"), backlogs=saved_backlog(story(1)))
+    stories, _, backlogs = service(RuntimeError("API down"), backlogs=kicked_off_backlog(story(1)))
 
     stories.add("log out")
 
@@ -290,7 +315,7 @@ def test_a_workflow_error_stops_the_run():
 
 def test_retry_continues_the_same_run():
     stories, workflow, backlogs = service(
-        RuntimeError("API down"), reviewed(new=[story(1, status=APPROVED)]), backlogs=saved_backlog()
+        RuntimeError("API down"), reviewed(new=[story(1, status=APPROVED)]), backlogs=kicked_off_backlog()
     )
     stories.add("log out")
 
@@ -302,7 +327,7 @@ def test_retry_continues_the_same_run():
 
 
 def test_a_waiting_run_cannot_be_retried():
-    stories, workflow, _ = service(waiting("Who uses it?"), backlogs=saved_backlog())
+    stories, workflow, _ = service(waiting("Who uses it?"), backlogs=kicked_off_backlog())
     stories.add("log out")
 
     with pytest.raises(WrongRunStatus):
@@ -311,7 +336,7 @@ def test_a_waiting_run_cannot_be_retried():
 
 
 def test_a_finished_run_cannot_be_retried_or_answered():
-    stories, *_ = service(reviewed(), backlogs=saved_backlog())
+    stories, *_ = service(reviewed(), backlogs=kicked_off_backlog())
     stories.add("log out")
 
     with pytest.raises(WrongRunStatus):
@@ -373,7 +398,7 @@ class WorkflowThatTriesToAdd(FakeStoryWorkflow):
 
 
 def test_the_run_stays_running_while_its_step_publishes_the_stories():
-    backlogs = saved_backlog()
+    backlogs = kicked_off_backlog()
     workflow = WorkflowThatTriesToAdd([reviewed(new=[story(1, status=APPROVED)], published={"US-1": "FAKE-1"})])
     stories = UserStories(backlogs, workflow, MACHINE, run_now)
     workflow.user_stories = stories
@@ -382,7 +407,7 @@ def test_the_run_stays_running_while_its_step_publishes_the_stories():
 
     assert len(workflow.errors) == 1
     assert current(backlogs).summary == "US-1: saved as FAKE-1"
-    assert len(backlogs.get().runs) == 1
+    assert [run.flow for run in backlogs.get().runs] == [Flow.GENERATE, Flow.ADD]
 
 
 class ProcessDied(BaseException):
@@ -405,7 +430,7 @@ class BacklogsThatDieAfterSavingTheStories(MemoryBacklogRepository):
 
 def test_a_retry_after_a_cut_while_saving_records_the_keys_without_saving_the_stories_twice():
     backlogs = BacklogsThatDieAfterSavingTheStories()
-    backlogs.save(Backlog("b1", "Write the stories", "Context", []))
+    backlogs.save(Backlog("b1", "Write the stories", "Context", [], runs=[kickoff_run()]))
     step = reviewed(new=[story(1, status=APPROVED)], published={"US-1": "FAKE-1"})
     stories, _, _ = service(step, step, backlogs=backlogs)
     with pytest.raises(ProcessDied):

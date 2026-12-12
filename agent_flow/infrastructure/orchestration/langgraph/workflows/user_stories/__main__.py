@@ -17,7 +17,7 @@ from agent_flow.config import (
     POSTGRES_URI,
     ZAI_API_KEY,
 )
-from agent_flow.domain.backlog import Backlog, BacklogExists, NoBacklog, NoRun, RunInProgress, StoryNotFound
+from agent_flow.domain.backlog import Backlog, BacklogExists, NoBacklog, NoKickoff, NoRun, RunInProgress, StoryNotFound
 from agent_flow.domain.question import Answer, Question, answer_problem
 from agent_flow.domain.story import format_story
 from agent_flow.domain.story_run import NotRunOwner, RunStatus, StoriesAlreadySaved, StoryRun, WrongRunStatus
@@ -184,7 +184,9 @@ def main(argv=None):
             report(run)
     except NoBacklog as error:
         sys.exit(f"{error}.{memory_hint()}")
-    except (BacklogExists, StoryNotFound, NoRun, RunInProgress, WrongRunStatus, NotRunOwner, StoriesAlreadySaved) as error:
+    except (
+        BacklogExists, NoKickoff, StoryNotFound, NoRun, RunInProgress, WrongRunStatus, NotRunOwner, StoriesAlreadySaved
+    ) as error:
         sys.exit(str(error))
     except psycopg.OperationalError as error:
         sys.exit(f"Could not connect to Postgres: {error}Is the database running (docker compose up -d)?")
