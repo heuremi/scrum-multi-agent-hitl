@@ -36,10 +36,7 @@ export default function AddStoryForm() {
         <h2 className="card__title" id="stories-add-title">
           Pedir una historia nueva
         </h2>
-        <p className="muted">
-          El PO la escribe a partir de tu pedido, te pregunta lo que falte y te la muestra para que la revises; si la
-          apruebas, la publica en Jira.
-        </p>
+        <p className="muted">Pídele al PO una historia que aún no esté en el backlog.</p>
       </div>
       <form className="stories-add__form" onSubmit={submit} noValidate>
         <label className="field">
