@@ -9,7 +9,7 @@ from agent_flow.application.ports import (
     StoryWorkflow,
     WaitingForAnswer,
 )
-from agent_flow.domain.backlog import Backlog, NoBacklog
+from agent_flow.domain.backlog import Backlog, NoBacklog, NoKickoff
 from agent_flow.domain.metrics.backlog import BacklogMetrics, backlog_metrics
 from agent_flow.domain.question import Reply
 from agent_flow.domain.records import Record
@@ -53,6 +53,8 @@ class UserStories:
 
     def add(self, request: str) -> StoryRun:
         backlog = self.backlog()
+        if not backlog.kickoff_done():
+            raise NoKickoff("adding a story")
         run = backlog.start_run(str(uuid4()), Flow.ADD, self.machine)
         self.backlogs.save(backlog)
         return self._run_step(run, lambda: self.workflow.add(run.id, backlog, request))

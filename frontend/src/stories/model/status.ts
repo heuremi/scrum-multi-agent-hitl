@@ -1,5 +1,6 @@
 import type { Tone } from '../../ui/StatusBadge'
 import type { StoryRun } from './backlog'
+import { wordsOf } from './flow'
 
 /** The sign next to the page title: how the current run is. */
 export function badgeOf(run: StoryRun): { tone: Tone; label: string; note: string | null } {
@@ -13,7 +14,7 @@ export function badgeOf(run: StoryRun): { tone: Tone; label: string; note: strin
     case 'finished':
       return { tone: 'completed', label: 'Terminado', note: run.flow === 'generate' ? 'Backlog generado' : null }
     case 'abandoned':
-      return { tone: 'abandoned', label: 'Abandonado', note: null }
+      return { tone: 'abandoned', label: 'Abandonado', note: wordsOf(run.flow).abandoned }
   }
 }
 

@@ -1,11 +1,11 @@
 import ReplyForm from '../../ui/ReplyForm'
 import RetryActions from '../../ui/RetryActions'
+import { modKey } from '../../ui/modKey'
 import SystemNote from '../../ui/SystemNote'
+import { wordsOf } from '../model/flow'
 import { APPROVE, REJECT, type Prompt } from '../model/question'
 import { useAbandon, useAnswer, useRetry, type Reply } from '../queries'
 import type { Live, OnHint } from './live'
-
-const ABANDON = '¿Abandonar la generación del backlog? Se cierra sin guardar sus historias; después puedes generarlo de nuevo.'
 
 type Props<P> = { prompt: P; live: Live; onHint: OnHint }
 
@@ -13,7 +13,7 @@ type Props<P> = { prompt: P; live: Live; onHint: OnHint }
 export function GoalDecision({ prompt, live, onHint }: Props<Extract<Prompt, { kind: 'goal' }>>) {
   const reply = useReply(live)
   if (!live.run.mine) {
-    return <OtherMachine />
+    return <OtherMachine live={live} />
   }
   return (
     <ReplyForm
@@ -31,7 +31,7 @@ export function GoalDecision({ prompt, live, onHint }: Props<Extract<Prompt, { k
 export function StoryDecision({ prompt, live, onHint }: Props<Extract<Prompt, { kind: 'review' }>>) {
   const reply = useReply(live)
   if (!live.run.mine) {
-    return <OtherMachine />
+    return <OtherMachine live={live} />
   }
   // A word joiner after each hyphen keeps the key whole when the placeholder wraps.
   const key = prompt.story.id.replaceAll('-', '-\u2060')
@@ -52,12 +52,12 @@ export function StoryDecision({ prompt, live, onHint }: Props<Extract<Prompt, { 
 export function TextDecision({ live, onHint }: { live: Live; onHint: OnHint }) {
   const reply = useReply(live)
   if (!live.run.mine) {
-    return <OtherMachine />
+    return <OtherMachine live={live} />
   }
   return <ReplyForm {...reply.form} placeholder="Escribe tu respuesta al PO" submitLabel="Responder" onHint={onHint} />
 }
 
-/** A step that was cut: repeat it or abandon the generation. */
+/** A step that was cut: repeat it or abandon the run. */
 export function Stopped({ live }: { live: Live }) {
   const retry = useRetry()
   const abandon = useAbandon()
@@ -73,7 +73,7 @@ export function Stopped({ live }: { live: Live }) {
           retrying={retry.isPending}
           abandoning={abandon.isPending}
           error={retry.error ?? abandon.error}
-          abandonQuestion={ABANDON}
+          abandonQuestion={wordsOf(run.flow).abandonQuestion}
           onRetry={() => retry.mutate(undefined, { onSuccess: history.retried })}
           onAbandon={() => abandon.mutate()}
         />
@@ -100,17 +100,13 @@ function useReply(live: Live) {
       sending: answer.isPending && ![APPROVE, REJECT].includes(pendingText(answer.variables) ?? ''),
       abandoning: abandon.isPending,
       error: answer.error ?? abandon.error,
-      abandonQuestion: ABANDON,
+      abandonQuestion: wordsOf(live.run.flow).abandonQuestion,
       onSend: send,
       onAbandon: () => abandon.mutate(),
     },
   }
 }
 
-function OtherMachine() {
-  return <SystemNote>La respuesta se da desde la máquina que conduce esta generación.</SystemNote>
-}
-
-function modKey(): string {
-  return typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.userAgent) ? '⌘' : 'Ctrl'
+function OtherMachine({ live }: { live: Live }) {
+  return <SystemNote>{wordsOf(live.run.flow).elsewhere}</SystemNote>
 }

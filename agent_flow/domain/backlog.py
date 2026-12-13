@@ -30,8 +30,8 @@ class NoRun(Exception):
 
 
 class NoKickoff(Exception):
-    def __init__(self):
-        super().__init__("The kickoff is not done: generate the backlog and finish it before planning a sprint")
+    def __init__(self, before: str = "planning a sprint"):
+        super().__init__(f"The kickoff is not done: generate the backlog and finish it before {before}")
 
 
 @dataclass

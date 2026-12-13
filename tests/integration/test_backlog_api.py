@@ -122,6 +122,16 @@ def test_add_and_refine_start_their_flows():
     assert (refined.status_code, refined.json()["flow"]) == (202, "refine")
 
 
+def test_a_story_is_added_only_after_the_kickoff():
+    client = build_client(waiting())
+    client.post("/api/backlog", json=GENERATE)
+
+    response = client.post("/api/backlog/stories", json={"request": "Students can log out"})
+
+    assert response.status_code == 409
+    assert response.json()["detail"] == "The kickoff is not done: generate the backlog and finish it before adding a story"
+
+
 def test_retry_and_abandon():
     client = build_client(RuntimeError("API down"), waiting())
     client.post("/api/backlog", json=GENERATE)
@@ -202,7 +212,7 @@ def test_before_generating_there_is_no_backlog():
     "method, path, body, status_code",
     [
         ("post", "/api/backlog", GENERATE, 409),  # the backlog already exists
-        ("post", "/api/backlog/stories", {"request": "log out"}, 409),  # a run is open
+        ("post", "/api/backlog/stories", {"request": "log out"}, 409),  # the kickoff is not done
         ("post", "/api/backlog/stories/US-9/refine", {"feedback": "SSO"}, 404),  # no such story
         ("post", "/api/backlog/run/retry", None, 409),  # waiting, not stopped
         ("post", "/api/backlog/run/answer", {}, 422),  # no answer in the body

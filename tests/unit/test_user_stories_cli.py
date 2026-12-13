@@ -27,7 +27,8 @@ def service(*steps, generated=True):
     workflow = FakeStoryWorkflow(steps)
     backlogs = MemoryBacklogRepository()
     if generated:
-        backlogs.save(Backlog("b1", "Write the stories", "Context", [new_story(1, DRAFT)]))
+        kickoff = StoryRun("g0", "b1", Flow.GENERATE, "this-machine", status=RunStatus.FINISHED)
+        backlogs.save(Backlog("b1", "Write the stories", "Context", [new_story(1, DRAFT)], runs=[kickoff]))
     return UserStories(backlogs, workflow, "this-machine", lambda job: job()), workflow
 
 

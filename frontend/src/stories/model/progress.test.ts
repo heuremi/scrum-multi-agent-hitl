@@ -53,6 +53,11 @@ describe('progressOf', () => {
     expect(progress).toMatchObject({ goal: 'Reservar sin correos.', goalApproved: true, phase: 'stories' })
   })
 
+  test('the questions of a run that adds a story are not the context of the kickoff', () => {
+    const progress = progressOf(run({ flow: 'add', status: 'waiting', question: QUESTIONS.reviewWithoutPending }), [contextTurn], false)
+    expect(progress.context).toEqual([])
+  })
+
   test('questions after the Product Goal belong to the stories, not to the context', () => {
     const progress = progressOf(run({ status: 'waiting', question: QUESTIONS.asks, questions: asked }), [goalApproved], false)
     expect(progress.phase).toBe('stories')

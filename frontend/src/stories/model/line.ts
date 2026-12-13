@@ -10,7 +10,7 @@ export type Station =
   | { kind: 'story'; state: StopState; story: SeenStory }
   | { kind: 'pending'; state: StopState; first: number; last: number; keys: string | null }
   | { kind: 'saved'; state: StopState; story: Story }
-  | { kind: 'run'; state: StopState }
+  | { kind: 'run'; state: StopState; story: SeenStory | null }
   | { kind: 'close'; state: StopState }
 
 export type PendingStation = Extract<Station, { kind: 'pending' }>
@@ -23,7 +23,7 @@ export function lineOf(backlog: Backlog, progress: Progress): Station[] {
   if (run && run.flow === 'generate' && run.status !== 'finished') {
     return generationLine(progress)
   }
-  return savedLine(backlog, run)
+  return savedLine(backlog, run, progress)
 }
 
 function generationLine(progress: Progress): Station[] {
@@ -69,13 +69,15 @@ export function pendingOf(progress: Progress): PendingStation | null {
   return { kind: 'pending', state: 'ahead', first, last, keys }
 }
 
-function savedLine(backlog: Backlog, run: StoryRun | null): Station[] {
+function savedLine(backlog: Backlog, run: StoryRun | null, progress: Progress): Station[] {
   const open = run !== null && isOpen(run)
+  // The story the PO shows for review, once this browser read it from the question.
+  const story = progress.stories.find((seen) => seen.id === progress.current) ?? null
   return [
     { kind: 'context', state: 'done' },
     { kind: 'goal', state: 'done' },
     ...backlog.stories.map((story): Station => ({ kind: 'saved', state: 'done', story })),
-    ...(open ? [{ kind: 'run', state: 'current' } as const] : []),
+    ...(open ? [{ kind: 'run', state: 'current', story } as const] : []),
     { kind: 'close', state: open ? 'ahead' : 'done' },
   ]
 }
