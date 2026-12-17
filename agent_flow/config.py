@@ -11,7 +11,8 @@ JIRA_STORY_POINTS_FIELD = os.getenv("JIRA_STORY_POINTS_FIELD", "customfield_1001
 
 GITHUB_PAT = os.getenv("GITHUB_PAT", "") 
 
-OPENCODE_MODEL = "zai/glm-5.3-flash"
+REASONING_EFFORT = "high" 
+OPENCODE_MODEL = f"zai/glm-5.3-flash#{REASONING_EFFORT}"  # OpenCode takes the level as the model variant
 CLASSIFIER_MODEL = "glm-5.3-flash"
 PO_MODEL = "glm-5.3-flash"
 
