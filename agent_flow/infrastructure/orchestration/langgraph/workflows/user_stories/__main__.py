@@ -15,6 +15,7 @@ from agent_flow.config import (
     PO_MAX_REFINEMENTS,
     PO_MODEL,
     POSTGRES_URI,
+    REASONING_EFFORT,
     ZAI_API_KEY,
 )
 from agent_flow.domain.backlog import Backlog, BacklogExists, NoBacklog, NoKickoff, NoRun, RunInProgress, StoryNotFound
@@ -80,7 +81,7 @@ def check_jira():
 
 
 def build_user_stories(backlogs, checkpointer) -> UserStories:
-    model = build_zai_model(PO_MODEL, api_key=ZAI_API_KEY)
+    model = build_zai_model(PO_MODEL, api_key=ZAI_API_KEY, reasoning_effort=REASONING_EFFORT)
     jira = JiraMcpClient(JIRA_SITE, JIRA_API_TOKEN)
     product_owner = LangChainProductOwner(
         model, ask=ask_human, max_questions=PO_MAX_QUESTIONS, jira=jira, project_key=JIRA_PROJECT_KEY

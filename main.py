@@ -22,6 +22,7 @@ from agent_flow.config import (
     PO_MAX_REFINEMENTS,
     PO_MODEL,
     POSTGRES_URI,
+    REASONING_EFFORT,
     REPO_PREPARATION_MAX_ITERATIONS,
     WORKDIR,
     ZAI_API_KEY,
@@ -87,7 +88,7 @@ def build_developer(on_event=None):
 
 
 def build_classifier():
-    return ZaiChatModel(CLASSIFIER_MODEL, api_key=ZAI_API_KEY)
+    return ZaiChatModel(CLASSIFIER_MODEL, api_key=ZAI_API_KEY, reasoning_effort=REASONING_EFFORT)
 
 
 def build_jira(timeout=None):
@@ -100,7 +101,7 @@ def build_connections():
 
 
 def build_product_owner():
-    model = build_zai_model(PO_MODEL, api_key=ZAI_API_KEY)
+    model = build_zai_model(PO_MODEL, api_key=ZAI_API_KEY, reasoning_effort=REASONING_EFFORT)
     return LangChainProductOwner(
         model, ask=ask_human, max_questions=PO_MAX_QUESTIONS, jira=build_jira(), project_key=JIRA_PROJECT_KEY
     )
