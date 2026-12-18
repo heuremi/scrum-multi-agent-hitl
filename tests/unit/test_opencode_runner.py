@@ -63,7 +63,7 @@ class FakeProcess:
 
 def fake_opencode(monkeypatch, lines, blocked=False):
     monkeypatch.setattr(runner.shutil, "which", lambda name: "opencode")
-    monkeypatch.setattr(runner.subprocess, "Popen", FakeProcess)
+    monkeypatch.setattr(runner, "start_process", FakeProcess)
     monkeypatch.setattr(FakeProcess, "lines", lines)
     monkeypatch.setattr(FakeProcess, "blocked", blocked)
     monkeypatch.setattr(runner, "kill_process_tree", lambda process: process.stdout.killed.set())
