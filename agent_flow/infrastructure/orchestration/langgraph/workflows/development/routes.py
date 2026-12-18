@@ -24,8 +24,10 @@ def make_code_route(max_iterations):
     return code_route
 
 
-def deliver_route(state: DevelopmentState):
-    return END if state["outcome"] == COMMIT_FAILED else "pull_request_review"
+def delivery_route(state: DevelopmentState):
+    if state["outcome"] == COMMIT_FAILED:
+        return END
+    return "pull_request_lookup_failed" if state.get("pull_request_lookup") else "pull_request_review"
 
 
 PULL_REQUEST_TARGETS = {

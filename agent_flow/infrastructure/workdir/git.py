@@ -27,6 +27,12 @@ class GitWorkdir(Workdir):
         """Return the modified, deleted and untracked files, one per line ("" if none)."""
         return run_git(["status", "--porcelain"], self.path) or ""
 
+    def head_commit(self):
+        return run_git(["rev-parse", "--verify", "--quiet", "HEAD"], self.path) or ""
+
+    def remote_url(self):
+        return run_git(["remote", "get-url", "origin"], self.path) or ""
+
     def clone(self, url):
         """Clone url into the empty folder. Return (success, git's message)."""
         os.makedirs(self.path, exist_ok=True)

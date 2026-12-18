@@ -15,7 +15,6 @@ from agent_flow.infrastructure.agents.developer.opencode.developer import (
     CONFIG,
     OpenCodeDeveloper,
     jira_mcp_env,
-    pull_request_from,
     zai_env,
 )
 from agent_flow.infrastructure.agents.developer.opencode.prompts import SCOPE_REMINDER, answers_message
@@ -242,65 +241,24 @@ def clone_of_a_remote(path, branch):
     return path / "clone"
 
 
-def test_a_delivery_that_ends_with_the_pull_request_line_succeeds(monkeypatch, tmp_path):
+def test_a_delivery_is_the_agents_run_without_reading_a_pull_request_line(monkeypatch, tmp_path):
+    """The code looks for the pull request of the branch afterwards; the reply is only shown."""
     developer = OpenCodeDeveloper(repository(tmp_path), model="model")
-    recording_runner(monkeypatch, developer, f"Committed abc123: feat: add a\nPull request: {PR}\n")
+    recording_runner(monkeypatch, developer, "Committed abc123 and pushed the branch.")
 
     result = developer.commit()
 
-    assert result.success and result.pull_request == PR
+    assert result.success and result.output == "Committed abc123 and pushed the branch."
 
 
-def test_a_delivery_without_the_pull_request_line_fails_and_keeps_its_output(monkeypatch, tmp_path):
+def test_a_delivery_that_opencode_did_not_finish_fails_and_keeps_its_output(monkeypatch, tmp_path):
     developer = OpenCodeDeveloper(repository(tmp_path), model="model")
-    recording_runner(monkeypatch, developer, "The push failed: Authentication failed")
+    monkeypatch.setattr(developer.runner, "run",
+                        lambda *args, **options: AgentResult(False, "OpenCode did not finish within 300 seconds."))
 
     result = developer.commit()
 
-    assert not result.success and result.pull_request is None
-    assert result.output == "The push failed: Authentication failed"
-
-
-def test_a_pull_request_mentioned_before_the_end_of_the_reply_is_not_a_delivery(monkeypatch, tmp_path):
-    developer = OpenCodeDeveloper(repository(tmp_path), model="model")
-    recording_runner(monkeypatch, developer, f"Pull request: {PR}\nBut the push of the last commit was rejected.")
-
-    assert not developer.commit().success
-
-
-@pytest.mark.parametrize("line", [
-    f"Pull request: <{PR}>",
-    f"Pull request: `{PR}`",
-    f"**Pull request:** {PR}",
-    f"- Pull request: {PR}",
-    f"Pull request: [{PR}]({PR})",
-    f"pull request: {PR}",
-    f"Pull request: {PR}.",
-])
-def test_the_pull_request_line_may_carry_simple_formatting(line):
-    assert pull_request_from(f"Pushed the branch.\n{line}\n") == PR
-
-
-def test_the_pull_request_line_may_close_a_code_block():
-    assert pull_request_from(f"Pushed the branch.\n```\nPull request: {PR}\n```") == PR
-
-
-@pytest.mark.parametrize("line", [
-    "Pull request: https://github.com/acme/app/pull/new/feat/SCRUM-1-add-a",
-    "Pull request: https://example.com",
-    f"Pull request: could not open it, see {PR}",
-])
-def test_only_the_address_of_an_opened_pull_request_counts(line):
-    assert pull_request_from(f"Pushed the branch.\n{line}") is None
-
-
-def test_a_delivery_that_opencode_did_not_finish_fails_even_with_the_line(monkeypatch, tmp_path):
-    developer = OpenCodeDeveloper(repository(tmp_path), model="model")
-    monkeypatch.setattr(developer.runner, "run", lambda *args, **options: AgentResult(False, f"Pull request: {PR}"))
-
-    result = developer.commit()
-
-    assert not result.success and result.pull_request is None
+    assert not result.success and result.output == "OpenCode did not finish within 300 seconds."
 
 
 def test_a_delivery_of_an_already_committed_task_succeeds_without_a_new_commit(monkeypatch, tmp_path):
@@ -319,7 +277,7 @@ def test_a_delivery_on_the_default_branch_is_refused_without_running_the_agent(m
 
     result = developer.commit()
 
-    assert not result.success and result.pull_request is None and calls == []
+    assert not result.success and calls == []
     assert "trunk" in result.output
 
 

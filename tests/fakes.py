@@ -1,5 +1,4 @@
 import json
-from dataclasses import replace
 
 from agent_flow.application.ports import (
     ChatModel,
@@ -33,7 +32,7 @@ from agent_flow.infrastructure.repository.memory.backlog import MemoryBacklogRep
 from agent_flow.infrastructure.repository.memory.sprint import MemorySprintRepository
 from agent_flow.infrastructure.repository.memory.task import MemoryTaskRepository
 
-PULL_REQUEST = "https://github.com/acme/app/pull/1"  # the pull request a successful FakeDeveloper.commit opens
+PULL_REQUEST = "https://github.com/acme/app/pull/1"  # the pull request FakePullRequests finds for the branch
 HEAD_COMMIT = "c2"  # the latest commit of that pull request
 
 SURVEY_SCALE = ("Muy en desacuerdo", "En desacuerdo", "Ni de acuerdo ni en desacuerdo", "De acuerdo", "Muy de acuerdo")
@@ -69,11 +68,21 @@ def changes_requested_pull_request(body="Rename foo"):
 
 
 class FakePullRequests(PullRequests):
-    """states are pull request states or errors, used in order, repeating the last; reads keeps the addresses read."""
+    """states and found (what each branch lookup finds) are pull request states, None or errors, used in order,
+    repeating the last; reads and lookups keep what was asked."""
 
-    def __init__(self, states=()):
+    def __init__(self, states=(), found=None):
         self.states = list(states) or [merged_pull_request()]
+        self.found = list(found) if found is not None else [open_pull_request()]
         self.reads = []
+        self.lookups = []
+
+    def open_for_branch(self, remote, branch):
+        self.lookups.append((remote, branch))
+        found = self.found.pop(0) if len(self.found) > 1 else self.found[0]
+        if isinstance(found, BaseException):
+            raise found
+        return found
 
     def read(self, address):
         self.reads.append(address)
@@ -134,7 +143,7 @@ def published(plan, sprint_id="42"):
 class FakeDeveloper(Developer):
     """estimates, breakdowns and publications are the scripted outputs of their methods, used in order.
 
-    plan and code are one output or a list used in order, repeating the last; done and changes (a text or an AgentResult)
+    plan, code and commit are one output or a list used in order, repeating the last; done and changes (a text or an AgentResult)
     answer move_to_done and list_requested_changes; continued keeps the session,
     the answers and the questions left of each plan, code, estimate and break_down call.
     Without scripted publications, publish_sprint answers as if it published the whole plan.
@@ -153,7 +162,7 @@ class FakeDeveloper(Developer):
         changes="Rename foo to bar.",
     ):
         self.calls = []
-        self.commit_output = commit
+        self.commit_outputs = list(commit) if isinstance(commit, list) else [commit]
         self.done_output = done
         self.changes_output = changes
         self.continued = []
@@ -189,9 +198,7 @@ class FakeDeveloper(Developer):
 
     def commit(self, session=None):
         self.calls.append(("commit",))
-        if isinstance(self.commit_output, AgentResult):
-            return self.commit_output
-        return replace(self._result(self.commit_output), pull_request=PULL_REQUEST)
+        return self._scripted(self._next(self.commit_outputs))
 
     def move_to_done(self, task, session=None):
         self.calls.append(("move_to_done", task))
@@ -358,11 +365,14 @@ class FakeConnection(Connection):
 
 
 class FakeWorkdir(Workdir):
-    def __init__(self, is_root=True, branch="", changes="", path="/fake/workdir"):
+    def __init__(self, is_root=True, branch="", changes="", path="/fake/workdir", head=HEAD_COMMIT,
+                 remote="https://github.com/acme/app.git"):
         self.path = path
         self.is_root = is_root
         self.branch = branch
         self.changes = changes
+        self.head = head
+        self.remote = remote
         self.cloned = []
 
     def is_empty(self):
@@ -376,6 +386,12 @@ class FakeWorkdir(Workdir):
 
     def uncommitted_changes(self):
         return self.changes
+
+    def head_commit(self):
+        return self.head
+
+    def remote_url(self):
+        return self.remote
 
     def clone(self, url):
         self.cloned.append(url)

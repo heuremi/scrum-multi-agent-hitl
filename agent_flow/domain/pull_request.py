@@ -103,3 +103,17 @@ def pending_reason(state: PullRequestState, current: list[Review], approved: boo
     if current:
         return OLD_CHANGES
     return ONLY_COMMENTS if state.reviews else NO_REVIEWS
+
+
+def delivery_problem(pull_request: PullRequestState | None, branch: str, head_commit: str, uncommitted: str) -> str:
+    """Why the work is not delivered; "" when an open pull request has the latest commit and nothing is left."""
+    if pull_request is None:
+        return f"No open pull request was found for the branch {branch}."
+    if pull_request.head_commit != head_commit:
+        return (
+            f"The pull request {pull_request.address} does not have the latest commit ({head_commit[:7]}):"
+            " the push did not reach it."
+        )
+    if uncommitted:
+        return f"Some changes were not committed:\n{uncommitted}"
+    return ""

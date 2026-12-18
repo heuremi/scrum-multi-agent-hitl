@@ -122,6 +122,7 @@ def build_graph(checkpointer, workdir, history):
             max_questions=DEVELOPER_MAX_QUESTIONS,
             pull_requests=GithubMcpPullRequests(GITHUB_PAT),
             tracker=JiraMcpTaskTracker(build_jira(timeout=READ_TIMEOUT)),
+            workdir=workdir,
         ),
         checkpointer=checkpointer,
     )

@@ -12,6 +12,7 @@ from agent_flow.domain.pull_request import (
     Review,
     ReviewState,
     decide,
+    delivery_problem,
     requested_changes,
 )
 from agent_flow.domain.records import pull_request_check_record
@@ -130,3 +131,24 @@ def test_requested_changes_lists_the_current_requests():
 
 def test_unknown_is_not_merged():
     assert PullRequestVerdict.UNKNOWN not in MERGED
+
+
+def test_delivered_when_the_pull_request_has_the_latest_commit_and_nothing_is_left():
+    assert delivery_problem(pull_request(), "feat/x", HEAD, "") == ""
+
+
+def test_without_pull_request_it_is_not_delivered():
+    assert delivery_problem(None, "feat/x", HEAD, "") == "No open pull request was found for the branch feat/x."
+
+
+def test_a_pull_request_without_the_latest_commit_is_not_delivered():
+    """After a round of requested changes the pull request was already open, with the code of the previous round."""
+    problem = delivery_problem(pull_request(), "feat/x", "c3d4e5f6a7", "")
+
+    assert problem == f"The pull request {PR} does not have the latest commit (c3d4e5f): the push did not reach it."
+
+
+def test_uncommitted_changes_are_not_delivered():
+    problem = delivery_problem(pull_request(), "feat/x", HEAD, " M app.py")
+
+    assert problem == "Some changes were not committed:\n M app.py"

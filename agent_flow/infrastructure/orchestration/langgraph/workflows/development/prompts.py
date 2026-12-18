@@ -29,15 +29,31 @@ def pull_request_review_question(pull_request, verdict, check):
             f"The pull request {pull_request} is not ready yet: {check}\n\n"
             "Reply when it has been reviewed, and it will be checked again."
         )
+    note = f"{check}\n\n" if check else ""
     if verdict == PullRequestVerdict.CHANGES_REQUESTED:
         return (
-            f"The changes were pushed to the same pull request: {pull_request}\n\n"
+            f"{note}The changes were pushed to the same pull request: {pull_request}\n\n"
             "Reply when it has been reviewed again, and it will be checked."
         )
     return (
-        f"The pull request is open: {pull_request}\n\n"
+        f"{note}The pull request is open: {pull_request}\n\n"
         "Another member of the team has to review it in GitHub and, if they approve it, merge it."
         " Reply when it has been reviewed, and it will be checked."
+    )
+
+
+def pull_request_lookup_question(reason):
+    return f"Could not look for the pull request in GitHub:\n{reason}\n\nReply to look again."
+
+
+def unfinished_delivery_note(output):
+    return f"The Developer did not finish the delivery ({output}), but the pull request has the latest commit."
+
+
+def not_delivered_summary(problem, output):
+    return (
+        "The plan and the code were approved, but they were not delivered in a pull request.\n\n"
+        f"{problem}\n\n{output}"
     )
 
 

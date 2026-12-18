@@ -1,7 +1,5 @@
 import logging
-import re
 import sys
-from dataclasses import replace
 from pathlib import Path
 
 import agent_flow
@@ -34,25 +32,6 @@ def jira_mcp_env(api_token):
 def zai_env(api_key):
     """Environment for OpenCode's built-in zai provider, which reads its key from ZHIPU_API_KEY; empty without the key."""
     return {"ZHIPU_API_KEY": api_key} if api_key else {}
-
-
-# "Pull request: <address of an opened pull request>", allowing Markdown around it: bullets, bold, code, <...>, [..](..).
-PULL_REQUEST_LINE = re.compile(
-    r"[\s>*_`-]*pull request:[\s*_`<\[]*(https?://[^\s<>`()\[\]]+/pull/\d+)(?:\]\([^)]*\))?[\s>*_`.,;:]*",
-    re.IGNORECASE,
-)
-
-
-def pull_request_from(reply):
-    """The address in the "Pull request: <address>" line that ends a delivery's reply; None without that line."""
-    found = PULL_REQUEST_LINE.fullmatch(last_line(reply))
-    return found.group(1) if found else None
-
-
-def last_line(reply):
-    """The last line with text, also when it only closes a code block."""
-    lines = [line.strip() for line in reply.splitlines() if line.strip().strip("`")]
-    return lines[-1] if lines else ""
 
 
 class OpenCodeDeveloper(Developer):
@@ -106,9 +85,7 @@ class OpenCodeDeveloper(Developer):
         if not branch or branch == base:
             output = f"The working directory is on {branch or 'no branch'}, not on the task's branch. Nothing was delivered."
             return AgentResult(success=False, output=output, session=session, model=self.runner.model)
-        result = self.runner.run("deliver", prompts.commit_message(base), COMMIT_TIMEOUT, session)
-        address = pull_request_from(result.output) if result.success else None
-        return replace(result, success=address is not None, pull_request=address)
+        return self.runner.run("deliver", prompts.commit_message(base), COMMIT_TIMEOUT, session)
 
     def move_to_done(self, task, session=None):
         self._started("move_to_done")

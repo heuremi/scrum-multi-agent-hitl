@@ -17,6 +17,9 @@ class DevelopmentState(Recorded):
     code_iterations: int
     code_approved: bool
 
+    delivery_output: str
+    delivery_succeeded: bool
+    pull_request_lookup: str  # why the pull request of the branch could not be looked for; "" when it was
     pull_request: str | None
     pull_request_verdict: str
     pull_request_check: str
@@ -38,6 +41,9 @@ def initial_development_state(task):
         "code_feedback": "",
         "code_iterations": 0,
         "code_approved": False,
+        "delivery_output": "",
+        "delivery_succeeded": False,
+        "pull_request_lookup": "",
         "pull_request": None,
         "pull_request_verdict": "",
         "pull_request_check": "",

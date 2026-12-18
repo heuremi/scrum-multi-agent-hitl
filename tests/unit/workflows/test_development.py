@@ -1,3 +1,4 @@
+from dataclasses import replace
 from unittest.mock import ANY
 
 import pytest
@@ -18,6 +19,7 @@ from tests.fakes import (
     FakeDeveloper,
     FakePullRequests,
     FakeTaskTracker,
+    FakeWorkdir,
     changes_requested_pull_request,
     closed_pull_request,
     merged_pull_request,
@@ -32,7 +34,10 @@ ASKS = AgentResult(True, "", session="s", pending_questions=[LANGUAGE])
 APPROVED_AND_REVIEWED = ["yes", "yes", "reviewed"]  # the plan, the code, then the pull request was reviewed
 
 
-def build(developer, max_iterations=3, max_questions=4, pull_requests=None, tracker=None):
+BRANCH = "feat/SCRUM-1"
+
+
+def build(developer, max_iterations=3, max_questions=4, pull_requests=None, tracker=None, workdir=None):
     classifier = FakeChatModel(default="CHANGES")
     return build_development_graph(
         developer,
@@ -42,6 +47,8 @@ def build(developer, max_iterations=3, max_questions=4, pull_requests=None, trac
         max_questions=max_questions,
         pull_requests=pull_requests or FakePullRequests(),
         tracker=tracker or FakeTaskTracker(),
+        workdir=workdir or FakeWorkdir(branch=BRANCH),
+        settle_seconds=0,
     )
 
 
@@ -77,13 +84,104 @@ def test_approved_plan_and_code_are_delivered_reviewed_and_recorded():
 
 def test_a_delivery_without_pull_request_does_not_complete_the_development():
     developer = FakeDeveloper(commit=AgentResult(False, "git push: Authentication failed"))
+    pull_requests = FakePullRequests(found=[None])
 
-    result, _ = run_with_replies(build(developer), initial_development_state("SCRUM-1"), ["yes", "yes"])
+    result, _ = run_with_replies(build(developer, pull_requests=pull_requests), initial_development_state("SCRUM-1"), ["yes", "yes"])
 
     assert result["outcome"] == COMMIT_FAILED
     assert "not delivered in a pull request" in result["summary"] and "Authentication failed" in result["summary"]
+    assert f"No open pull request was found for the branch {BRANCH}." in result["summary"]
     assert result["pull_request"] is None
     assert result["records"][-1]["success"] is False
+    assert pull_requests.lookups == [("https://github.com/acme/app.git", BRANCH)]
+
+
+def test_a_delivery_cut_after_opening_the_pull_request_goes_to_its_review():
+    """SCRUM-10 of team 1: the Developer opened the pull request and was cut before it could say so."""
+    cut = AgentResult(False, "OpenCode did not finish within 300 seconds.")
+
+    result, shown = run_with_replies(
+        build(FakeDeveloper(commit=cut)), initial_development_state("SCRUM-1"), APPROVED_AND_REVIEWED
+    )
+
+    assert PULL_REQUEST in shown[2] and "did not finish the delivery" in shown[2]
+    assert "OpenCode did not finish within 300 seconds." in shown[2]
+    assert result["outcome"] == COMPLETED and result["pull_request"] == PULL_REQUEST
+
+
+def test_a_delivery_cut_in_a_later_round_says_so():
+    cut = AgentResult(False, "OpenCode did not finish within 300 seconds.")
+    pull_requests = FakePullRequests([changes_requested_pull_request(), merged_pull_request()])
+    replies = ["yes", "yes", "reviewed", "yes", "reviewed"]
+
+    result, shown = run_with_replies(
+        build(FakeDeveloper(commit=["Committed.", cut]), pull_requests=pull_requests), initial_development_state("SCRUM-1"), replies
+    )
+
+    assert "did not finish the delivery" in shown[4] and "pushed to the same pull request" in shown[4]
+    assert "did not finish the delivery" not in shown[2]
+    assert result["outcome"] == COMPLETED
+
+
+def test_a_pull_request_that_has_not_caught_up_with_the_push_is_looked_for_again():
+    """GitHub can show the previous commit for a few seconds after a push."""
+    behind = replace(open_pull_request(), head_commit="c1")
+    pull_requests = FakePullRequests(found=[behind, behind, open_pull_request()])
+
+    result, shown = run_with_replies(
+        build(FakeDeveloper(), pull_requests=pull_requests), initial_development_state("SCRUM-1"), APPROVED_AND_REVIEWED
+    )
+
+    assert len(pull_requests.lookups) == 3 and PULL_REQUEST in shown[2] and result["outcome"] == COMPLETED
+
+
+def test_a_stale_pull_request_is_not_a_delivery():
+    """After a round of requested changes the pull request is open with the previous commit."""
+    workdir = FakeWorkdir(branch=BRANCH, head="c3d4e5f6")
+
+    pull_requests = FakePullRequests()
+
+    result, _ = run_with_replies(
+        build(FakeDeveloper(), pull_requests=pull_requests, workdir=workdir), initial_development_state("SCRUM-1"), ["yes", "yes"]
+    )
+
+    assert result["outcome"] == COMMIT_FAILED and "does not have the latest commit (c3d4e5f)" in result["summary"]
+    assert len(pull_requests.lookups) == 3  # it was given time to catch up
+
+
+def test_uncommitted_changes_are_not_a_delivery():
+    workdir = FakeWorkdir(branch=BRANCH, changes=" M app.py")
+
+    result, _ = run_with_replies(build(FakeDeveloper(), workdir=workdir), initial_development_state("SCRUM-1"), ["yes", "yes"])
+
+    assert result["outcome"] == COMMIT_FAILED and "Some changes were not committed:\n M app.py" in result["summary"]
+
+
+def test_without_a_branch_nothing_is_looked_up():
+    pull_requests = FakePullRequests()
+
+    result, _ = run_with_replies(
+        build(FakeDeveloper(), pull_requests=pull_requests, workdir=FakeWorkdir(branch="")),
+        initial_development_state("SCRUM-1"),
+        ["yes", "yes"],
+    )
+
+    assert result["outcome"] == COMMIT_FAILED and "not on a branch" in result["summary"]
+    assert pull_requests.lookups == []
+
+
+def test_a_lookup_that_cannot_read_github_waits_with_a_clear_error():
+    unreadable = PullRequestUnreadable("GITHUB_PAT is not set in .env: add it and restart the app.")
+    developer = FakeDeveloper()
+    pull_requests = FakePullRequests(found=[unreadable, open_pull_request()])
+
+    result, shown = run_with_replies(
+        build(developer, pull_requests=pull_requests), initial_development_state("SCRUM-1"), ["yes", "yes", "again", "reviewed"]
+    )
+
+    assert "Could not look for the pull request" in shown[2] and "GITHUB_PAT is not set in .env" in shown[2]
+    assert PULL_REQUEST in shown[3] and result["outcome"] == COMPLETED
+    assert len(pull_requests.lookups) == 2 and [call[0] for call in developer.calls].count("commit") == 1
 
 
 def test_the_pull_request_is_kept_and_shown_first_in_the_summary():
@@ -317,7 +415,7 @@ def test_a_development_waiting_with_the_old_check_still_finishes():
         "pull_request_verdict": "pending",
         "pull_request_check": "Revisión del pull request: mergeado sin aprobación",
     }
-    graph.update_state(config, saved, as_node="deliver")
+    graph.update_state(config, saved, as_node="find_pull_request")  # the next step is the pause, as in a saved one
 
     waiting = graph.invoke(None, config)
     result = graph.invoke(Command(resume="reviewed"), config)

@@ -94,6 +94,11 @@ class PullRequests(Protocol):
         """The pull request and its reviews, read together; raises PullRequestUnreadable."""
         ...
 
+    @abstractmethod
+    def open_for_branch(self, remote: str, branch: str) -> PullRequestState | None:
+        """The open pull request of the branch, without its reviews; None when there is none."""
+        ...
+
 
 class Developer(Protocol):
     @abstractmethod
@@ -263,6 +268,16 @@ class Workdir(Protocol):
 
     @abstractmethod
     def uncommitted_changes(self) -> str: ...
+
+    @abstractmethod
+    def head_commit(self) -> str:
+        """The commit checked out; "" when there is none."""
+        ...
+
+    @abstractmethod
+    def remote_url(self) -> str:
+        """The URL of origin; "" when there is none."""
+        ...
 
     @abstractmethod
     def clone(self, url: str) -> tuple[bool, str]: ...

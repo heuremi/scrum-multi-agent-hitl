@@ -42,6 +42,8 @@ def build_workflow(developer=None, max_questions=0, pull_requests=None):
             max_questions=max_questions,
             pull_requests=pull_requests or FakePullRequests(),
             tracker=FakeTaskTracker(),
+            workdir=workdir,
+            settle_seconds=0,
         ),
         checkpointer=InMemorySaver(),
     )

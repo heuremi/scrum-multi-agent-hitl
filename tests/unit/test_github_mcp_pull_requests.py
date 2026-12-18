@@ -5,7 +5,7 @@ import pytest
 
 from agent_flow.application.ports import PullRequestUnreadable
 from agent_flow.domain.pull_request import PullRequestState, Review, ReviewState
-from agent_flow.infrastructure.code_host.github_mcp import GithubMcpPullRequests, ToolError, parse_address
+from agent_flow.infrastructure.code_host.github_mcp import GithubMcpPullRequests, ToolError, parse_address, parse_remote
 
 ADDRESS = "https://github.com/acme/app/pull/1"
 MERGED_PULL = {"number": 1, "state": "closed", "merged": True, "draft": False, "html_url": ADDRESS,
@@ -168,3 +168,81 @@ def test_reviews_that_cannot_be_read_make_it_unreadable_even_if_merged():
     reader, _ = github(fail={"get_reviews": ToolError("boom")})
 
     assert "boom" in unreadable(reader)
+
+
+OPEN_PULL = {**MERGED_PULL, "state": "open", "merged": False, "html_url": ADDRESS}
+
+
+def lister(answer, token="ghp_token"):
+    calls = []
+
+    def call_tool(name, arguments):
+        calls.append((name, arguments))
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+    return GithubMcpPullRequests(token, call_tool=call_tool), calls
+
+
+@pytest.mark.parametrize("url", [
+    "https://github.com/acme/app.git",
+    "https://github.com/acme/app",
+    "https://github.com/acme/app/",
+    "git@github.com:acme/app.git",
+    "https://user@github.com/acme/app",
+    "ssh://git@github.com/acme/app.git",
+    "https://GitHub.com/acme/app.git",
+])
+def test_remote_forms_are_read(url):
+    assert parse_remote(url) == ("acme", "app")
+
+
+@pytest.mark.parametrize("url", ["https://gitlab.com/acme/app.git", "/home/acme/app"])
+def test_a_remote_that_is_not_on_github_is_named_with_what_to_do(url):
+    reader, calls = lister([])
+
+    with pytest.raises(PullRequestUnreadable) as failure:
+        reader.open_for_branch(url, "feat/x")
+
+    message = str(failure.value)
+    assert url in message and "git remote get-url origin" in message and "facilitators" in message
+    assert calls == []
+
+
+def test_a_working_directory_without_origin_says_so():
+    with pytest.raises(PullRequestUnreadable, match="has no origin") as failure:
+        lister([])[0].open_for_branch("", "feat/x")
+
+    assert "facilitators" in str(failure.value)
+
+
+def test_the_open_pull_request_of_the_branch_is_found():
+    reader, calls = lister([OPEN_PULL])
+
+    state = reader.open_for_branch("https://github.com/acme/app.git", "feat/x")
+
+    assert state == PullRequestState(address=ADDRESS, open=True, merged=False, head_commit="c2")
+    assert calls == [("list_pull_requests", {"owner": "acme", "repo": "app", "head": "acme:feat/x", "state": "open"})]
+
+
+def test_no_open_pull_request_is_none():
+    assert lister([])[0].open_for_branch("https://github.com/acme/app.git", "feat/x") is None
+
+
+def test_a_lookup_that_fails_says_why():
+    reader, _ = lister(ToolError("failed to list pull requests: GET ...: 404 Not Found []"))
+
+    with pytest.raises(PullRequestUnreadable, match="acme/app does not exist, or GITHUB_PAT cannot see it"):
+        reader.open_for_branch("https://github.com/acme/app.git", "feat/x")
+
+
+@pytest.mark.parametrize("answer", [{"items": []}, [{"state": "open"}], [{**OPEN_PULL, "html_url": None}]])
+def test_a_lookup_in_an_unexpected_shape_is_unreadable(answer):
+    with pytest.raises(PullRequestUnreadable, match="shape"):
+        lister(answer)[0].open_for_branch("https://github.com/acme/app.git", "feat/x")
+
+
+def test_a_lookup_without_a_token_is_unreadable():
+    with pytest.raises(PullRequestUnreadable, match="GITHUB_PAT is not set"):
+        lister([], token="")[0].open_for_branch("https://github.com/acme/app.git", "feat/x")

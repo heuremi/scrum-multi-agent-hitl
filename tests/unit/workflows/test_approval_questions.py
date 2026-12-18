@@ -24,6 +24,9 @@ def test_the_other_questions_do_not():
         repo_preparation.repo_url_question("/w", "url", "error"),
         repo_preparation.changes_question("M a.py"),
         development.pull_request_review_question(PULL_REQUEST, "", ""),
+        development.pull_request_review_question(PULL_REQUEST, "", development.unfinished_delivery_note("cut")),
+        development.pull_request_review_question(PULL_REQUEST, "unknown", "GITHUB_PAT is not set in .env."),
+        development.pull_request_lookup_question("GITHUB_PAT is not set in .env."),
     ]
 
     assert not any(APPROVAL_PHRASE in question for question in questions)

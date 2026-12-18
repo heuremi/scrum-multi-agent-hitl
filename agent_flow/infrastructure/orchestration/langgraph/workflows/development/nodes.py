@@ -1,6 +1,8 @@
+import time
+
 from langgraph.types import interrupt
 
-from agent_flow.application.ports import ChatModel, Developer, PullRequests, PullRequestUnreadable, TaskTracker
+from agent_flow.application.ports import ChatModel, Developer, PullRequests, PullRequestUnreadable, TaskTracker, Workdir
 from agent_flow.domain.outcomes import (
     CODE_LIMIT_REACHED,
     COMMIT_FAILED,
@@ -8,7 +10,7 @@ from agent_flow.domain.outcomes import (
     PLAN_LIMIT_REACHED,
     PULL_REQUEST_CLOSED,
 )
-from agent_flow.domain.pull_request import PullRequestVerdict, decide, requested_changes
+from agent_flow.domain.pull_request import PullRequestVerdict, decide, delivery_problem, requested_changes
 from agent_flow.domain.records import pull_request_check_record
 from agent_flow.infrastructure.orchestration.langgraph.developer_step import developer_step
 from agent_flow.infrastructure.orchestration.langgraph.human_review import make_human_review
@@ -80,18 +82,59 @@ def make_code_review(classifier: ChatModel):
 
 def make_deliver(developer: Developer):
     def deliver(state: DevelopmentState):
+        """The Developer commits, pushes and opens the pull request; what it delivered is looked for afterwards."""
         result, record = run_agent(AGENT, "commit", lambda: developer.commit(state["developer_session"]))
-        update = {
-            "pull_request": result.pull_request or state.get("pull_request"),  # get: states saved before it existed
-            "developer_session": result.session,
+        return {
+            "delivery_output": result.output,
+            "delivery_succeeded": result.success,
+            "developer_session": result.session or state["developer_session"],
             "records": [record],
         }
-        if not result.success:
-            summary = "The plan and the code were approved, but they were not delivered in a pull request.\n\n"
-            update |= {"outcome": COMMIT_FAILED, "summary": summary + result.output}
-        return update
 
     return deliver
+
+
+HEAD_CHECKS = 3  # GitHub can show a pull request's previous commit for a few seconds after a push
+
+
+def make_find_pull_request(pull_requests: PullRequests, workdir: Workdir, settle_seconds: float):
+    def find_pull_request(state: DevelopmentState):
+        """Delivered only when an open pull request of the branch has the latest commit and nothing is left."""
+        output = state.get("delivery_output", "")  # get: states saved before the lookup existed
+        branch = workdir.current_branch()
+        if not branch:
+            return not_delivered("The working directory is not on a branch.", output)
+        head = workdir.head_commit()
+        try:
+            found = pull_requests.open_for_branch(workdir.remote_url(), branch)
+            for _ in range(HEAD_CHECKS - 1):
+                if found is None or found.head_commit == head:
+                    break
+                time.sleep(settle_seconds)
+                found = pull_requests.open_for_branch(workdir.remote_url(), branch)
+        except PullRequestUnreadable as error:
+            return {"pull_request_lookup": str(error)}
+        problem = delivery_problem(found, branch, head, workdir.uncommitted_changes())
+        if problem:
+            return not_delivered(problem, output) | {"pull_request_lookup": ""}
+        unfinished = not state.get("delivery_succeeded", True)
+        note = prompts.unfinished_delivery_note(output) if unfinished else ""
+        return {"pull_request": found.address, "pull_request_lookup": "", "pull_request_check": note}
+
+    return find_pull_request
+
+
+def not_delivered(problem, output):
+    return {"outcome": COMMIT_FAILED, "summary": prompts.not_delivered_summary(problem, output)}
+
+
+def make_pull_request_lookup_failed():
+    def pull_request_lookup_failed(state: DevelopmentState):
+        """Wait until the human replies, then look for the pull request again."""
+        interrupt(prompts.pull_request_lookup_question(state["pull_request_lookup"]))
+        return {}
+
+    return pull_request_lookup_failed
 
 
 def make_pull_request_review():
