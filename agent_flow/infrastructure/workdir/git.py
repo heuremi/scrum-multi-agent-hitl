@@ -3,7 +3,7 @@ import subprocess
 
 from agent_flow.application.ports import Workdir
 from agent_flow.infrastructure.platform.git import current_branch, is_git_root, run_git
-from agent_flow.infrastructure.platform.process import kill_process_tree
+from agent_flow.infrastructure.platform.process import kill_process_tree, start_process
 
 CLONE_TIMEOUT = 300
 
@@ -32,7 +32,7 @@ class GitWorkdir(Workdir):
         os.makedirs(self.path, exist_ok=True)
         env = dict(os.environ, GIT_TERMINAL_PROMPT="0")
         try:
-            process = subprocess.Popen(
+            process = start_process(
                 ["git", "clone", "--", url, "."],
                 cwd=self.path,
                 env=env,

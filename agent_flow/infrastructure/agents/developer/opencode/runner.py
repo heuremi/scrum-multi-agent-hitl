@@ -12,7 +12,7 @@ from agent_flow.domain.agent_run import AgentResult
 from agent_flow.infrastructure.agents.developer.opencode.ask_human import QUESTIONS_LEFT_ENV, sent_questions
 from agent_flow.infrastructure.agents.developer.opencode.events import error_message
 from agent_flow.infrastructure.platform.git import added_lines, file_at, ignored, snapshot
-from agent_flow.infrastructure.platform.process import kill_process_tree
+from agent_flow.infrastructure.platform.process import kill_process_tree, start_process
 
 logger = logging.getLogger(__name__)
 
@@ -51,7 +51,7 @@ class OpenCodeRunner:
             command += ["--session", session_id]
 
         before = snapshot_before(self.workdir) if measure_changes else None
-        process = subprocess.Popen(
+        process = start_process(
             command,
             cwd=self.workdir,
             env=env,
