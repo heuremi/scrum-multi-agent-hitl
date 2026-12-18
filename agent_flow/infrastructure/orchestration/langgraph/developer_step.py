@@ -1,5 +1,5 @@
 from collections.abc import Callable
-from dataclasses import asdict
+from dataclasses import asdict, fields
 
 from langgraph.func import task
 
@@ -21,7 +21,7 @@ def developer_step(
     records, asked, answers = [], 0, None
     while True:
         data = _run(agent, action, call, session, answers, max(0, max_questions - asked)).result()
-        result = AgentResult(**data["result"])
+        result = result_from(data["result"])
         records.append(data["record"])
         if not (result.success and result.pending_questions):
             return result, records
@@ -43,6 +43,12 @@ def _run(
 ) -> dict:
     result, record = run_agent(agent, action, lambda: call(session, answers, questions_left))
     return {"result": asdict(result), "record": record}
+
+
+def result_from(saved: dict) -> AgentResult[str]:
+    """The result a task saved; fields that an older version saved and this one no longer has are left out."""
+    known = {field.name for field in fields(AgentResult)}
+    return AgentResult(**{name: value for name, value in saved.items() if name in known})
 
 
 @task

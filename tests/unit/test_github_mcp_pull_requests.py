@@ -122,10 +122,14 @@ def test_not_found_says_the_token_cannot_see_it():
     assert "acme/app" in message and "cannot see" in message
 
 
-def test_another_tool_error_is_shown():
-    reader, _ = github(fail={"get": ToolError("failed to get pull request: 502 Bad Gateway")})
+def test_another_tool_error_is_shown_with_what_to_do():
+    error = ToolError("failed to get pull request: 403 Resource not accessible by personal access token")
+    reader, _ = github(fail={"get": error})
 
-    assert "502 Bad Gateway" in unreadable(reader)
+    message = unreadable(reader)
+
+    assert "403 Resource not accessible" in message
+    assert "GITHUB_PAT can read the pull requests of acme/app" in message and "facilitators" in message
 
 
 def test_a_timeout_says_github_did_not_answer():
@@ -147,7 +151,13 @@ def test_an_unexpected_shape_is_unreadable(pull):
     assert "shape" in unreadable(reader)
 
 
-@pytest.mark.parametrize("reviews", [[{"state": "APPROVED"}], [{**APPROVAL, "state": "LIKED"}], "not a list"])
+@pytest.mark.parametrize("reviews", [
+    [{"state": "APPROVED"}],
+    [{**APPROVAL, "state": "LIKED"}],
+    [{**APPROVAL, "state": None}],
+    [{**APPROVAL, "user": None}],
+    "not a list",
+])
 def test_reviews_in_an_unexpected_shape_make_it_unreadable(reviews):
     reader, _ = github(reviews=reviews)
 

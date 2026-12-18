@@ -126,3 +126,16 @@ def test_a_failed_run_ends_the_step_without_asking():
     result, shown = run_with_replies(graph_with(lambda *args: failed), {"output": "", "records": []}, [])
 
     assert shown == [] and result["output"] == "OpenCode failed."
+
+
+def test_a_step_paused_by_an_older_version_resumes_with_the_fields_it_saved(monkeypatch):
+    """A checkpoint keeps the Developer's result as a dict; one saved before a field was removed still has it."""
+    old_asdict = developer_step_module.asdict
+    monkeypatch.setattr(developer_step_module, "asdict", lambda result: {**old_asdict(result), "verdict": None})
+    graph = graph_with(lambda session, answers, left: AgentResult(True, "The plan.") if answers else ASKS)
+    paused = graph.invoke({"output": "", "records": []}, CONFIG)
+    monkeypatch.setattr(developer_step_module, "asdict", old_asdict)
+
+    result = answer(graph, paused, [PYTHON])
+
+    assert result["output"] == "The plan."

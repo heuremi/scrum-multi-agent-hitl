@@ -437,6 +437,12 @@ def test_listing_changes_runs_the_review_check_agent_with_the_pull_request(monke
     assert result.output == "Ana: rename foo."
 
 
+def test_jira_may_be_changed_when_the_developer_is_told_the_pull_request_was_merged():
+    instructions = (CONFIG.parent / "system_prompts" / "jira.md").read_text(encoding="utf-8")
+    assert "when you are told that your pull request was merged" in instructions
+    assert "check the review" not in instructions
+
+
 def test_the_instructions_no_longer_ask_for_a_verdict_line():
     instructions = (CONFIG.parent / "system_prompts" / "github.md").read_text(encoding="utf-8")
     assert "Pull request review:" not in instructions

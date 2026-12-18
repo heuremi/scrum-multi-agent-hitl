@@ -39,12 +39,12 @@ class GithubMcpPullRequests(PullRequests):
             raise PullRequestUnreadable(NO_TOKEN)
         owner, repo, number = parse_address(address)
         arguments = {"owner": owner, "repo": repo, "pullNumber": number}
-        subject = f"{owner}/{repo} pull request #{number}"
+        subject = (f"{owner}/{repo}", number)
         pull = self._ask(READ_TOOL, {"method": "get", **arguments}, subject)
         reviews = self._ask(READ_TOOL, {"method": "get_reviews", **arguments}, subject)
         try:
             return pull_request_state(address.strip(), pull, reviews)
-        except (KeyError, TypeError, ValueError) as error:
+        except (KeyError, TypeError, ValueError, AttributeError) as error:
             raise PullRequestUnreadable(SHAPE) from error
 
     def _ask(self, name: str, arguments: dict, subject: str):
@@ -85,15 +85,19 @@ def parse_address(address: str) -> tuple[str, str, int]:
     return match[1], match[2], int(match[3])
 
 
-def failure_message(error: BaseException, subject: str) -> str:
+def failure_message(error: BaseException, subject: tuple[str, int]) -> str:
+    repository, number = subject
     cause = root_cause(error)
     if isinstance(cause, ToolError):
         if "404" in str(cause):
             return (
-                f"GitHub says {subject} does not exist, or GITHUB_PAT cannot see it: "
+                f"GitHub says {repository} pull request #{number} does not exist, or GITHUB_PAT cannot see it: "
                 "check that the token was created for that repository."
             )
-        return f"GitHub answered with an error: {str(cause)[:300]}"
+        return (
+            f"GitHub answered with an error: {str(cause)[:300]}\nCheck that GITHUB_PAT can read the pull requests of"
+            f" {repository}, or try again later; tell the facilitators if it keeps failing."
+        )
     if isinstance(cause, UnexpectedAnswer):
         return SHAPE
     if isinstance(cause, (TimeoutError, httpx.TimeoutException)):
