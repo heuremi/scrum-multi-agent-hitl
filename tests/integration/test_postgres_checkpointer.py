@@ -7,6 +7,7 @@ import pytest
 from langgraph.graph import END, START, StateGraph
 from langgraph.types import Command, interrupt
 from psycopg.conninfo import make_conninfo
+from psycopg_pool import ConnectionPool
 
 from agent_flow.infrastructure.orchestration.langgraph.checkpointer import open_checkpointer
 
@@ -44,6 +45,22 @@ def close_connections(application):
 
 @needs_postgres
 def test_a_run_goes_on_after_the_server_closes_the_connection():
+    application = f"checkpointer-test-{uuid.uuid4().hex[:8]}"
+    config = {"configurable": {"thread_id": application}}
+    with open_checkpointer("postgres", make_conninfo(POSTGRES_URI, application_name=application)) as checkpointer:
+        graph = waiting_graph(checkpointer)
+        graph.invoke({"answer": ""}, config)
+
+        assert close_connections(application) == 1
+        result = graph.invoke(Command(resume="yes"), config)
+
+        checkpointer.delete_thread(application)
+    assert result["answer"] == "yes"
+
+
+@needs_postgres
+def test_a_run_goes_on_when_the_connection_is_cut_after_the_pool_checked_it(monkeypatch):
+    monkeypatch.setattr(ConnectionPool, "check_connection", staticmethod(lambda connection: None))
     application = f"checkpointer-test-{uuid.uuid4().hex[:8]}"
     config = {"configurable": {"thread_id": application}}
     with open_checkpointer("postgres", make_conninfo(POSTGRES_URI, application_name=application)) as checkpointer:
