@@ -37,6 +37,7 @@ from agent_flow.domain.survey import InvalidQuestionnaire
 from agent_flow.infrastructure.agents.developer.opencode.developer import OpenCodeDeveloper
 from agent_flow.infrastructure.agents.product_owner.langchain.product_owner import LangChainProductOwner
 from agent_flow.infrastructure.chat_model.zai import ZaiChatModel, build_zai_model
+from agent_flow.infrastructure.code_host.github_mcp import READ_TIMEOUT, GithubMcpPullRequests
 from agent_flow.infrastructure.connections import CHECK_TIMEOUT
 from agent_flow.infrastructure.connections.github_mcp import GithubMcpConnection
 from agent_flow.infrastructure.connections.jira_mcp import JiraMcpConnection
@@ -62,7 +63,7 @@ from agent_flow.infrastructure.repository.postgres.development_history import Po
 from agent_flow.infrastructure.repository.postgres.sprint import PostgresSprintRepository
 from agent_flow.infrastructure.repository.postgres.survey import PostgresSurveyRepository
 from agent_flow.infrastructure.repository.postgres.task import PostgresTaskRepository
-from agent_flow.infrastructure.story_tracker.jira_mcp import JiraMcpClient, JiraMcpProductBacklog
+from agent_flow.infrastructure.story_tracker.jira_mcp import JiraMcpClient, JiraMcpProductBacklog, JiraMcpTaskTracker
 from agent_flow.infrastructure.survey.json_questionnaires import QUESTIONNAIRES_FILE, JsonQuestionnaires
 from agent_flow.infrastructure.workdir.git import GitWorkdir
 from agent_flow.interfaces.cli import development as development_cli
@@ -115,7 +116,12 @@ def build_graph(checkpointer, workdir, history):
             developer, classifier, workdir, REPO_PREPARATION_MAX_ITERATIONS
         ),
         development_graph=build_development_graph(
-            developer, classifier, DEVELOPMENT_MAX_ITERATIONS, max_questions=DEVELOPER_MAX_QUESTIONS
+            developer,
+            classifier,
+            DEVELOPMENT_MAX_ITERATIONS,
+            max_questions=DEVELOPER_MAX_QUESTIONS,
+            pull_requests=GithubMcpPullRequests(GITHUB_PAT),
+            tracker=JiraMcpTaskTracker(build_jira(timeout=READ_TIMEOUT)),
         ),
         checkpointer=checkpointer,
     )

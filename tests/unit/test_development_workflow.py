@@ -12,7 +12,15 @@ from agent_flow.infrastructure.orchestration.langgraph.development_workflow impo
 from agent_flow.infrastructure.orchestration.langgraph.workflows.development import build_development_graph
 from agent_flow.infrastructure.orchestration.langgraph.workflows.development.prompts import DEVELOPER_ASKS
 from agent_flow.infrastructure.orchestration.langgraph.workflows.repo_preparation import build_repo_preparation_graph
-from tests.fakes import PULL_REQUEST, FakeChatModel, FakeDeveloper, FakeWorkdir
+from tests.fakes import (
+    PULL_REQUEST,
+    FakeChatModel,
+    FakeDeveloper,
+    FakePullRequests,
+    FakeTaskTracker,
+    FakeWorkdir,
+    merged_pull_request,
+)
 
 LANGUAGE = {"header": "Language", "question": "Which language?", "multi_select": False,
             "options": [{"label": "Python", "description": "A script."}, {"label": "Go", "description": "A binary."}]}
@@ -21,13 +29,20 @@ GO = {"selected": ["Go"], "other": "", "unknown": False}
 ASKS = AgentResult(True, "", session="s", pending_questions=[LANGUAGE])
 
 
-def build_workflow(developer=None, max_questions=0):
+def build_workflow(developer=None, max_questions=0, pull_requests=None):
     developer = developer or FakeDeveloper()
     classifier = FakeChatModel(default="CHANGES")
     workdir = FakeWorkdir(branch="feature/SCRUM-1")
     graph = build_implementation_graph(
         repo_preparation_graph=build_repo_preparation_graph(developer, classifier, workdir, 3),
-        development_graph=build_development_graph(developer, classifier, 3, max_questions=max_questions),
+        development_graph=build_development_graph(
+            developer,
+            classifier,
+            3,
+            max_questions=max_questions,
+            pull_requests=pull_requests or FakePullRequests(),
+            tracker=FakeTaskTracker(),
+        ),
         checkpointer=InMemorySaver(),
     )
     return LangGraphDevelopmentWorkflow(graph)
@@ -56,8 +71,8 @@ def test_a_development_runs_step_by_step_until_it_finishes():
         ("development", "code"),
         ("development", "code"),
         ("development", "commit"),
-        ("development", "check_pull_request"),
         ("development", "pull_request_check"),
+        ("development", "move_to_done"),
     ]
 
 
@@ -78,7 +93,7 @@ def test_each_stage_is_reported_before_the_developer_works_in_it():
         "commit",
         Stage.PULL_REQUEST_REVIEW,
         Stage.PULL_REQUEST_REVIEW,  # answering the review question runs the pause again
-        "check_pull_request",
+        "move_to_done",
     ]
 
 
@@ -109,19 +124,19 @@ def test_retry_repeats_the_step_that_failed():
 
 
 def test_retrying_a_failed_check_runs_only_the_check():
-    developer = FakeDeveloper(fail_once="check_pull_request")
-    workflow = build_workflow(developer)
+    developer = FakeDeveloper()
+    pull_requests = FakePullRequests([RuntimeError("read failed"), merged_pull_request()])
+    workflow = build_workflow(developer, pull_requests=pull_requests)
     workflow.start("d1", "SCRUM-1", ignore)
     for _ in range(3):  # branch, plan, code
         workflow.answer("d1", "yes", ignore)
-    with pytest.raises(RuntimeError, match="check_pull_request failed"):
+    with pytest.raises(RuntimeError, match="read failed"):
         workflow.answer("d1", "reviewed", ignore)
 
     result = workflow.retry("d1", ignore)
 
     assert result == Finished(outcome=COMPLETED, summary=ANY)
-    calls = [call[0] for call in developer.calls]
-    assert (calls.count("commit"), calls.count("check_pull_request")) == (1, 2)
+    assert [call[0] for call in developer.calls].count("commit") == 1 and len(pull_requests.reads) == 2
 
 
 def test_the_pull_request_address_is_known_once_it_is_opened():

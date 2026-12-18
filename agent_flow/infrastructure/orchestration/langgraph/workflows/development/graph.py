@@ -1,6 +1,6 @@
 from langgraph.graph import END, START, StateGraph
 
-from agent_flow.application.ports import ChatModel, Developer
+from agent_flow.application.ports import ChatModel, Developer, PullRequests, TaskTracker
 from agent_flow.infrastructure.orchestration.langgraph.workflows.development.nodes import (
     make_badly_specified,
     make_check_pull_request,
@@ -22,7 +22,14 @@ from agent_flow.infrastructure.orchestration.langgraph.workflows.development.sta
 
 
 def build_development_graph(
-    developer: Developer, classifier: ChatModel, max_iterations: int, checkpointer=None, max_questions: int = 0
+    developer: Developer,
+    classifier: ChatModel,
+    max_iterations: int,
+    checkpointer=None,
+    max_questions: int = 0,
+    *,
+    pull_requests: PullRequests,
+    tracker: TaskTracker,
 ):
     """Leave checkpointer as None when the graph is used as a subgraph, so it uses the parent's checkpointer."""
     builder = StateGraph(DevelopmentState)
@@ -35,7 +42,7 @@ def build_development_graph(
     builder.add_node("review_limit_reached", make_review_limit_reached(max_iterations))
     builder.add_node("deliver", make_deliver(developer))
     builder.add_node("pull_request_review", make_pull_request_review())
-    builder.add_node("check_pull_request", make_check_pull_request(developer))
+    builder.add_node("check_pull_request", make_check_pull_request(developer, pull_requests, tracker))
 
     builder.add_edge(START, "planner")
     builder.add_edge("planner", "human_plan_review")

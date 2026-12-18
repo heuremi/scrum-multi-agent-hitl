@@ -19,20 +19,25 @@ def code_review_question(output, success):
 
 def pull_request_review_question(pull_request, verdict, check):
     """The pause after a delivery; verdict and check are the ones of the last check of the pull request, if any."""
+    if verdict == PullRequestVerdict.UNKNOWN:
+        return (
+            f"Could not read the pull request {pull_request} in GitHub, so it is not known whether it was reviewed"
+            f" or merged:\n{check}\n\nReply to check it again."
+        )
     if verdict == PullRequestVerdict.PENDING:
         return (
-            f"The Developer checked the pull request {pull_request} and it is not ready yet:\n{check}\n\n"
-            "Reply when it has been reviewed, and the Developer will check it again."
+            f"The pull request {pull_request} is not ready yet: {check}\n\n"
+            "Reply when it has been reviewed, and it will be checked again."
         )
     if verdict == PullRequestVerdict.CHANGES_REQUESTED:
         return (
             f"The changes were pushed to the same pull request: {pull_request}\n\n"
-            "Reply when it has been reviewed again, and the Developer will check it."
+            "Reply when it has been reviewed again, and it will be checked."
         )
     return (
         f"The pull request is open: {pull_request}\n\n"
         "Another member of the team has to review it in GitHub and, if they approve it, merge it."
-        " Reply when it has been reviewed, and the Developer will check it."
+        " Reply when it has been reviewed, and it will be checked."
     )
 
 
@@ -45,5 +50,15 @@ SUMMARIES = {
 }
 
 
-def pull_request_summary(verdict, pull_request, check):
-    return SUMMARIES[verdict].format(pull_request) + "\n\n" + check
+NOT_DONE_NOTE = "WARNING: the task is not done in Jira yet: move it to done by hand."
+
+
+def tracker_unreadable_note(error):
+    return (
+        f"WARNING: could not check the task in Jira ({error or type(error).__name__}):"
+        " check that it is done and move it by hand if it is not."
+    )
+
+
+def pull_request_summary(verdict, pull_request, note=""):
+    return SUMMARIES[verdict].format(pull_request) + ("\n\n" + note if note else "")

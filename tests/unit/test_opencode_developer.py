@@ -9,7 +9,6 @@ import pytest
 from agent_flow.domain.agent_run import AgentResult
 from agent_flow.domain.definition_of_done import DEFINITION_OF_DONE_FILE
 from agent_flow.domain.development import EventKind
-from agent_flow.domain.pull_request import PullRequestVerdict
 from agent_flow.domain.sprint_plan import MAX_TASK_HOURS
 from agent_flow.infrastructure.agents.developer.opencode import prompts
 from agent_flow.infrastructure.agents.developer.opencode.developer import (
@@ -17,7 +16,6 @@ from agent_flow.infrastructure.agents.developer.opencode.developer import (
     OpenCodeDeveloper,
     jira_mcp_env,
     pull_request_from,
-    verdict_from,
     zai_env,
 )
 from agent_flow.infrastructure.agents.developer.opencode.prompts import SCOPE_REMINDER, answers_message
@@ -214,10 +212,11 @@ def test_each_development_step_publishes_its_start(monkeypatch, tmp_path):
     developer.plan("SCRUM-1")
     developer.code("SCRUM-1")
     developer.commit()
-    developer.check_pull_request("SCRUM-1", PR)
+    developer.move_to_done("SCRUM-1")
+    developer.list_requested_changes("SCRUM-1", PR)
 
     assert [event.title for event in events if event.kind == EventKind.RUN] == [
-        "prepare_repo", "plan", "code", "commit", "check_pull_request"]
+        "prepare_repo", "plan", "code", "commit", "move_to_done", "list_requested_changes"]
 
 
 def git(path, *args):
@@ -406,59 +405,42 @@ def test_the_deliver_agent_cannot_edit_files_or_run_other_commands():
     assert deny_all < rules.index({"action": "shell", "resource": "git push -u origin HEAD", "effect": "allow"})
 
 
-@pytest.mark.parametrize("line, verdict", [
-    ("Pull request review: approved", PullRequestVerdict.APPROVED),
-    ("**Pull request review:** merged without approval", PullRequestVerdict.MERGED_WITHOUT_APPROVAL),
-    ("- Pull request review: `changes requested`", PullRequestVerdict.CHANGES_REQUESTED),
-    ("Pull request review: closed.", PullRequestVerdict.CLOSED),
-    ("pull request review: PENDING", PullRequestVerdict.PENDING),
-])
-def test_the_review_line_may_carry_simple_formatting(line, verdict):
-    assert verdict_from(f"Read the reviews.\n{line}\n") == verdict
-
-
-@pytest.mark.parametrize("reply", [
-    "Approved and merged.",
-    "Pull request review: looks good",
-    "Pull request review: approved\nBut Jira did not let me move the issue.",
-])
-def test_a_reply_without_a_clear_last_verdict_is_pending(reply):
-    assert verdict_from(reply) == PullRequestVerdict.PENDING
-
-
-def test_the_check_runs_the_review_check_agent_in_the_same_session(monkeypatch, tmp_path):
+def test_moving_to_done_keeps_the_tokens_of_its_run(monkeypatch, tmp_path):
+    usage = {"input_tokens": 10, "output_tokens": 5, "reasoning_tokens": 0, "cache_read_tokens": 0}
     developer = OpenCodeDeveloper(tmp_path, model="model")
-    calls = recording_runner(monkeypatch, developer, "Merged after Ana approved it.\nPull request review: approved")
+    monkeypatch.setattr(developer.runner, "run", lambda *args, **options: AgentResult(True, "Moved.", usage=usage))
 
-    result = developer.check_pull_request("SCRUM-1", PR, session="s")
+    assert developer.move_to_done("SCRUM-1").usage == usage
+
+
+def test_moving_to_done_runs_the_review_check_agent_in_the_same_session(monkeypatch, tmp_path):
+    developer = OpenCodeDeveloper(tmp_path, model="model")
+    calls = recording_runner(monkeypatch, developer, "Moved SCRUM-1 to Done.")
+
+    result = developer.move_to_done("SCRUM-1", session="s")
+
+    (agent, message, timeout, session), _ = calls[0]
+    assert (agent, timeout, session) == ("review_check", 300, "s")
+    assert "SCRUM-1" in message and "merged" in message
+    assert result.success and result.output == "Moved SCRUM-1 to Done."
+
+
+def test_listing_changes_runs_the_review_check_agent_with_the_pull_request(monkeypatch, tmp_path):
+    developer = OpenCodeDeveloper(tmp_path, model="model")
+    calls = recording_runner(monkeypatch, developer, "Ana: rename foo.")
+
+    result = developer.list_requested_changes("SCRUM-1", PR, session="s")
 
     (agent, message, timeout, session), _ = calls[0]
     assert (agent, timeout, session) == ("review_check", 300, "s")
     assert PR in message and "SCRUM-1" in message
-    assert result.success and result.verdict == PullRequestVerdict.APPROVED
+    assert result.output == "Ana: rename foo."
 
 
-def test_the_check_keeps_the_tokens_of_its_run(monkeypatch, tmp_path):
-    usage = {"input_tokens": 10, "output_tokens": 5, "reasoning_tokens": 0, "cache_read_tokens": 0}
-    developer = OpenCodeDeveloper(tmp_path, model="model")
-    monkeypatch.setattr(developer.runner, "run",
-                        lambda *args, **options: AgentResult(True, "Pull request review: pending", usage=usage))
-
-    assert developer.check_pull_request("SCRUM-1", PR).usage == usage
-
-
-def test_a_check_that_opencode_did_not_finish_is_pending_even_with_the_line(monkeypatch, tmp_path):
-    developer = OpenCodeDeveloper(tmp_path, model="model")
-    monkeypatch.setattr(developer.runner, "run", lambda *args, **options: AgentResult(False, "Pull request review: approved"))
-
-    result = developer.check_pull_request("SCRUM-1", PR)
-
-    assert not result.success and result.verdict == PullRequestVerdict.PENDING
-
-
-def test_a_reply_that_only_comments_does_not_replace_a_reviewers_decision():
+def test_the_instructions_no_longer_ask_for_a_verdict_line():
     instructions = (CONFIG.parent / "system_prompts" / "github.md").read_text(encoding="utf-8")
-    assert "reviews that only comment, or dismissed ones, do not replace it" in instructions
+    assert "Pull request review:" not in instructions
+    assert "jira_transitionJiraIssue" in instructions
 
 
 def test_only_the_review_check_agent_can_move_a_jira_issue():

@@ -1,6 +1,6 @@
 from langgraph.types import interrupt
 
-from agent_flow.application.ports import ChatModel, Developer
+from agent_flow.application.ports import ChatModel, Developer, PullRequests, PullRequestUnreadable, TaskTracker
 from agent_flow.domain.outcomes import (
     CODE_LIMIT_REACHED,
     COMMIT_FAILED,
@@ -8,11 +8,11 @@ from agent_flow.domain.outcomes import (
     PLAN_LIMIT_REACHED,
     PULL_REQUEST_CLOSED,
 )
-from agent_flow.domain.pull_request import MERGED, PullRequestVerdict
+from agent_flow.domain.pull_request import PullRequestVerdict, decide, requested_changes
 from agent_flow.domain.records import pull_request_check_record
 from agent_flow.infrastructure.orchestration.langgraph.developer_step import developer_step
 from agent_flow.infrastructure.orchestration.langgraph.human_review import make_human_review
-from agent_flow.infrastructure.orchestration.langgraph.records import run_agent
+from agent_flow.infrastructure.orchestration.langgraph.records import now, run_agent
 from agent_flow.infrastructure.orchestration.langgraph.workflows.development import prompts
 from agent_flow.infrastructure.orchestration.langgraph.workflows.development.state import DevelopmentState
 
@@ -108,30 +108,67 @@ def make_pull_request_review():
     return pull_request_review
 
 
-def make_check_pull_request(developer: Developer):
+def make_check_pull_request(developer: Developer, pull_requests: PullRequests, tracker: TaskTracker):
     def check_pull_request(state: DevelopmentState):
-        result, run = run_agent(
-            AGENT,
-            "check_pull_request",
-            lambda: developer.check_pull_request(state["task"], state["pull_request"], state["developer_session"]),
-        )
-        verdict = result.verdict or PullRequestVerdict.PENDING
-        update = {
-            "pull_request_verdict": verdict.value,
-            "pull_request_check": result.output,
-            "developer_session": result.session or state["developer_session"],
-            "records": [run, pull_request_check_record(run["at"], state["pull_request"], verdict)],
-        }
+        """The verdict comes from the pull request read by code; the Developer only acts on it."""
+        at, address = now(), state["pull_request"]
+        try:
+            pull_request = pull_requests.read(address)
+        except PullRequestUnreadable as error:
+            return checked(at, address, PullRequestVerdict.UNKNOWN, str(error))
+        decision = decide(pull_request)
+        verdict = decision.verdict
+        if verdict == PullRequestVerdict.PENDING:
+            return checked(at, address, verdict, decision.reason)
+        if verdict == PullRequestVerdict.CLOSED:
+            summary = prompts.pull_request_summary(verdict, address)
+            return checked(at, address, verdict, "") | {"outcome": PULL_REQUEST_CLOSED, "summary": summary}
         if verdict == PullRequestVerdict.CHANGES_REQUESTED:
-            update |= {"code_feedback": result.output, "code_iterations": 0, "code_approved": False}
-        elif verdict in MERGED:
-            update |= {"outcome": COMPLETED, "summary": prompts.pull_request_summary(verdict, state["pull_request"], result.output)}
-        elif verdict == PullRequestVerdict.CLOSED:
-            summary = prompts.pull_request_summary(verdict, state["pull_request"], result.output)
-            update |= {"outcome": PULL_REQUEST_CLOSED, "summary": summary}
-        return update
+            result, runs = try_agent(
+                "list_requested_changes",
+                lambda: developer.list_requested_changes(state["task"], address, state["developer_session"]),
+            )
+            listed = result.output.strip() if result and result.success else ""
+            feedback = listed or requested_changes(pull_request)
+            update = with_runs(checked(at, address, verdict, feedback), runs, result, state)
+            return update | {"code_feedback": feedback, "code_iterations": 0, "code_approved": False}
+        result, runs = try_agent("move_to_done", lambda: developer.move_to_done(state["task"], state["developer_session"]))
+        summary = prompts.pull_request_summary(verdict, address, tracker_note(tracker, state["task"]))
+        update = with_runs(checked(at, address, verdict, ""), runs, result, state)
+        return update | {"outcome": COMPLETED, "summary": summary}
 
     return check_pull_request
+
+
+def checked(at, address, verdict, check):
+    return {
+        "pull_request_verdict": verdict.value,
+        "pull_request_check": check,
+        "records": [pull_request_check_record(at, address, verdict)],
+    }
+
+
+def try_agent(action, call):
+    """The Developer's run and its record; (None, []) when it could not run: nothing after the check depends on it."""
+    try:
+        result, run = run_agent(AGENT, action, call)
+    except Exception:
+        return None, []
+    return result, [run]
+
+
+def with_runs(update, runs, result, state):
+    session = (result.session if result else None) or state["developer_session"]
+    return {**update, "records": update["records"] + runs, "developer_session": session}
+
+
+def tracker_note(tracker: TaskTracker, task):
+    """A warning when the task is not done in the tracker; the task is completed anyway."""
+    try:
+        done = tracker.is_done(task)
+    except Exception as error:
+        return prompts.tracker_unreadable_note(error)
+    return "" if done else prompts.NOT_DONE_NOTE
 
 
 def make_badly_specified(max_iterations):

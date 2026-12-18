@@ -8,6 +8,7 @@ from agent_flow.domain.agent_run import AgentResult
 from agent_flow.domain.backlog import Backlog
 from agent_flow.domain.development import Development, DevelopmentEvent, Stage
 from agent_flow.domain.planning import Planning
+from agent_flow.domain.pull_request import PullRequestState
 from agent_flow.domain.question import Answer, AskedQuestion, Question, Reply
 from agent_flow.domain.records import Record
 from agent_flow.domain.sprint import Sprint
@@ -24,6 +25,13 @@ class ChatModel(Protocol):
 
 class StoryTrackerError(Exception):
     """The story tracker could not do what was asked."""
+
+
+class TaskTracker(Protocol):
+    @abstractmethod
+    def is_done(self, key: str) -> bool:
+        """Whether the task is done in the tracker; raises StoryTrackerError when it cannot be read."""
+        ...
 
 
 class ProductBacklog(Protocol):
@@ -76,6 +84,17 @@ class BacklogRepository(Protocol):
     def save(self, backlog: Backlog) -> None: ...
 
 
+class PullRequestUnreadable(Exception):
+    """The pull request could not be read; the message says why and what to do."""
+
+
+class PullRequests(Protocol):
+    @abstractmethod
+    def read(self, address: str) -> PullRequestState:
+        """The pull request and its reviews, read together; raises PullRequestUnreadable."""
+        ...
+
+
 class Developer(Protocol):
     @abstractmethod
     def prepare_repo(self, task: str, feedback: str = "", session: str | None = None) -> AgentResult[str]: ...
@@ -108,8 +127,13 @@ class Developer(Protocol):
     def commit(self, session: str | None = None) -> AgentResult[str]: ...
 
     @abstractmethod
-    def check_pull_request(self, task: str, pull_request: str, session: str | None = None) -> AgentResult[str]:
-        """Read the review of the task's pull request; the result's verdict says what was found."""
+    def move_to_done(self, task: str, session: str | None = None) -> AgentResult[str]:
+        """Move the task to done in the tracker, now that its pull request is merged."""
+        ...
+
+    @abstractmethod
+    def list_requested_changes(self, task: str, pull_request: str, session: str | None = None) -> AgentResult[str]:
+        """List every change the reviewers asked; the output is the feedback for the next code attempt."""
         ...
 
     @abstractmethod

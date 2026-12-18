@@ -34,6 +34,7 @@ PULL_REQUEST_TARGETS = {
     PullRequestVerdict.CLOSED: END,
     PullRequestVerdict.CHANGES_REQUESTED: "coder",
     PullRequestVerdict.PENDING: "pull_request_review",
+    PullRequestVerdict.UNKNOWN: "pull_request_review",
 }
 
 

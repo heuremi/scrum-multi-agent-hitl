@@ -11,16 +11,18 @@ from agent_flow.application.ports import (
     PlanningWorkflow,
     ProductBacklog,
     ProductOwner,
+    PullRequests,
     Questionnaires,
     StoriesReviewed,
     StoryWorkflow,
+    TaskTracker,
     WaitingForAnswer,
     Workdir,
 )
 from agent_flow.domain.agent_run import AgentResult
 from agent_flow.domain.backlog import Backlog
 from agent_flow.domain.outcomes import COMPLETED
-from agent_flow.domain.pull_request import PullRequestVerdict
+from agent_flow.domain.pull_request import PullRequestState, Review, ReviewState
 from agent_flow.domain.question import answered
 from agent_flow.domain.sprint import Sprint
 from agent_flow.domain.story_run import Flow, RunStatus, StoryRun
@@ -32,6 +34,7 @@ from agent_flow.infrastructure.repository.memory.sprint import MemorySprintRepos
 from agent_flow.infrastructure.repository.memory.task import MemoryTaskRepository
 
 PULL_REQUEST = "https://github.com/acme/app/pull/1"  # the pull request a successful FakeDeveloper.commit opens
+HEAD_COMMIT = "c2"  # the latest commit of that pull request
 
 SURVEY_SCALE = ("Muy en desacuerdo", "En desacuerdo", "Ni de acuerdo ni en desacuerdo", "De acuerdo", "Muy de acuerdo")
 QUESTIONNAIRE = Questionnaire(
@@ -42,6 +45,56 @@ QUESTIONNAIRE = Questionnaire(
         SurveyQuestion("change", QuestionType.OPEN, "¿Qué cambiarías de la sesión?", False),
     ),
 )
+
+
+def review(state, reviewer="ana", body="", commit=HEAD_COMMIT):
+    return Review(reviewer, state, commit, "2026-12-17T10:00:00Z", body)
+
+
+def merged_pull_request(approved=True):
+    reviews = (review(ReviewState.APPROVED),) if approved else ()
+    return PullRequestState(PULL_REQUEST, open=False, merged=True, head_commit=HEAD_COMMIT, reviews=reviews)
+
+
+def open_pull_request(*reviews):
+    return PullRequestState(PULL_REQUEST, open=True, merged=False, head_commit=HEAD_COMMIT, reviews=reviews)
+
+
+def closed_pull_request():
+    return PullRequestState(PULL_REQUEST, open=False, merged=False, head_commit=HEAD_COMMIT)
+
+
+def changes_requested_pull_request(body="Rename foo"):
+    return open_pull_request(review(ReviewState.CHANGES_REQUESTED, body=body))
+
+
+class FakePullRequests(PullRequests):
+    """states are pull request states or errors, used in order, repeating the last; reads keeps the addresses read."""
+
+    def __init__(self, states=()):
+        self.states = list(states) or [merged_pull_request()]
+        self.reads = []
+
+    def read(self, address):
+        self.reads.append(address)
+        state = self.states.pop(0) if len(self.states) > 1 else self.states[0]
+        if isinstance(state, BaseException):
+            raise state
+        return state
+
+
+class FakeTaskTracker(TaskTracker):
+    """done is whether the task is done, or the error the tracker raises; asked keeps the tasks asked about."""
+
+    def __init__(self, done=True):
+        self.done = done
+        self.asked = []
+
+    def is_done(self, key):
+        self.asked.append(key)
+        if isinstance(self.done, BaseException):
+            raise self.done
+        return self.done
 
 
 class FakeDocumentReader(DocumentReader):
@@ -81,7 +134,8 @@ def published(plan, sprint_id="42"):
 class FakeDeveloper(Developer):
     """estimates, breakdowns and publications are the scripted outputs of their methods, used in order.
 
-    plan, code and check (a verdict or an AgentResult) are one output or a list used in order, repeating the last; continued keeps the session,
+    plan and code are one output or a list used in order, repeating the last; done and changes (a text or an AgentResult)
+    answer move_to_done and list_requested_changes; continued keeps the session,
     the answers and the questions left of each plan, code, estimate and break_down call.
     Without scripted publications, publish_sprint answers as if it published the whole plan.
     """
@@ -95,11 +149,13 @@ class FakeDeveloper(Developer):
         plan="The plan.",
         code="The code.",
         commit="Committed.",
-        check=PullRequestVerdict.APPROVED,
+        done="Moved to done.",
+        changes="Rename foo to bar.",
     ):
         self.calls = []
         self.commit_output = commit
-        self.check_outputs = list(check) if isinstance(check, list) else [check]
+        self.done_output = done
+        self.changes_output = changes
         self.continued = []
         self.fail_once = fail_once  # name of a method that raises the first time it is called
         self.plan_outputs = list(plan) if isinstance(plan, list) else [plan]
@@ -137,13 +193,15 @@ class FakeDeveloper(Developer):
             return self.commit_output
         return replace(self._result(self.commit_output), pull_request=PULL_REQUEST)
 
-    def check_pull_request(self, task, pull_request, session=None):
-        self.calls.append(("check_pull_request", task, pull_request))
-        self._maybe_fail("check_pull_request")
-        output = self._next(self.check_outputs)
-        if isinstance(output, AgentResult):
-            return output
-        return replace(self._result(f"Checked: {output}."), verdict=output)
+    def move_to_done(self, task, session=None):
+        self.calls.append(("move_to_done", task))
+        self._maybe_fail("move_to_done")
+        return self._scripted(self.done_output)
+
+    def list_requested_changes(self, task, pull_request, session=None):
+        self.calls.append(("list_requested_changes", task, pull_request))
+        self._maybe_fail("list_requested_changes")
+        return self._scripted(self.changes_output)
 
     def estimate(self, goal, candidates, capacity, feedback="", session=None, answers=None, questions_left=0):
         self.calls.append(("estimate", goal, [item["key"] for item in candidates], capacity, feedback, session))

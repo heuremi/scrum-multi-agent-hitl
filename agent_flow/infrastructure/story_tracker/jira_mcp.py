@@ -7,11 +7,13 @@ from collections.abc import Callable
 from mcp import ClientSession
 from mcp.client.streamable_http import create_mcp_http_client, streamable_http_client
 
-from agent_flow.application.ports import ProductBacklog, StoryTrackerError
+from agent_flow.application.ports import ProductBacklog, StoryTrackerError, TaskTracker
 from agent_flow.domain.sprint_plan import BacklogItem
 
 MCP_URL = "https://mcp.atlassian.com/v2/mcp"
 SEARCH_TOOL = "searchJiraIssuesUsingJql"
+ISSUE_TOOL = "getJiraIssue"
+DONE_CATEGORY = "done"
 PAGE_SIZE = 100  # the most the search gives per call
 EVIDENCE_VIEW = "evidence"  # the search's view that includes descriptions
 
@@ -82,6 +84,19 @@ class JiraMcpProductBacklog(ProductBacklog):
             page_token = data.get("nextPageToken")
             if data.get("isLast", True) or not page_token:
                 return items
+
+
+class JiraMcpTaskTracker(TaskTracker):
+    def __init__(self, jira: JiraMcpClient):
+        self.jira = jira
+
+    def is_done(self, key: str) -> bool:
+        issue = self.jira.call(ISSUE_TOOL, {"issueIdOrKey": key, "fields": ["status"]})
+        status = (issue.get("fields") or {}).get("status") or {}
+        category = (status.get("statusCategory") or {}).get("name")
+        if not isinstance(category, str):
+            raise StoryTrackerError(f"Jira did not say the status of {key}")
+        return category.lower() == DONE_CATEGORY
 
 
 def answer_data(is_error: bool, texts: list[str]) -> dict:

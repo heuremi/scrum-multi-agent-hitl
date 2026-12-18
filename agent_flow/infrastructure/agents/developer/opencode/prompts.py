@@ -80,10 +80,17 @@ def commit_message(base_branch):
     )
 
 
-def check_pull_request_message(task, pull_request):
+def move_to_done_message(task):
     return (
-        f"Check the review of your pull request {pull_request} for the Jira issue {task}, as your instructions say."
+        f"Your pull request for the Jira issue {task} was merged. Move the issue to done, as your instructions say."
         " Do not change any file."
+    )
+
+
+def list_requested_changes_message(task, pull_request):
+    return (
+        f"Reviewers requested changes in your pull request {pull_request} for the Jira issue {task}."
+        " List them, as your instructions say. Do not change any file."
     )
 
 

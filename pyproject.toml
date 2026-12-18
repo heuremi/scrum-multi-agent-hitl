@@ -40,6 +40,7 @@ source_modules = [
     "agent_flow.interfaces",
     "agent_flow.infrastructure.agents",
     "agent_flow.infrastructure.chat_model",
+    "agent_flow.infrastructure.code_host",
     "agent_flow.infrastructure.connections",
     "agent_flow.infrastructure.documents",
     "agent_flow.infrastructure.repository",

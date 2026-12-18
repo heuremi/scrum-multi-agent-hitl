@@ -1,15 +1,28 @@
 from unittest.mock import ANY
 
+import pytest
 from langgraph.checkpoint.memory import InMemorySaver
+from langgraph.types import Command
 
+from agent_flow.application.ports import PullRequestUnreadable, StoryTrackerError
 from agent_flow.domain.agent_run import AgentResult
 from agent_flow.domain.outcomes import COMMIT_FAILED, COMPLETED, PLAN_LIMIT_REACHED, PULL_REQUEST_CLOSED
-from agent_flow.domain.pull_request import PullRequestVerdict as V
+from agent_flow.domain.pull_request import NO_REVIEWS
 from agent_flow.infrastructure.orchestration.langgraph.workflows.development import (
     build_development_graph,
     initial_development_state,
 )
-from tests.fakes import PULL_REQUEST, FakeChatModel, FakeDeveloper
+from tests.fakes import (
+    PULL_REQUEST,
+    FakeChatModel,
+    FakeDeveloper,
+    FakePullRequests,
+    FakeTaskTracker,
+    changes_requested_pull_request,
+    closed_pull_request,
+    merged_pull_request,
+    open_pull_request,
+)
 from tests.helpers import run_with_replies
 
 LANGUAGE = {"header": "Language", "question": "Which language?", "multi_select": False,
@@ -19,11 +32,25 @@ ASKS = AgentResult(True, "", session="s", pending_questions=[LANGUAGE])
 APPROVED_AND_REVIEWED = ["yes", "yes", "reviewed"]  # the plan, the code, then the pull request was reviewed
 
 
-def build(developer, max_iterations=3, max_questions=4):
+def build(developer, max_iterations=3, max_questions=4, pull_requests=None, tracker=None):
     classifier = FakeChatModel(default="CHANGES")
     return build_development_graph(
-        developer, classifier, max_iterations, checkpointer=InMemorySaver(), max_questions=max_questions
+        developer,
+        classifier,
+        max_iterations,
+        checkpointer=InMemorySaver(),
+        max_questions=max_questions,
+        pull_requests=pull_requests or FakePullRequests(),
+        tracker=tracker or FakeTaskTracker(),
     )
+
+
+def checks(result):
+    return [record["verdict"] for record in result["records"] if record["kind"] == "pull_request_check"]
+
+
+def actions(developer):
+    return [call[0] for call in developer.calls]
 
 
 def step(record):
@@ -36,15 +63,15 @@ def test_approved_plan_and_code_are_delivered_reviewed_and_recorded():
     result, _ = run_with_replies(build(developer), initial_development_state("SCRUM-1"), APPROVED_AND_REVIEWED)
 
     assert result["outcome"] == COMPLETED
-    assert [call[0] for call in developer.calls] == ["plan", "code", "commit", "check_pull_request"]
+    assert actions(developer) == ["plan", "code", "commit", "move_to_done"]
     assert [step(record) for record in result["records"]] == [
         ("agent_run", "plan"),
         ("human_review", "plan"),
         ("agent_run", "code"),
         ("human_review", "code"),
         ("agent_run", "commit"),
-        ("agent_run", "check_pull_request"),
         ("pull_request_check", "pull_request_check"),
+        ("agent_run", "move_to_done"),
     ]
 
 
@@ -63,7 +90,7 @@ def test_the_pull_request_is_kept_and_shown_first_in_the_summary():
     result, _ = run_with_replies(build(FakeDeveloper()), initial_development_state("SCRUM-1"), APPROVED_AND_REVIEWED)
 
     assert result["outcome"] == COMPLETED and result["pull_request"] == PULL_REQUEST
-    assert result["summary"].startswith(f"The pull request was approved and merged: {PULL_REQUEST}. The task is done.\n\n")
+    assert result["summary"] == f"The pull request was approved and merged: {PULL_REQUEST}. The task is done."
 
 
 def test_plan_feedback_goes_back_to_the_developer():
@@ -94,7 +121,7 @@ def test_the_developer_questions_are_recorded_with_its_run():
         ("plan", ["Which database?", "Is login required?"]),
         ("code", []),
         ("commit", []),
-        ("check_pull_request", []),
+        ("move_to_done", []),
     ]
 
 
@@ -152,56 +179,151 @@ def test_the_development_waits_for_the_pull_request_review_with_its_address():
     result, shown = run_with_replies(build(FakeDeveloper()), initial_development_state("SCRUM-1"), APPROVED_AND_REVIEWED)
 
     assert PULL_REQUEST in shown[2] and "Reply when it has been reviewed" in shown[2]
-    assert result["records"][-1] == {**result["records"][-1], "kind": "pull_request_check", "verdict": "approved"}
+    assert checks(result) == ["approved"]
 
 
-def test_a_pending_review_waits_again_and_says_what_is_missing():
-    pending = AgentResult(True, "Nobody reviewed it yet.", session="s", verdict=V.PENDING)
-    developer = FakeDeveloper(check=[pending, V.APPROVED])
+def test_a_merged_pull_request_completes_the_task_whatever_the_developer_writes():
+    """SCRUM-9 of team 1: the Developer answered in Spanish, without the line the app used to look for."""
+    developer = FakeDeveloper(done="Revisión del pull request: mergeado sin aprobación")
+    pull_requests = FakePullRequests([merged_pull_request(approved=False)])
 
-    result, shown = run_with_replies(build(developer), initial_development_state("SCRUM-1"), [*APPROVED_AND_REVIEWED, "reviewed"])
+    result, _ = run_with_replies(
+        build(developer, pull_requests=pull_requests), initial_development_state("SCRUM-1"), APPROVED_AND_REVIEWED
+    )
 
-    assert "not ready yet" in shown[3] and "Nobody reviewed it yet." in shown[3]
-    assert result["outcome"] == COMPLETED
-
-
-def test_a_check_that_failed_waits_again():
-    developer = FakeDeveloper(check=[AgentResult(False, "OpenCode timed out."), V.APPROVED])
-
-    result, shown = run_with_replies(build(developer), initial_development_state("SCRUM-1"), [*APPROVED_AND_REVIEWED, "reviewed"])
-
-    assert "OpenCode timed out." in shown[3] and result["outcome"] == COMPLETED
+    assert result["outcome"] == COMPLETED and "merged without an approval" in result["summary"]
+    assert checks(result) == ["merged_without_approval"]
+    assert pull_requests.reads == [PULL_REQUEST]
 
 
-def test_requested_changes_go_back_to_the_coder_and_the_same_pull_request_waits_again():
-    changes = AgentResult(True, "Rename foo to bar.", session="s", verdict=V.CHANGES_REQUESTED)
-    developer = FakeDeveloper(check=[changes, V.APPROVED])
+def test_a_pending_pull_request_waits_without_running_the_developer():
+    developer = FakeDeveloper()
+    pull_requests = FakePullRequests([open_pull_request(), merged_pull_request()])
+
+    result, shown = run_with_replies(
+        build(developer, pull_requests=pull_requests), initial_development_state("SCRUM-1"), [*APPROVED_AND_REVIEWED, "reviewed"]
+    )
+
+    assert "not ready yet" in shown[3] and NO_REVIEWS in shown[3]
+    assert actions(developer) == ["plan", "code", "commit", "move_to_done"]
+    assert checks(result) == ["pending", "approved"] and result["outcome"] == COMPLETED
+
+
+def test_a_closed_pull_request_ends_without_running_the_developer():
+    developer = FakeDeveloper()
+    pull_requests = FakePullRequests([closed_pull_request()])
+
+    result, _ = run_with_replies(
+        build(developer, pull_requests=pull_requests), initial_development_state("SCRUM-1"), APPROVED_AND_REVIEWED
+    )
+
+    assert result["outcome"] == PULL_REQUEST_CLOSED
+    assert result["summary"].startswith(f"The pull request was closed without merging: {PULL_REQUEST}.")
+    assert actions(developer) == ["plan", "code", "commit"]
+
+
+def test_requested_changes_go_back_to_the_coder_with_the_developers_list():
+    developer = FakeDeveloper(changes="Rename foo to bar.")
+    pull_requests = FakePullRequests([changes_requested_pull_request(), merged_pull_request()])
     replies = ["yes", "yes", "reviewed", "yes", "reviewed"]
 
-    result, shown = run_with_replies(build(developer), initial_development_state("SCRUM-1"), replies)
+    result, shown = run_with_replies(build(developer, pull_requests=pull_requests), initial_development_state("SCRUM-1"), replies)
 
-    assert [call[0] for call in developer.calls] == [
-        "plan", "code", "commit", "check_pull_request", "code", "commit", "check_pull_request"]
+    assert actions(developer) == ["plan", "code", "commit", "list_requested_changes", "code", "commit", "move_to_done"]
     assert developer.calls[4] == ("code", "SCRUM-1", "Rename foo to bar.")
     assert "pushed to the same pull request" in shown[4] and result["outcome"] == COMPLETED
 
 
+@pytest.mark.parametrize("developer", [
+    FakeDeveloper(changes=AgentResult(False, "OpenCode did not finish within 300 seconds.")),
+    FakeDeveloper(changes=""),
+    FakeDeveloper(fail_once="list_requested_changes"),
+])
+def test_requested_changes_fall_back_to_the_reviews_when_the_developer_fails(developer):
+    pull_requests = FakePullRequests([changes_requested_pull_request("Rename foo"), merged_pull_request()])
+    replies = ["yes", "yes", "reviewed", "yes", "reviewed"]
+
+    result, _ = run_with_replies(build(developer, pull_requests=pull_requests), initial_development_state("SCRUM-1"), replies)
+
+    assert [call for call in developer.calls if call[0] == "code"][1] == ("code", "SCRUM-1", "ana: Rename foo")
+    assert result["outcome"] == COMPLETED
+
+
 def test_a_pull_request_round_starts_the_code_reviews_again():
-    developer = FakeDeveloper(check=[V.CHANGES_REQUESTED, V.APPROVED])
+    pull_requests = FakePullRequests([changes_requested_pull_request(), merged_pull_request()])
     replies = ["yes", "change x", "yes", "reviewed", "change y", "yes", "reviewed"]
 
-    result, _ = run_with_replies(build(developer, max_iterations=2), initial_development_state("SCRUM-1"), replies)
+    result, _ = run_with_replies(
+        build(FakeDeveloper(), max_iterations=2, pull_requests=pull_requests), initial_development_state("SCRUM-1"), replies
+    )
 
     assert result["outcome"] == COMPLETED
 
 
-def test_a_pull_request_merged_without_approval_completes_the_task_and_says_so():
-    developer = FakeDeveloper(check=V.MERGED_WITHOUT_APPROVAL)
+def test_an_unreadable_pull_request_waits_with_a_clear_error():
+    unreadable = PullRequestUnreadable("GITHUB_PAT is not set in .env: add it and restart the app.")
+    developer = FakeDeveloper()
+    pull_requests = FakePullRequests([unreadable, merged_pull_request()])
+
+    result, shown = run_with_replies(
+        build(developer, pull_requests=pull_requests), initial_development_state("SCRUM-1"), [*APPROVED_AND_REVIEWED, "reviewed"]
+    )
+
+    assert "Could not read the pull request" in shown[3] and "GITHUB_PAT is not set in .env" in shown[3]
+    assert "not ready yet" not in shown[3]
+    assert checks(result) == ["unknown", "approved"] and result["outcome"] == COMPLETED
+    assert actions(developer) == ["plan", "code", "commit", "move_to_done"]
+
+
+@pytest.mark.parametrize("done, warning", [
+    (False, "WARNING: the task is not done in Jira yet"),
+    (StoryTrackerError("Jira is down"), "WARNING: could not check the task in Jira (Jira is down)"),
+    (KeyError("fields"), "WARNING: could not check the task in Jira"),
+])
+def test_the_summary_warns_when_the_task_is_not_done_in_the_tracker(done, warning):
+    tracker = FakeTaskTracker(done)
+
+    result, _ = run_with_replies(build(FakeDeveloper(), tracker=tracker), initial_development_state("SCRUM-1"), APPROVED_AND_REVIEWED)
+
+    assert result["outcome"] == COMPLETED and warning in result["summary"]
+    assert tracker.asked == ["SCRUM-1"]
+
+
+def test_a_developer_that_fails_to_move_the_task_still_completes_it():
+    developer = FakeDeveloper(done=AgentResult(False, "OpenCode did not finish within 300 seconds."))
 
     result, _ = run_with_replies(build(developer), initial_development_state("SCRUM-1"), APPROVED_AND_REVIEWED)
 
-    assert result["outcome"] == COMPLETED and "merged without an approval" in result["summary"]
-    assert result["records"][-1]["verdict"] == "merged_without_approval"
+    assert result["outcome"] == COMPLETED and checks(result) == ["approved"]
+    assert result["records"][-1]["success"] is False
+
+
+def test_a_developer_that_cannot_run_to_move_the_task_still_completes_it():
+    developer = FakeDeveloper(fail_once="move_to_done")
+
+    result, _ = run_with_replies(build(developer), initial_development_state("SCRUM-1"), APPROVED_AND_REVIEWED)
+
+    assert result["outcome"] == COMPLETED and checks(result) == ["approved"]
+    assert result["records"][-1]["kind"] == "pull_request_check"
+
+
+def test_a_development_waiting_with_the_old_check_still_finishes():
+    """A development saved while it waited, with the verdict and the text of the check the Developer used to do."""
+    graph = build(FakeDeveloper(), pull_requests=FakePullRequests([merged_pull_request(approved=False)]))
+    config = {"configurable": {"thread_id": "saved"}}
+    saved = {
+        **initial_development_state("SCRUM-1"),
+        "pull_request": PULL_REQUEST,
+        "pull_request_verdict": "pending",
+        "pull_request_check": "Revisión del pull request: mergeado sin aprobación",
+    }
+    graph.update_state(config, saved, as_node="deliver")
+
+    waiting = graph.invoke(None, config)
+    result = graph.invoke(Command(resume="reviewed"), config)
+
+    assert "Revisión del pull request" in waiting["__interrupt__"][0].value
+    assert result["outcome"] == COMPLETED and checks(result) == ["merged_without_approval"]
 
 
 def test_a_development_started_before_the_pull_request_review_still_waits_for_it():
@@ -211,10 +333,3 @@ def test_a_development_started_before_the_pull_request_review_still_waits_for_it
     result, shown = run_with_replies(build(FakeDeveloper()), old_state, APPROVED_AND_REVIEWED)
 
     assert PULL_REQUEST in shown[2] and result["outcome"] == COMPLETED
-
-
-def test_a_closed_pull_request_ends_the_development():
-    result, _ = run_with_replies(build(FakeDeveloper(check=V.CLOSED)), initial_development_state("SCRUM-1"), APPROVED_AND_REVIEWED)
-
-    assert result["outcome"] == PULL_REQUEST_CLOSED
-    assert result["summary"].startswith(f"The pull request was closed without merging: {PULL_REQUEST}.")
